@@ -111,6 +111,9 @@ export function backoffDelay(attempts, { baseDelayMs, maxDelayMs, random = Math.
  * @param {{ get(id: string): Promise<object | null>, remove(id: string): Promise<void> } | null} [deps.frames]
  *   frame store read by the frames items; the transport then needs sendFrames(part)
  * @param {number} [deps.framePartChars] base64 characters per frame part
+ * @param {(record: object) => object} [deps.buildPayload] request body for a queued workday record;
+ *   by default the vd-des-workdays/1 envelope of the token transport (the signed-in upload passes
+ *   toUploadPayload, src/store/upload-contract.js)
  */
 export function createSyncService({
   transport,
@@ -126,6 +129,7 @@ export function createSyncService({
   purgeAfterSync = true,
   frames = null,
   framePartChars = MAX_PART_CHARS,
+  buildPayload = null,
   onEvent,
   onError,
 }) {
@@ -218,7 +222,9 @@ export function createSyncService({
     if (item.kind === 'frames') return sendFramesItem(item);
     let payload;
     try {
-      payload = validateSyncPayload({ format: SYNC_FORMAT, exportedAt: now().toISOString(), workdays: [item.record] });
+      payload = buildPayload
+        ? buildPayload(item.record)
+        : validateSyncPayload({ format: SYNC_FORMAT, exportedAt: now().toISOString(), workdays: [item.record] });
     } catch (error) {
       await markFailed(item, error, true); // a stored record that no longer validates is never sendable
       return false;
