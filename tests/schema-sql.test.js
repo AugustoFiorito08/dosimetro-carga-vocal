@@ -84,14 +84,15 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await as(db, USERS.t3, (tx) => submit(tx, workday('K3', 'P3', 'E2')));
   });
 
-  it('keeps only measured or declared data: no column for doses, H, I or per-second series', async () => {
-    const cols = await rows(db, `select table_name, column_name from information_schema.columns where table_schema = 'public'`);
+  it('keeps only measured or declared data: computed results only in the regenerable cache for Dirección', async () => {
+    const all = await rows(db, `select table_name, column_name from information_schema.columns where table_schema = 'public'`);
+    const cols = all.filter((c) => c.table_name !== 'workday_metrics');
     const names = cols.map((c) => c.column_name);
     for (const banned of ['doses', 'dose', 'h_max', 'hmax', 'intensity', 'per_second', 'timeline', 'record', 'audio']) {
       assert.ok(!names.includes(banned), `no column ${banned}`);
     }
-    assert.deepEqual([...new Set(cols.map((c) => c.table_name))].sort(), [
-      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schools', 'self_reports', 'voice_tests', 'workday_events', 'workdays',
+    assert.deepEqual([...new Set(all.map((c) => c.table_name))].sort(), [
+      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schools', 'self_reports', 'voice_tests', 'workday_events', 'workday_metrics', 'workdays',
     ]);
   });
 

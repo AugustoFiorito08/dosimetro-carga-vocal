@@ -41,8 +41,10 @@ describe('upload contract vd-des-upload/2', () => {
     });
   });
 
-  it('never sends anything computed from the frames: no doses, H, levels, timeline or per-second series', () => {
-    const text = JSON.stringify(toUploadPayload(record()));
+  it('sends computed results only in the Dirección cache: no H, levels, timeline or per-second series anywhere', () => {
+    const { metrics, ...rest } = toUploadPayload(record());
+    assert.deepEqual(metrics, { algorithmVersion: '0.9.0', units: 'normalized', doses: { none: 123 }, phonationS: 3600, validRatio: 0.9 });
+    const text = JSON.stringify(rest);
     for (const computed of ['doses', 'hMax', 'phonationS', 'validRatio', 'timeline', 'perSecond', 'f0I', 'ownVoiceRefDbfs', '"level"', 'fonacion_sostenida']) {
       assert.ok(!text.includes(computed), `no ${computed}`);
     }

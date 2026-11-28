@@ -49,7 +49,7 @@ describe('transport as the signed-in teacher', () => {
 });
 
 describe('sync service with the vd-des-upload/2 payload', () => {
-  it('sends the payload built from the queued record, nothing computed', async () => {
+  it('sends the payload built from the queued record, computed results only in the Dirección cache', async () => {
     const sent = [];
     const transport = { send: async (p) => { sent.push(p); return { accepted: true }; } };
     const outbox = createMemoryOutbox();
@@ -62,7 +62,9 @@ describe('sync service with the vd-des-upload/2 payload', () => {
     const r = await service.flush();
     assert.equal(r.sent, 1);
     assert.equal(sent[0].format, 'vd-des-upload/2');
-    assert.ok(!JSON.stringify(sent[0]).includes('doses'));
+    const { metrics, ...measured } = sent[0];
+    assert.ok(!JSON.stringify(measured).includes('doses'));
+    assert.deepEqual(metrics.doses, { none: 1 });
     assert.deepEqual(await outbox.list(), []);
   });
 });
