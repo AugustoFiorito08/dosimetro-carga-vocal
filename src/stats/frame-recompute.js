@@ -8,7 +8,10 @@
 // Paused intervals have no frames, so H does not evolve there, as in the engine.
 import { DOSE_MODELS, doseIncrements, resolveModelParams } from '../math/dose-models.js';
 import { updateLoadState } from '../math/load-state.js';
+import { CATEGORIES } from '../dsp/frame-classifier.js';
+import { splFromPressure } from '../dsp/acoustic-calibration.js';
 import { validateFramesHeader } from '../store/frame-record.js';
+import { createScoreSeries } from '../ui/score-series.js';
 
 const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
@@ -31,7 +34,12 @@ function pressureScale(header, a0Rms) {
  * @param {{ params?: object, q?: number, a0Rms?: number }} options params as in resolveModelParams
  * @returns {{ doses: Record<string, number>, hFinal: number, hMax: number, phonationS: number, q: number, params: object }}
  */
-export function recomputeFromFrames(header, frames, { params = {}, q = 2, a0Rms } = {}) {
+export function recomputeFromFrames(header, frames, options = {}) {
+  return recomputeWith(header, frames, options, null);
+}
+
+/** The engine replay; onFrame(i, h, doses) sees each frame after its update, doses cumulative. */
+function recomputeWith(header, frames, { params = {}, q = 2, a0Rms } = {}, onFrame) {
   validateFramesHeader(header);
   if (!positive(q)) throw new RangeError(`q must be positive, got ${q}`);
   const resolved = resolveModelParams(params);
@@ -46,12 +54,61 @@ export function recomputeFromFrames(header, frames, { params = {}, q = 2, a0Rms 
     const phi = frames.phi[i];
     h = updateLoadState(h, phi, dt, resolved.beta);
     if (h > hMax) hMax = h;
-    if (phi !== 1) continue;
-    phonationS += dt;
-    const rms = 10 ** (frames.levelDb[i] / 20);
-    const intensity = ((rms * scale) / p0) ** q;
-    const increments = doseIncrements({ f0: frames.f0[i] ?? 0, intensity, phi, h, dt }, resolved);
-    for (const m of DOSE_MODELS) doses[m] += increments[m];
+    if (phi === 1) {
+      phonationS += dt;
+      const rms = 10 ** (frames.levelDb[i] / 20);
+      const intensity = ((rms * scale) / p0) ** q;
+      const increments = doseIncrements({ f0: frames.f0[i] ?? 0, intensity, phi, h, dt }, resolved);
+      for (const m of DOSE_MODELS) doses[m] += increments[m];
+    }
+    onFrame?.(i, h, doses);
   }
   return { doses, hFinal: h, hMax, phonationS, q, params: resolved };
+}
+
+/**
+ * A past workday replayed frame by frame (odd/tasks/base-por-roles.md, T4), with the recording's
+ * pressure reference and the engine's q = 2: the totals of recomputeFromFrames plus what the boards
+ * show — the score series (cumulative doses and H per frame, F0 and level of the voiced frames),
+ * the voiced F0 and level values, the measured time, the valid share and the conventional doses.
+ * The level is in dB SPL for a calibrated record, in dBFS otherwise, as in the live score.
+ * @returns {{ series, doses: Record<string, number>, hFinal: number, hMax: number, phonationS: number,
+ *   durationS: number, validRatio: number, f0Values: number[], levelValues: number[] }}
+ */
+export function replayFrames(header, frames, { params = {}, series = createScoreSeries() } = {}) {
+  const calibrated = header.pressureScale.mode === 'calibrated';
+  const levelOf = (i) => (calibrated ? splFromPressure(10 ** (frames.levelDb[i] / 20) * header.pressureScale.coefficient) : frames.levelDb[i]);
+  const f0Values = [];
+  const levelValues = [];
+  let time = 0;
+  let cycle = 0;
+  let uncertain = 0;
+  series.reset();
+  const totals = recomputeWith(header, frames, { params }, (i, h, doses) => {
+    const phi = frames.phi[i];
+    if (frames.category[i] === CATEGORIES.UNCERTAIN && phi !== 1) uncertain += 1;
+    let f0 = null;
+    let level = null;
+    if (phi === 1) {
+      f0 = frames.f0[i];
+      level = levelOf(i);
+      time += header.dt;
+      if (Number.isFinite(f0)) {
+        cycle += f0 * header.dt;
+        f0Values.push(f0);
+      }
+      if (Number.isFinite(level)) levelValues.push(level);
+    }
+    series.push({ t: frames.timestamps[i], dt: header.dt, phi, f0, level, h, doses });
+  });
+  const n = frames.phi.length;
+  return {
+    ...totals,
+    series,
+    doses: { ...totals.doses, time, cycle },
+    durationS: n * header.dt,
+    validRatio: n ? 1 - uncertain / n : 0,
+    f0Values,
+    levelValues,
+  };
 }
