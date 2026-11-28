@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_MODEL_PARAMS } from '../src/math/dose-models.js';
 import { generateDemoWorkdays } from '../src/store/demo-data.js';
+import { directorSummary } from '../src/stats/director-summary.js';
 import { RECOMPUTE_GROUPS, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from '../src/ui/boards/views.js';
 
 const days = generateDemoWorkdays({ seed: 3 });
@@ -20,17 +21,18 @@ describe('dashboard views', () => {
     clean(html);
   });
 
-  it('Dirección shows codes only, the heat map, classroom table and the privacy badge', () => {
+  it('Dirección shows aggregates only: the heat map, classroom table and no teacher code', () => {
     const state = { dose: 'exponential', caseThreshold: 20 };
-    const html = render(renderDirector, days, state);
-    for (const text of ['Mapa de carga por aula', 'Carga vocal por aula', 'Distribución de fatiga', 'Evolución semanal', 'docentes por código']) assert.ok(html.includes(text), text);
-    assert.match(html, /P-\d{4}/);
+    const html = render(renderDirector, directorSummary(days, state), state);
+    for (const text of ['Mapa de carga por aula', 'Carga vocal por aula', 'Distribución de fatiga', 'Evolución semanal', 'solo grupos de 3 docentes o más']) assert.ok(html.includes(text), text);
+    assert.ok(!/P-\d{4}/.test(html), 'no teacher code');
+    for (const gone of ['Jornada de un docente', 'Docentes con fatiga prejornada elevada']) assert.ok(!html.includes(gone), gone);
     clean(html);
   });
 
   it('Dirección withholds aggregates when fewer than 3 teachers are in view', () => {
     const one = days.filter((w) => w.participantId === days[0].participantId);
-    const html = render(renderDirector, one, { dose: 'none', caseThreshold: 20 });
+    const html = render(renderDirector, directorSummary(one, { dose: 'none', caseThreshold: 20 }), { dose: 'none', caseThreshold: 20 });
     assert.match(html, /por privacidad no se muestran agregados/);
     assert.ok(!html.includes('Mapa de carga por aula'));
   });

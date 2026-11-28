@@ -6,6 +6,7 @@ import { recoveryCalendar } from '../../store/recovery-reminders.js';
 import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
+import { directorSummary } from '../../stats/director-summary.js';
 import { paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
 
 const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics: renderAnalytics };
@@ -15,11 +16,14 @@ const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics:
  *   repository: object, download: (text: string, name: string, type: string) => void, say: (text: string, tone?: string) => void,
  *   reminders?: { enable: () => Promise<string>, refresh: () => void },
  *   remote?: { list: () => Promise<object[]>, saveRecovery: (workday: object, point: object) => Promise<void> } | null,
- *   onOpenScore?: (workday: object) => void }} deps
+ *   onOpenScore?: (workday: object) => void,
+ *   director?: (() => { summary: (params: object) => Promise<object> } | null) }} deps
+ *   director: Dirección computed in the database for a signed-in director or analyst (T5); without
+ *   it the summary is computed here from the workdays in view (the simulated data).
  *   remote: the signed-in teacher's workdays in the database (odd/tasks/base-por-roles.md, T4),
  *   shown with the ones on this phone; those already here are not repeated.
  */
-export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore }) {
+export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null }) {
   const shared = { dose: 'none', caseThreshold: 20 };
   const state = { teacher: Object.create(shared), director: Object.create(shared), analytics: shared };
   let source = 'real';
@@ -44,8 +48,32 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
   }
   const shownWorkday = (tab) => shown[tab]?.find((w) => w.id === state[tab].workdayId) ?? null;
 
+  /** Dirección: a summary of aggregates, from the database when signed in, else from the data here. */
+  async function renderDirectorTab() {
+    const st = state.director;
+    const params = { school: st.school, week: st.week, units, dose: st.dose, caseThreshold: st.caseThreshold };
+    const remoteDirector = source === 'demo' ? null : director();
+    let summary;
+    try {
+      summary = remoteDirector
+        ? await remoteDirector.summary(params)
+        : directorSummary(source === 'demo' ? (demo ??= generateDemoWorkdays()) : await repository.list(), params);
+    } catch (error) {
+      say(`No se pudo leer el tablero de Dirección: ${error.code === 'network' ? 'sin conexión' : error.message}.`, 'error');
+      summary = null;
+    }
+    const available = summary?.available ?? [];
+    const select = bar.querySelector('[data-units]');
+    select.replaceChildren(...available.map(({ units: u, count }) => new Option(`${UNIT_LABELS[u] ?? u} (${count})`, u, false, u === summary.units)));
+    bar.querySelector('[data-units-wrap]').hidden = available.length < 2;
+    bar.querySelector('[data-count]').textContent = summary ? `${summary.workdays} jornadas esta semana` : '';
+    bar.querySelector('[data-demo-banner]').hidden = source !== 'demo';
+    renderDirector(roots.director, summary, st);
+  }
+
   async function render(tab = visible) {
     if (!tab) return;
+    if (tab === 'director') return renderDirectorTab();
     const all = await workdays();
     // Doses in different units are on different scales: one units value per view.
     const selection = selectByUnits(all, units);

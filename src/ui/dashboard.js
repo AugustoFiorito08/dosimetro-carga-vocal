@@ -306,6 +306,10 @@ const boards = createBoards({
   say,
   remote: remoteWorkdays,
   onOpenScore: (w) => openPastScore(w),
+  // Dirección from the database for a signed-in director or analyst (T5): aggregates only.
+  director: () => (currentAccess?.directorSchools.length || currentAccess?.analyst
+    ? { summary: (p) => auth.rest('rpc/director_summary', { method: 'POST', body: { p_school: p.school ?? null, p_week: p.week ?? null, p_units: p.units ?? null, p_dose: p.dose, p_case_threshold: p.caseThreshold } }) }
+    : null),
   reminders: {
     async enable() {
       if (!globalThis.Notification) return 'unsupported';

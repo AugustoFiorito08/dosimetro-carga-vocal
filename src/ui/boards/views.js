@@ -169,59 +169,49 @@ export function renderTeacher(root, workdays, state) {
 }
 
 // ---------------------------------------------------------------- Dirección
-export function renderDirector(root, workdays, state) {
-  const schools = [...new Set(workdays.map((w) => w.schoolId))].sort();
-  if (!schools.length) {
+/**
+ * Dirección (odd/tasks/base-por-roles.md, T5, S2): draws a summary from src/stats/director-summary.js
+ * or public.director_summary. Aggregates only: no teacher code, nothing from fewer than 3 teachers.
+ */
+export function renderDirector(root, summary, state) {
+  if (!summary?.school) {
     root.innerHTML = panel('Tablero de Dirección', '<p class="board-empty">Sin jornadas para mostrar.</p>');
     return;
   }
-  const school = schools.includes(state.school) ? state.school : schools[0];
-  const weeks = [...new Set(workdays.filter((w) => w.schoolId === school).map((w) => weekStart(w.date)))].sort().reverse();
-  const monday = weeks.includes(state.week) ? state.week : weeks[0];
-  Object.assign(state, { school, week: monday });
-  const dose = state.dose;
+  const s = summary;
+  Object.assign(state, { school: s.school, week: s.week });
+  const dose = s.dose;
   const unit = unitOf(dose);
-  const week = workdaysOfWeek(workdays, { schoolId: school, weekStart: monday });
-  const prev = workdaysOfWeek(workdays, { schoolId: school, weekStart: weeks[weeks.indexOf(monday) + 1] ?? '0000-01-01' });
-  const days = weekDays(monday);
-  const meanOf = (ws, pick) => describe(ws.map(pick)).mean;
+  const days = s.week ? weekDays(s.week) : [];
   const delta = (now, before) => (Number.isFinite(now) && Number.isFinite(before) && before !== 0 ? `${now >= before ? '▲' : '▼'} ${fmt(Math.abs((100 * (now - before)) / before), 0)} % vs. semana anterior` : '');
-  const doseNow = meanOf(week, (w) => w.doses[dose]);
-  const postNow = meanOf(week, (w) => w.fatigue.post);
-  const levels = actionLevels(workdays.map((w) => w.doses[dose]), caseLabels(workdays, state.caseThreshold));
-  const high = teachersWithHighPre(week, 30);
-  const heat = classroomDayHeatmap(week, dose, monday);
-  const rows = classroomSummary(week, dose);
-  const teachers = [...new Set(week.map((w) => w.participantId))].sort();
-  const focus = teachers.includes(state.focus) ? state.focus : teachers[0];
-  state.focus = focus;
-  const focusDay = week.filter((w) => w.participantId === focus).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))[0];
-  const p = dailyPercentiles(week, (w) => w.fatigue.pre, days);
-  const histPre = histogram(week.map((w) => w.fatigue.pre), { bins: 10, min: 0, max: 100 });
-  const histPost = histogram(week.map((w) => w.fatigue.post), { bins: 10, min: 0, max: 100 });
-  const enough = new Set(week.map((w) => w.participantId)).size >= MIN_GROUP;
-  root.innerHTML = `
+  const levels = s.levels;
+  const filters = `
     <div class="board-filters">
-      <label>Escuela <select data-filter="school">${schools.map((s) => `<option${s === school ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
-      <label>Semana <select data-filter="week">${weeks.map((m) => `<option value="${m}"${m === monday ? ' selected' : ''}>${dayLabel(m)} – ${dayLabel(weekDays(m)[4])}</option>`).join('')}</select></label>
-      <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
-      <span class="board-badge">Vista preventiva · acceso restringido · docentes por código</span>
-    </div>
+      <label>Escuela <select data-filter="school">${s.schools.map((x) => `<option${x === s.school ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label>Semana <select data-filter="week">${s.weeks.map((m) => `<option value="${m}"${m === s.week ? ' selected' : ''}>${dayLabel(m)} – ${dayLabel(weekDays(m)[4])}</option>`).join('')}</select></label>
+      <label>Dosis <select data-filter="dose">${doseOptions(dose, [])}</select></label>
+      <span class="board-badge">Vista preventiva · solo grupos de ${MIN_GROUP} docentes o más</span>
+    </div>`;
+  const counts = `
     <section class="kpis board-kpis">
-      ${kpi('Docentes con jornadas', fmt(teachers.length, 0))}
-      ${kpi('Jornadas registradas', fmt(week.length, 0), 'esta semana')}
-      ${kpi('Carga vocal promedio', `${compact(doseNow)} <small>${unit}</small>`, delta(doseNow, meanOf(prev, (w) => w.doses[dose])))}
-      ${kpi('Fatiga post promedio', `${fmt(postNow, 0)} <small>/100</small>`, delta(postNow, meanOf(prev, (w) => w.fatigue.post)))}
-      ${kpi('Docentes con EVA pre ≥ 30', fmt(high.length, 0), enough ? '' : `grupo menor a ${MIN_GROUP}: no se muestra`)}
-    </section>
-    ${enough ? `<div class="board-grid">
+      ${kpi('Docentes con jornadas', fmt(s.teachers, 0))}
+      ${kpi('Jornadas registradas', fmt(s.workdays, 0), 'esta semana')}
+      ${s.enough ? kpi('Carga vocal promedio', `${compact(s.meanDose)} <small>${unit}</small>`, delta(s.meanDose, s.meanDosePrev)) : ''}
+      ${s.enough ? kpi('Fatiga post promedio', `${fmt(s.meanPost, 0)} <small>/100</small>`, delta(s.meanPost, s.meanPostPrev)) : ''}
+      ${s.enough ? kpi('Docentes con EVA pre ≥ 30', fmt(s.highPre, 0), 'sin nombres') : ''}
+    </section>`;
+  if (!s.enough) {
+    root.innerHTML = `${filters}${counts}<p class="board-empty">Esta semana hay menos de ${MIN_GROUP} docentes con jornadas: por privacidad no se muestran agregados.</p>${DISCLAIMER}`;
+    return;
+  }
+  const heat = s.heat;
+  root.innerHTML = `${filters}${counts}
+    <div class="board-grid">
       ${panel(`Mapa de carga por aula y día · ${DOSE_LABELS[dose]}`, (heat.classrooms.length ? heatmapTable({ rows: heat.classrooms, cols: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), cells: heat.cells, caption: `Promedio de la jornada completa (${unit})` }) : '<p class="board-empty">Ningún aula alcanza el mínimo de docentes.</p>') + (heat.suppressed.length ? `<p class="hint">Aulas con menos de ${MIN_GROUP} docentes no se muestran: ${heat.suppressed.map(esc).join(', ')}.</p>` : ''), 'span-2')}
-      ${panel('Docentes con fatiga prejornada elevada', high.length ? `<table class="board-table"><thead><tr><th>Docente</th><th>Aula</th><th>EVA pre media</th><th>Últimos valores</th></tr></thead><tbody>${high.map((r) => `<tr><td>${esc(r.participantId)}</td><td>${esc(r.classroom)}</td><td class="num">${fmt(r.meanPre, 0)}</td><td>${r.trend.map((v) => `<span class="spark" style="height:${4 + v / 5}px" title="${v}"></span>`).join('')}</td></tr>`).join('')}</tbody></table><p class="hint">Sugiere revisar organización y tiempos de recuperación; no es un diagnóstico.</p>` : '<p class="board-empty">Ningún docente con EVA pre media ≥ 30.</p>')}
-      ${panel('Carga vocal por aula', `<table class="board-table"><thead><tr><th>Aula</th><th>Docentes</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'} prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zone(r.meanDose, levels)}</td></tr>`).join('')}</tbody></table>`)}
-      ${panel('Distribución de fatiga (EVA 0-100)', barChart({ labels: histPre.edges.slice(0, -1).map((e) => `${e}`), series: [{ name: 'Prejornada', values: histPre.counts, color: SERIES[0] }, { name: 'Postjornada', values: histPost.counts, color: SERIES[1] }], height: 190, yLabel: 'Jornadas', label: 'Distribución de fatiga pre y post' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-f0)"></span>Prejornada <span class="dot-swatch" style="background:var(--score-level)"></span>Postjornada</p>')}
-      ${panel('Evolución semanal · fatiga prejornada', lineChart({ xs: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), series: [{ name: 'P90', values: p.p90, color: SERIES[1] }, { name: 'Mediana', values: p.p50, color: SERIES[3] }, { name: 'P10', values: p.p10, color: SERIES[2] }], yLabel: 'EVA', label: 'Percentiles de fatiga prejornada por día' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-level)"></span>P90 <span class="dot-swatch" style="background:var(--score-rate)"></span>Mediana <span class="dot-swatch" style="background:var(--score-h)"></span>P10</p>')}
-      ${panel('Jornada de un docente', `<label class="inline">Docente <select data-filter="focus">${teachers.map((t) => `<option${t === focus ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>${focusDay ? timelineChart({ minutes: focusDay.timeline.minutes, values: focusDay.timeline.doses[dose] ?? [], events: eventMarks(focusDay.events), color: 'var(--score-dose)', startDate: new Date(focusDay.startedAt), yLabel: unit }) + `<p class="hint">${dayLabel(focusDay.date)} · ${DOSE_LABELS[dose]} final ${compact(focusDay.doses[dose])} ${unit}. Detalle individual sujeto a autorización del docente.</p>` : ''}`, 'span-2')}
-    </div>` : `<p class="board-empty">Esta semana hay menos de ${MIN_GROUP} docentes con jornadas: por privacidad no se muestran agregados.</p>`}
+      ${panel('Carga vocal por aula', `<table class="board-table"><thead><tr><th>Aula</th><th>Docentes</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'} prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zone(r.meanDose, levels)}</td></tr>`).join('')}</tbody></table>`)}
+      ${panel('Distribución de fatiga (EVA 0-100)', barChart({ labels: (s.histPre.edges.length ? s.histPre.edges : s.histPost.edges).slice(0, -1).map((e) => `${e}`), series: [{ name: 'Prejornada', values: s.histPre.counts, color: SERIES[0] }, { name: 'Postjornada', values: s.histPost.counts, color: SERIES[1] }], height: 190, yLabel: 'Jornadas', label: 'Distribución de fatiga pre y post' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-f0)"></span>Prejornada <span class="dot-swatch" style="background:var(--score-level)"></span>Postjornada</p>')}
+      ${panel('Evolución semanal · fatiga prejornada', lineChart({ xs: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), series: [{ name: 'P90', values: s.daily.p90, color: SERIES[1] }, { name: 'Mediana', values: s.daily.p50, color: SERIES[3] }, { name: 'P10', values: s.daily.p10, color: SERIES[2] }], yLabel: 'EVA', label: 'Percentiles de fatiga prejornada por día' }) + `<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-level)"></span>P90 <span class="dot-swatch" style="background:var(--score-rate)"></span>Mediana <span class="dot-swatch" style="background:var(--score-h)"></span>P10</p><p class="hint">Los días con menos de ${MIN_GROUP} docentes quedan en blanco.</p>`)}
+    </div>
     ${DISCLAIMER}`;
 }
 
