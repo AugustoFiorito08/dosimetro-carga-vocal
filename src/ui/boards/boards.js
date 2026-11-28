@@ -7,7 +7,8 @@ import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
-import { paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
+import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
+import { recomputeParams } from '../../stats/dose-recompute.js';
 
 const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics: renderAnalytics };
 
@@ -17,13 +18,16 @@ const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics:
  *   reminders?: { enable: () => Promise<string>, refresh: () => void },
  *   remote?: { list: () => Promise<object[]>, saveRecovery: (workday: object, point: object) => Promise<void> } | null,
  *   onOpenScore?: (workday: object) => void,
- *   director?: (() => { summary: (params: object) => Promise<object> } | null) }} deps
+ *   director?: (() => { summary: (params: object) => Promise<object> } | null),
+ *   framesOf?: (workday: object) => Promise<{ header: object, frames: object } | null>,
+ *   exact?: (items: object[], options: object) => object[] }} deps
+ *   framesOf / exact: the exact recomputation of Analítica from the frames (T6).
  *   director: Dirección computed in the database for a signed-in director or analyst (T5); without
  *   it the summary is computed here from the workdays in view (the simulated data).
  *   remote: the signed-in teacher's workdays in the database (odd/tasks/base-por-roles.md, T4),
  *   shown with the ones on this phone; those already here are not repeated.
  */
-export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null }) {
+export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null, framesOf = null, exact = null }) {
   const shared = { dose: 'none', caseThreshold: 20 };
   const state = { teacher: Object.create(shared), director: Object.create(shared), analytics: shared };
   let source = 'real';
@@ -108,6 +112,36 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     render(tab);
   }
 
+  /** Exact recomputation of the workdays in view from their frames, on request (T6). */
+  async function runExact(tab, root, button) {
+    const body = root.querySelector('[data-exact-body]');
+    if (!framesOf || !exact || !body) return;
+    const q = Number(root.querySelector('[data-exact="q"]').value);
+    const a0Factor = Number(root.querySelector('[data-exact="a0Factor"]').value);
+    Object.assign(state[tab], { exactQ: q, exactA0: a0Factor });
+    button.disabled = true;
+    body.innerHTML = '<p class="hint">Calculando desde las tramas…</p>';
+    try {
+      const params = recomputeParams(recomputeState(state[tab]));
+      const entries = [];
+      let skipped = 0;
+      for (const w of shown[tab] ?? []) {
+        const got = await framesOf(w).catch(() => null);
+        if (!got) {
+          skipped += 1;
+          continue;
+        }
+        entries.push(...exact([{ workday: w, ...got }], { params, q, a0Factor }));
+        await new Promise((resolve) => { setTimeout(resolve, 0); }); // keep the page responsive
+      }
+      body.innerHTML = exactBody({ entries, skipped, q, a0Factor }, state[tab]);
+    } catch (error) {
+      body.innerHTML = `<p class="board-empty">No se pudo recalcular: ${error.message}</p>`;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function downloadCalendar(tab) {
     try {
       const workday = (await repository.get(state[tab].workdayId)) ?? shownWorkday(tab);
@@ -157,6 +191,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
       }
       if (action === 'recovery-save') return saveRecovery(tab, root, event.target.dataset.slot);
       if (action === 'recovery-ics') return downloadCalendar(tab);
+      if (action === 'exact-recompute') return runExact(tab, root, event.target);
       if (action === 'score-open') {
         const w = shownWorkday(tab);
         return w ? onOpenScore?.(w) : undefined;

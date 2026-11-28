@@ -36,6 +36,7 @@ import { allowedBoards } from '../auth/access.js';
 import { APP_CONFIG } from '../app-config.js';
 import { createRemoteSource } from '../store/remote-workdays.js';
 import { replayFrames } from '../stats/frame-recompute.js';
+import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 
 const CATEGORY_LABELS = {
@@ -229,8 +230,7 @@ async function openPastScore(w) {
   if (manager.session && manager.session.mode !== MODES.IDLE) return say('Terminá la sesión en curso para ver la partitura de otra jornada.', 'error');
   if (hasUnsavedWork({ session: manager.session, workdaySaved })) return say('Guardá la jornada de esta sesión antes de ver la partitura de otra.', 'error');
   try {
-    const kept = await frameStore.get(w.id);
-    const got = kept ? { header: kept.header, frames: decodeFrames(kept.header, kept.bytes) } : w.source === 'remote' ? await remoteWorkdays.loadFrames(w) : null;
+    const got = await framesOfWorkday(w);
     if (!got) return say('Esta jornada no tiene datos por trama: no se puede dibujar su partitura.', 'error');
     resetScore({ distanceDose: null, units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
     replayFrames(got.header, got.frames, { series: scoreSeries });
@@ -266,7 +266,19 @@ const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG
 /** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
 let currentAccess = null;
 // Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
-const remoteWorkdays = createRemoteSource({ auth, frames: frameStore, isTeacher: () => Boolean(currentAccess?.teacher) });
+// An analyst also reads the workdays of her schools, for Mi jornada and Analítica (T6); RLS decides.
+const remoteWorkdays = createRemoteSource({
+  auth,
+  frames: frameStore,
+  canRead: () => Boolean(currentAccess?.teacher || currentAccess?.analyst),
+  myParticipant: () => currentAccess?.teacher?.participantId ?? null,
+});
+/** Header and decoded frames of a workday: kept on this phone, or downloaded once from the database. */
+async function framesOfWorkday(w) {
+  const kept = await frameStore.get(w.id);
+  if (kept) return { header: kept.header, frames: decodeFrames(kept.header, kept.bytes) };
+  return w.source === 'remote' ? remoteWorkdays.loadFrames(w) : null;
+}
 const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, auth, frames: frameStore, onPurged: () => boards.refresh() });
 // A rebuilt record of a saved workday keeps the recovery points recorded after it (hito 10).
 const workdayRepository = withFrameDeletion(preserveRecovery(createOptInRepository({
@@ -306,6 +318,8 @@ const boards = createBoards({
   say,
   remote: remoteWorkdays,
   onOpenScore: (w) => openPastScore(w),
+  framesOf: framesOfWorkday,
+  exact: exactRecompute,
   // Dirección from the database for a signed-in director or analyst (T5): aggregates only.
   director: () => (currentAccess?.directorSchools.length || currentAccess?.analyst
     ? { summary: (p) => auth.rest('rpc/director_summary', { method: 'POST', body: { p_school: p.school ?? null, p_week: p.week ?? null, p_units: p.units ?? null, p_dose: p.dose, p_case_threshold: p.caseThreshold } }) }

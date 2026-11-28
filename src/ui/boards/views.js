@@ -18,6 +18,7 @@ import {
 import { OUTCOMES, outcomeCase, outcomeValue } from '../../stats/outcomes.js';
 import { recoveryIndices } from '../../stats/recovery.js';
 import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeWorkdays } from '../../stats/dose-recompute.js';
+import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, rocChart, scatterChart, timelineChart } from './charts.js';
 
@@ -98,8 +99,8 @@ const reachNote = (level, censored) => (censored ? `${level} % aún no alcanzado
 function recoveryPanel(w, now, notificationPermission = 'unsupported') {
   const schedule = recoverySchedule(w, now);
   const r = recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] });
-  // Measured on this phone, or read from the database for the signed-in teacher.
-  const editable = (w.source === 'live' || w.source === 'remote') && w.checkpoint?.status !== 'in_progress';
+  // Measured on this phone, or her own workday read from the database (an analyst sees others' read-only).
+  const editable = (w.source === 'live' || (w.source === 'remote' && w.mine)) && w.checkpoint?.status !== 'in_progress';
   const open = editable ? schedule.find((s) => s.status === 'open') : null;
   const last = w.fatigue.recovery?.at(-1)?.value ?? w.fatigue.post ?? 50;
   const rOf = (p) => r.points.find((x) => x.minutes === p.minutes)?.r;
@@ -330,7 +331,13 @@ function recomputePanel(workdays, state) {
       <label>Jornada <select data-param="recomputeWorkday">${withSeries.map((w) => `<option value="${esc(w.id)}"${w.id === state.recomputeWorkday ? ' selected' : ''}>${esc(w.participantId)} · ${dayLabel(w.date)} · ${clock(w.startedAt)}</option>`).join('')}</select></label>
       <button type="button" class="btn" data-action="recompute-reset">Volver a los valores del motor</button></div>`
     : '';
-  return panel('Recálculo desde la serie por segundo', `${controls}<div data-recompute-body>${recomputeBody(workdays, state)}</div>`, 'span-2');
+  const exact = `<fieldset class="recompute-group recompute-exact"><legend>Recálculo exacto desde las tramas</legend>
+      <label class="recompute-param">q <input type="number" data-exact="q" min="${Q_RANGE.min}" max="${Q_RANGE.max}" step="${Q_RANGE.step}" value="${state.exactQ ?? Q_RANGE.initial}"></label>
+      <label class="recompute-param">A₀ × <input type="number" data-exact="a0Factor" min="${A0_FACTOR_RANGE.min}" max="${A0_FACTOR_RANGE.max}" step="${A0_FACTOR_RANGE.step}" value="${state.exactA0 ?? A0_FACTOR_RANGE.initial}"></label>
+      <button type="button" class="btn" data-action="exact-recompute">Recalcular desde las tramas</button>
+      <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). Tarda alrededor de un segundo por jornada de 6 h.</p>
+      <div data-exact-body></div></fieldset>`;
+  return panel('Recálculo desde la serie por segundo', `${controls}<div data-recompute-body>${recomputeBody(workdays, state)}</div>${exact}`, 'span-2');
 }
 
 /** Model drawn in the exploratory dose-response curve (linear by default). */
@@ -371,6 +378,21 @@ export function recomputeBody(workdays, state) {
   <p class="hint">Exploratorias: solo jornadas con serie y dosis recalculadas con los valores de arriba. Mover los parámetros no cambia las curvas, el corte de Youden ni los niveles de acción de arriba, que usan las dosis guardadas. Ajustar mirando estas curvas da AUC optimistas: los valores elegidos se congelan y se validan en jornadas nuevas.</p>`;
   return `${curves}<div class="board-grid recompute-grid"><div><h3>${entries.length} jornadas con serie · ${esc(outcome.caseText(threshold))}</h3>${table}<p class="hint">${c.cases} casos · ${c.controls} controles. AUC aparentes, sobre la misma muestra. Un modelo con memoria solo aporta si supera a D0 de forma reproducible.</p></div><div><h3>Jornada elegida</h3>${day}</div></div>
     <p class="hint">β = ${fmt(values.beta, 4)} s⁻¹ (τ = ${fmt(1 / values.beta, 0)} s) · α_L = ${fmt(values.alphaL, 4)} s⁻¹ · a = ${fmt(values.a, 2)}, p = ${fmt(values.p, 2)}, H_ref = ${FIXED_H_REF} s (fijo) · α_E = ${fmt(values.alphaE, 4)} s⁻¹ · A = ${fmt(values.A, 2)}, K_H = ${fmt(values.kH, 0)} s. Cada parámetro de forma mueve solo su modelo, y β solo la memoria. Los valores iniciales son los del motor que midió las jornadas, así que de entrada reproducen las dosis guardadas (a 1 Hz difieren del cálculo por trama en torno al 0,1 %; con β = 0,03, en torno al 1 %). Las dosis guardadas en cada jornada no cambian.</p>${old}`;
+}
+
+/** Result table of the exact recomputation, as the 1 Hz one: each model against D0 for the outcome in view. */
+export function exactBody(result, state) {
+  if (!result.entries.length) return `<p class="board-empty">Ninguna jornada tiene datos por trama para recalcular.</p>`;
+  const outcomeKey = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
+  const outcome = OUTCOMES[outcomeKey];
+  const threshold = state[outcome.thresholdKey] ?? outcome.defaultThreshold;
+  const c = compareModels(result.entries, outcomeKey, threshold);
+  const signed = (v) => (Number.isFinite(v) ? `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v), 2)}` : '—');
+  return `<table class="stats"><thead><tr><th>Modelo</th><th>ρ con ${esc(outcome.short)}</th><th>AUC (IC 95 %)</th><th>AUC − AUC de D0</th></tr></thead><tbody>${RECOMPUTED_MODELS.map((m) => {
+    const r = c.models[m];
+    return `<tr><th scope="row">${esc(DOSE_LABELS[m].split(' ·')[0])}</th><td class="num">${fmt(r.rho, 2)}</td><td>${fmt(r.auc, 2)} <span class="ci">(${fmt(r.ci[0], 2)}–${fmt(r.ci[1], 2)})</span></td><td class="num">${m === 'none' ? 'referencia' : signed(r.deltaAuc)}</td></tr>`;
+  }).join('')}</tbody></table>
+  <p class="hint">${c.n} jornadas desde sus tramas · q = ${fmt(result.q, 1)} · A₀ × ${fmt(result.a0Factor, 2)} · ${c.cases} casos, ${c.controls} controles${result.skipped ? ` · ${result.skipped} sin datos por trama, fuera del cálculo` : ''}. AUC aparentes, sobre la misma muestra.</p>`;
 }
 
 /** CSV of the workday summaries (one row per workday, no audio, codes only). */
