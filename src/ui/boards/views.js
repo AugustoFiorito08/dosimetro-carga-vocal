@@ -98,7 +98,8 @@ const reachNote = (level, censored) => (censored ? `${level} % aún no alcanzado
 function recoveryPanel(w, now, notificationPermission = 'unsupported') {
   const schedule = recoverySchedule(w, now);
   const r = recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] });
-  const editable = w.source === 'live' && w.checkpoint?.status !== 'in_progress';
+  // Measured on this phone, or read from the database for the signed-in teacher.
+  const editable = (w.source === 'live' || w.source === 'remote') && w.checkpoint?.status !== 'in_progress';
   const open = editable ? schedule.find((s) => s.status === 'open') : null;
   const last = w.fatigue.recovery?.at(-1)?.value ?? w.fatigue.post ?? 50;
   const rOf = (p) => r.points.find((x) => x.minutes === p.minutes)?.r;
@@ -149,6 +150,7 @@ export function renderTeacher(root, workdays, state) {
       <label>Docente <select data-filter="participant">${teachers.map((t) => `<option${t === participant ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <label>Jornada <select data-filter="workdayId">${own.map((x) => `<option value="${esc(x.id)}"${x.id === w.id ? ' selected' : ''}>${dayLabel(x.date)} · ${clock(x.startedAt)}</option>`).join('')}</select></label>
       <label>Dosis <select data-filter="dose">${doseOptions(dose, own)}</select></label>
+      ${w.source === 'live' || w.source === 'remote' ? '<button type="button" class="btn" data-action="score-open">Ver partitura</button>' : ''}
     </div>
     <section class="kpis board-kpis">
       ${kpi('Fonación', minutes(w.phonationS))}

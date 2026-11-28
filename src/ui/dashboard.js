@@ -34,6 +34,9 @@ import { createAccountPanel } from './account-panel.js';
 import { createAuthClient } from '../auth/supabase-auth.js';
 import { allowedBoards } from '../auth/access.js';
 import { APP_CONFIG } from '../app-config.js';
+import { createRemoteSource } from '../store/remote-workdays.js';
+import { replayFrames } from '../stats/frame-recompute.js';
+import { decodeFrames } from '../store/frame-record.js';
 
 const CATEGORY_LABELS = {
   fonacion_atribuida: 'Fonación atribuida',
@@ -218,6 +221,29 @@ function recordScoreFrame({ analysis: a, load, timestamp }) {
   score.invalidate();
 }
 
+/**
+ * Loads a past workday into the score (Partitura), replayed from its frames on this phone or in the
+ * database. Not while a session is running or unsaved, so its live score is never lost.
+ */
+async function openPastScore(w) {
+  if (manager.session && manager.session.mode !== MODES.IDLE) return say('Terminá la sesión en curso para ver la partitura de otra jornada.', 'error');
+  if (hasUnsavedWork({ session: manager.session, workdaySaved })) return say('Guardá la jornada de esta sesión antes de ver la partitura de otra.', 'error');
+  try {
+    const kept = await frameStore.get(w.id);
+    const got = kept ? { header: kept.header, frames: decodeFrames(kept.header, kept.bytes) } : w.source === 'remote' ? await remoteWorkdays.loadFrames(w) : null;
+    if (!got) return say('Esta jornada no tiene datos por trama: no se puede dibujar su partitura.', 'error');
+    resetScore({ distanceDose: null, units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
+    replayFrames(got.header, got.frames, { series: scoreSeries });
+    $('score-empty').hidden = scoreSeries.length > 0;
+    score.invalidate();
+    if (teacher?.view === 'teacher') teacher.showTab('score');
+    else selectTab(1);
+    say(`Partitura de la jornada del ${new Date(w.startedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}.`);
+  } catch (error) {
+    say(`No se pudo cargar la partitura: ${error.code === 'network' ? 'sin conexión' : error.message}`, 'error');
+  }
+}
+
 // ---------- dashboards (Mi jornada, Dirección, Analítica) ----------
 function downloadText(text, fileName, type) {
   const href = URL.createObjectURL(new Blob([text], { type }));
@@ -237,6 +263,10 @@ const outbox = createIndexedDbOutbox();
 const frameStore = createIndexedDbFrameStore();
 // Signed-in account (odd/tasks/base-por-roles.md, T2-T3): roles and, for a teacher, the upload.
 const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG.supabaseAnonKey });
+/** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
+let currentAccess = null;
+// Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
+const remoteWorkdays = createRemoteSource({ auth, frames: frameStore, isTeacher: () => Boolean(currentAccess?.teacher) });
 const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, auth, frames: frameStore, onPurged: () => boards.refresh() });
 // A rebuilt record of a saved workday keeps the recovery points recorded after it (hito 10).
 const workdayRepository = withFrameDeletion(preserveRecovery(createOptInRepository({
@@ -274,6 +304,8 @@ const boards = createBoards({
   repository: workdayRepository,
   download: downloadText,
   say,
+  remote: remoteWorkdays,
+  onOpenScore: (w) => openPastScore(w),
   reminders: {
     async enable() {
       if (!globalThis.Notification) return 'unsupported';
@@ -932,7 +964,9 @@ const account = createAccountPanel({
   $,
   buttons: [$('account-btn'), $('t-account-btn')],
   onAccess: (access) => {
+    currentAccess = access;
     applyAccess(access);
+    boards.refresh();
     return syncPanel.setAccess(access);
   },
   onSignOut: () => syncPanel.signedOut(),

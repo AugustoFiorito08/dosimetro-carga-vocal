@@ -4,6 +4,7 @@ import { generateDemoWorkdays } from '../../store/demo-data.js';
 import { addRecoveryPoint } from '../../store/recovery.js';
 import { recoveryCalendar } from '../../store/recovery-reminders.js';
 import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
+import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
 
@@ -12,9 +13,13 @@ const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics:
 /**
  * @param {{ roots: Record<'teacher' | 'director' | 'analytics', HTMLElement>, bar: HTMLElement,
  *   repository: object, download: (text: string, name: string, type: string) => void, say: (text: string, tone?: string) => void,
- *   reminders?: { enable: () => Promise<string>, refresh: () => void } }} deps
+ *   reminders?: { enable: () => Promise<string>, refresh: () => void },
+ *   remote?: { list: () => Promise<object[]>, saveRecovery: (workday: object, point: object) => Promise<void> } | null,
+ *   onOpenScore?: (workday: object) => void }} deps
+ *   remote: the signed-in teacher's workdays in the database (odd/tasks/base-por-roles.md, T4),
+ *   shown with the ones on this phone; those already here are not repeated.
  */
-export function createBoards({ roots, bar, repository, download, say, reminders }) {
+export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore }) {
   const shared = { dose: 'none', caseThreshold: 20 };
   const state = { teacher: Object.create(shared), director: Object.create(shared), analytics: shared };
   let source = 'real';
@@ -23,7 +28,20 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
   let units = null; // null: the units of the most recent workday
   const shown = {}; // workdays on screen per tab, for the recomputation panel
 
-  const workdays = async () => (source === 'demo' ? (demo ??= generateDemoWorkdays()) : repository.list());
+  async function workdays() {
+    if (source === 'demo') return (demo ??= generateDemoWorkdays());
+    const local = await repository.list();
+    if (!remote) return local;
+    let stored = [];
+    try {
+      stored = await remote.list();
+    } catch (error) {
+      say(`No se pudieron leer tus jornadas del estudio: ${error.code === 'network' ? 'sin conexión' : error.message}. Se muestran las de este celular.`, 'error');
+    }
+    const here = new Set(local.map(syncKey));
+    return [...local, ...stored.filter((w) => !here.has(syncKey(w)))];
+  }
+  const shownWorkday = (tab) => shown[tab]?.find((w) => w.id === state[tab].workdayId) ?? null;
 
   async function render(tab = visible) {
     if (!tab) return;
@@ -44,9 +62,15 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
     if (source !== 'real') return;
     const value = Number(root.querySelector('[data-recovery-value]')?.value);
     try {
-      const workday = await repository.get(state[tab].workdayId);
-      if (!workday) throw new RangeError('workday not found');
-      await repository.save(addRecoveryPoint(workday, { slot, value, at: new Date() }));
+      const local = await repository.get(state[tab].workdayId);
+      const stored = local ? null : shownWorkday(tab);
+      if (!local && stored?.source !== 'remote') throw new RangeError('workday not found');
+      if (local) await repository.save(addRecoveryPoint(local, { slot, value, at: new Date() }));
+      else {
+        // Only in the database: the point is written there directly (RLS lets her write her own).
+        const point = addRecoveryPoint({ ...stored, source: 'live' }, { slot, value, at: new Date() }).fatigue.recovery.find((p) => p.slot === slot);
+        await remote.saveRecovery(stored, point);
+      }
       say(`Fatiga de recuperación registrada: ${value}/100.`);
       reminders?.refresh();
     } catch (error) {
@@ -57,7 +81,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
 
   async function downloadCalendar(tab) {
     try {
-      const workday = await repository.get(state[tab].workdayId);
+      const workday = (await repository.get(state[tab].workdayId)) ?? shownWorkday(tab);
       download(recoveryCalendar(workday), 'recuperacion-vocal.ics', 'text/calendar;charset=utf-8');
       say('Abrí el archivo descargado para agregar los horarios a tu calendario.');
     } catch (error) {
@@ -104,6 +128,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
       }
       if (action === 'recovery-save') return saveRecovery(tab, root, event.target.dataset.slot);
       if (action === 'recovery-ics') return downloadCalendar(tab);
+      if (action === 'score-open') {
+        const w = shownWorkday(tab);
+        return w ? onOpenScore?.(w) : undefined;
+      }
       if (action === 'recovery-notify') {
         const permission = await reminders?.enable();
         if (permission === 'denied') say('El navegador bloqueó los avisos. Agregá los horarios al calendario.', 'error');

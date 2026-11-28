@@ -552,6 +552,8 @@ export function createTeacherApp(deps) {
 
   return {
     setView,
+    /** Opens a tab of the teacher view ('score' shows the score loaded from Mi jornada). */
+    showTab: selectTab,
     render,
     toast,
     get view() { return ui.view; },

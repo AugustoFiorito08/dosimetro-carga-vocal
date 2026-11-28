@@ -146,12 +146,12 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
     },
 
     /** GET or POST on the database REST API as the signed-in user; resolves to the JSON body. */
-    async rest(path, { method = 'GET', body: payload } = {}) {
+    async rest(path, { method = 'GET', body: payload, headers = {} } = {}) {
       const current = await this.session();
       if (!current) throw new AuthError('expired', 'sign in again');
       const res = await call(`/rest/v1/${path}`, {
         method,
-        headers: { apikey: anonKey, authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' },
+        headers: { apikey: anonKey, authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json', ...headers },
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
       });
       const data = await body(res);
