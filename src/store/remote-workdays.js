@@ -123,7 +123,10 @@ export function remoteRecord({ row, selfReports, recovery, events, voiceTests },
  * @param {{ auth, frames: { get, put }, isTeacher: () => boolean }} deps
  */
 export function createRemoteSource({ auth, frames, isTeacher }) {
-  const replays = new Map(); // sync key -> { header, replay }
+  // Sync key -> the record as computed from its frames, built once: a later render only re-reads
+  // the declared data (questionnaires, recovery, marked activities, voice tests), which may change.
+  const computed = new Map();
+  let skipped = 0;
 
   async function framesOf(row) {
     const kept = await frames.get(row.workday_id);
@@ -138,22 +141,50 @@ export function createRemoteSource({ auth, frames, isTeacher }) {
     return entry ? { header: entry.header, frames: decodeFrames(entry.header, entry.bytes) } : null;
   }
 
+  /** The declared data of an entry over its computed record. */
+  function withDeclared(base, entry) {
+    const declared = remoteRecord(entry, null, null);
+    return {
+      ...base,
+      fatigue: declared.fatigue,
+      assessment: declared.assessment,
+      events: [...declared.events, ...base.events.filter((e) => e.source !== 'docente')].sort((a, b) => a.t - b.t),
+    };
+  }
+
   return {
-    async list() {
+    /**
+     * Her workdays in the database, except the sync keys in `except` (already on the phone). A
+     * workday whose frames are missing or incomplete is left out and counted in skipped().
+     */
+    async list({ except = new Set() } = {}) {
+      skipped = 0;
       if (!isTeacher()) return [];
       const out = [];
       for (const entry of await listRemoteWorkdays(auth)) {
-        let done = replays.get(entry.row.sync_key);
-        if (!done) {
-          const got = await decoded(entry.row);
-          if (!got) continue;
-          done = { header: got.header, replay: replayFrames(got.header, got.frames) };
-          replays.set(entry.row.sync_key, done);
+        const key = entry.row.sync_key;
+        if (except.has(key)) continue;
+        let base = computed.get(key);
+        if (!base) {
+          try {
+            const got = await decoded(entry.row);
+            if (!got) {
+              skipped += 1;
+              continue;
+            }
+            base = remoteRecord(entry, got.header, replayFrames(got.header, got.frames));
+            computed.set(key, base);
+          } catch {
+            skipped += 1; // incomplete or unreadable frames: shown once they arrive whole
+            continue;
+          }
         }
-        out.push(remoteRecord(entry, done.header, done.replay));
+        out.push(withDeclared(base, entry));
       }
       return out;
     },
+    /** Workdays left out by the last list() because their frames are missing or incomplete. */
+    skipped: () => skipped,
     /** Upserts one recovery point of a database workday (RLS: her own, with a current consent). */
     saveRecovery(workday, point) {
       return auth.rest('recovery_points?on_conflict=sync_key,slot', {

@@ -32,14 +32,15 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     if (source === 'demo') return (demo ??= generateDemoWorkdays());
     const local = await repository.list();
     if (!remote) return local;
+    const here = new Set(local.map(syncKey));
     let stored = [];
     try {
-      stored = await remote.list();
+      stored = await remote.list({ except: here });
+      if (remote.skipped?.()) say(`${remote.skipped()} jornada(s) del estudio todavía no tienen todos sus datos por trama: aparecen cuando terminen de llegar.`);
     } catch (error) {
       say(`No se pudieron leer tus jornadas del estudio: ${error.code === 'network' ? 'sin conexión' : error.message}. Se muestran las de este celular.`, 'error');
     }
-    const here = new Set(local.map(syncKey));
-    return [...local, ...stored.filter((w) => !here.has(syncKey(w)))];
+    return [...local, ...stored];
   }
   const shownWorkday = (tab) => shown[tab]?.find((w) => w.id === state[tab].workdayId) ?? null;
 

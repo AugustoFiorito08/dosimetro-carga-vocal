@@ -170,3 +170,54 @@ describe('remote source of the teacher boards', async () => {
     assert.equal(got.frames.phi.length, 3000);
   });
 });
+
+describe('remote source: robust and cheap on every render', async () => {
+  const { createRemoteSource } = await import('../src/store/remote-workdays.js');
+  const { createMemoryFrameStore } = await import('../src/store/frame-store.js');
+  const OTHER = '1b6f4f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
+
+  async function twoWorkdays() {
+    const { header, bytes } = encoded();
+    const data = await framesToParts(bytes, { maxChars: 50 });
+    const good = data.map((d, part) => ({ sync_key: KEY, part, parts: data.length, header, data: d, received_at: '2026-11-27T13:00:00Z' }));
+    const cut = [{ sync_key: OTHER, part: 0, parts: 2, header, data: data[0], received_at: '2026-11-27T13:00:00Z' }];
+    const tables = structuredClone(TABLES);
+    tables.workdays.push({ ...ROW, sync_key: OTHER, workday_id: 'S-20261128-080000-P1', started_at: '2026-11-28T11:00:00+00:00' });
+    const calls = [];
+    const auth = {
+      calls,
+      rest: async (path) => {
+        calls.push(path);
+        const table = path.split('?')[0];
+        if (table === 'frames') return path.includes(OTHER) ? cut : good.map(({ sync_key, ...r }) => r);
+        return tables[table] ?? [];
+      },
+    };
+    return { auth, tables, remote: createRemoteSource({ auth, frames: createMemoryFrameStore(), isTeacher: () => true }) };
+  }
+
+  it('a workday with incomplete frames is left out and counted, the others still show', async () => {
+    const s = await twoWorkdays();
+    const list = await s.remote.list();
+    assert.deepEqual(list.map((w) => w.sessionUuid), [KEY]);
+    assert.equal(s.remote.skipped(), 1);
+  });
+
+  it('computes each workday once; later renders only re-read the declared data', async () => {
+    const s = await twoWorkdays();
+    const [first] = await s.remote.list();
+    s.tables.recovery_points.push({ sync_key: KEY, slot: 'R120', recorded_at: '2026-11-27T13:05:00+00:00', minutes_after_end: 125, fatigue: 12 });
+    s.tables.self_reports.find((r) => r.item === 'fatigue' && r.timepoint === 'post').value = 45;
+    const [second] = await s.remote.list();
+    assert.equal(second.timeline, first.timeline, 'the computed part is reused');
+    assert.equal(second.fatigue.post, 45);
+    assert.deepEqual(second.fatigue.recovery.map((p) => p.slot), ['R30', 'R60', 'R120']);
+  });
+
+  it('does no work for workdays that are already on the phone', async () => {
+    const s = await twoWorkdays();
+    const list = await s.remote.list({ except: new Set([KEY, OTHER]) });
+    assert.deepEqual(list, []);
+    assert.ok(!s.auth.calls.some((p) => p.startsWith('frames')));
+  });
+});
