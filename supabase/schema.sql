@@ -68,9 +68,12 @@ create table if not exists public.consents (
   participant_id text not null references public.participants (participant_id) on delete cascade,
   version        text not null check (version ~ '^vd-consent-datos-v[0-9]+$'),
   accepted_at    timestamptz not null default now(),
-  withdrawn_at   timestamptz,
-  unique (participant_id, version)
+  withdrawn_at   timestamptz
 );
+-- One active acceptance per version; after a withdrawal the teacher may accept again (a new row),
+-- so the history of acceptances and withdrawals is kept. Replaces an earlier unique constraint.
+alter table public.consents drop constraint if exists consents_participant_id_version_key;
+create unique index if not exists consents_one_active on public.consents (participant_id, version) where withdrawn_at is null;
 
 -- ---------- workdays and what hangs from them ----------
 
@@ -320,10 +323,11 @@ create policy recovery_update_own on public.recovery_points for update to authen
 --   { format, workday: { syncKey, workdayId, participantId, schoolId, classroom, date, startedAt,
 --     durationS, deviceId?, appVersion, algorithmVersion, checkpointStatus?, ownVoiceRef?, capture? },
 --     selfReports: [{ timepoint, item, scale, value }], events: [{ tS, type, note? }],
---     voiceTests: [{ timepoint, task, result }] }
+--     voiceTests: [{ timepoint, task, result }], recovery?: [{ slot, recordedAt, minutesAfterEnd, fatigue }] }
 -- Errors: PT401 not signed in; PT403 not this teacher's code or school, or no current consent;
 -- 22023 malformed; PT413 over 512 KB. A re-sent workday replaces its rows (idempotent by sync
--- key) except the recovery points, which the teacher keeps adding directly.
+-- key) except the recovery points: those in the payload are added or corrected, and none is
+-- removed, because the teacher keeps recording them after the workday (also directly, via RLS).
 create or replace function public.submit_workday(payload jsonb)
 returns integer
 language plpgsql
@@ -355,7 +359,8 @@ begin
      or jsonb_typeof(w) is distinct from 'object'
      or jsonb_typeof(payload -> 'selfReports') is distinct from 'array'
      or jsonb_typeof(payload -> 'events') is distinct from 'array'
-     or jsonb_typeof(payload -> 'voiceTests') is distinct from 'array' then
+     or jsonb_typeof(payload -> 'voiceTests') is distinct from 'array'
+     or jsonb_typeof(coalesce(payload -> 'recovery', '[]'::jsonb)) is distinct from 'array' then
     raise exception 'payload must be a vd-des-upload/2 workday' using errcode = '22023';
   end if;
   select k into bad_key from jsonb_object_keys(w) as k where k <> all (allowed) limit 1;
@@ -426,6 +431,12 @@ begin
     end if;
     insert into public.voice_tests (sync_key, timepoint, task, result)
     values (key, el ->> 'timepoint', el ->> 'task', el -> 'result');
+  end loop;
+  for el in select e.value from jsonb_array_elements(coalesce(payload -> 'recovery', '[]'::jsonb)) as e(value) loop
+    insert into public.recovery_points as r (sync_key, slot, recorded_at, minutes_after_end, fatigue)
+    values (key, el ->> 'slot', (el ->> 'recordedAt')::timestamptz, (el ->> 'minutesAfterEnd')::double precision, (el ->> 'fatigue')::double precision)
+    on conflict (sync_key, slot) do update set
+      recorded_at = excluded.recorded_at, minutes_after_end = excluded.minutes_after_end, fatigue = excluded.fatigue;
   end loop;
   return 1;
 end;

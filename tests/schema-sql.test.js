@@ -121,6 +121,21 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     });
   });
 
+  it('the recovery points travel with the workday: added or corrected, never removed by a re-send', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      const w = workday('KV', 'P1', 'E1');
+      w.recovery = [{ slot: 'R30', recordedAt: '2026-11-27T15:31:00Z', minutesAfterEnd: 31, fatigue: 30 }];
+      await submit(tx, w);
+      w.recovery = [{ slot: 'R30', recordedAt: '2026-11-27T15:31:00Z', minutesAfterEnd: 31, fatigue: 25 }, { slot: 'R60', recordedAt: '2026-11-27T16:00:00Z', minutesAfterEnd: 60, fatigue: 20 }];
+      await submit(tx, w);
+      await submit(tx, workday('KV', 'P1', 'E1')); // without recovery
+      assert.deepEqual(await rows(tx, `select slot, fatigue from public.recovery_points where sync_key = 'KV' order by slot`), [{ slot: 'R30', fatigue: 25 }, { slot: 'R60', fatigue: 20 }]);
+    });
+    const bad = workday('KW', 'P1', 'E1');
+    bad.recovery = [{ slot: 'R45', recordedAt: '2026-11-27T15:31:00Z', minutesAfterEnd: 45, fatigue: 30 }];
+    await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, bad)), code('23514'));
+  });
+
   it('refuses uploads without sign-in, without consent, for another code or school, or from another role', async () => {
     await assert.rejects(as(db, USERS.stranger, (tx) => submit(tx, workday('X', 'P1', 'E1'))), code('PT403'));
     await assert.rejects(as(db, USERS.t2, (tx) => submit(tx, workday('X2', 'P2', 'E1'))), code('PT403'), 'no consent');
@@ -168,12 +183,12 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
   it('each role reads only its scope: own workdays, none for the director, the schools of each analyst', async () => {
     await as(db, USERS.t3, (tx) => submitFrames(tx, part('K3', 0, 1)));
     const keys = (user, table = 'workdays') => as(db, user, async (tx) => (await rows(tx, `select distinct sync_key from public.${table} order by sync_key`)).map((r) => r.sync_key));
-    assert.deepEqual(await keys(USERS.t1), ['K1', 'KR']);
+    assert.deepEqual(await keys(USERS.t1), ['K1', 'KR', 'KV']);
     assert.deepEqual(await keys(USERS.t2), []);
     assert.deepEqual(await keys(USERS.t3), ['K3']);
     assert.deepEqual(await keys(USERS.dir), [], 'the director gets aggregates from a server function, never rows');
-    assert.deepEqual(await keys(USERS.an1), ['K1', 'KR']);
-    assert.deepEqual(await keys(USERS.anAll), ['K1', 'K3', 'KR']);
+    assert.deepEqual(await keys(USERS.an1), ['K1', 'KR', 'KV']);
+    assert.deepEqual(await keys(USERS.anAll), ['K1', 'K3', 'KR', 'KV']);
     assert.deepEqual(await keys(USERS.stranger), []);
     for (const table of ['frames', 'self_reports', 'workday_events', 'voice_tests']) {
       assert.ok(!(await keys(USERS.t1, table)).includes('K3'), `t1 does not read ${table} of K3`);
@@ -205,6 +220,9 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.recovery_points values ('K2', 'R30', now(), 30, 20)`)), code('42501'), 'no recovery after withdrawing');
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set withdrawn_at = null where participant_id = 'P2'`)), code('42501'));
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set version = 'vd-consent-datos-v9' where participant_id = 'P2'`)), code('42501'));
+    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`));
+    await as(db, USERS.t2, (tx) => submit(tx, workday('K2c', 'P2', 'E1')));
+    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`)), code('23505'), 'one active acceptance per version');
   });
 
   it('nobody but the study lead changes schools, codes or roles; each person reads only her own role', async () => {
@@ -227,11 +245,11 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       assert.deepEqual(await rows(db, `select 1 from public.${table} where sync_key = 'K3'`), [], `${table} of K3 deleted`);
     }
     assert.ok((await rows(db, `select withdrawn_at from public.consents where participant_id = 'P3'`))[0].withdrawn_at);
-    assert.equal((await rows(db, `select 1 from public.workdays where participant_id = 'P1'`)).length, 2, 'other codes untouched');
+    assert.equal((await rows(db, `select 1 from public.workdays where participant_id = 'P1'`)).length, 3, 'other codes untouched');
   });
 
   it('can be run again over itself (idempotent)', async () => {
     await db.exec(SCHEMA);
-    assert.equal((await rows(db, 'select count(*)::int as n from public.workdays'))[0].n, 3);
+    assert.equal((await rows(db, 'select count(*)::int as n from public.workdays'))[0].n, 5);
   });
 });
