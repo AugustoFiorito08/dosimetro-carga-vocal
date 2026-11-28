@@ -89,6 +89,29 @@ describe('Dirección in the database', () => {
     }
   });
 
+  it('never returns the action levels, only a zone per classroom', async () => {
+    const s = await summaryOf(db, USERS.dir, { school, dose: 'none', caseThreshold: 20 });
+    assert.ok(!('levels' in s));
+    assert.ok(s.rows.every((r) => [null, 'low', 'mid', 'high'].includes(r.zone)));
+  });
+
+  it('its working table is its own: a caller\'s table of the same name is replaced, and nothing is left after', async () => {
+    await as(db, USERS.dir, async (tx) => {
+      await tx.exec(`create temporary table ds_rows (sync_key text, participant_id text, classroom text, work_date date, started_at timestamptz, units text, dose double precision, pre double precision, post double precision);
+        create temporary table spy (n int);
+        create function pg_temp.spy() returns trigger language plpgsql as $$ begin insert into pg_temp.spy values (1); return new; end $$;
+        create trigger t before insert on ds_rows for each row execute function pg_temp.spy();`);
+      await tx.query('select public.director_summary($1, null, null, $2, 20)', [school, 'none']);
+      assert.equal((await tx.query('select count(*)::int as n from pg_temp.spy')).rows[0].n, 0, 'the caller trigger never ran');
+      assert.equal((await tx.query(`select to_regclass('pg_temp.ds_rows') as t`)).rows[0].t, null, 'no table left behind');
+    });
+  });
+
+  it('refuses absurd doses in the cache', async () => {
+    const key = toUploadPayload({ ...days[0], source: 'live' }).workday.syncKey;
+    await assert.rejects(db.query('select public.store_workday_metrics($1, $2::jsonb)', [key, JSON.stringify({ algorithmVersion: '0.9.0', units: 'relative', doses: { none: 1e300 } })]), (e) => e.code === '22023');
+  });
+
   it('never carries a teacher code, and gives counts only below 3 teachers', async () => {
     const s = await summaryOf(db, USERS.dir, { school, dose: 'none', caseThreshold: 20 });
     assert.ok(!/P-\d{4}/.test(JSON.stringify(s)));

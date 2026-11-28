@@ -568,12 +568,13 @@ begin
     raise exception 'metrics must hold a doses object' using errcode = '22023';
   end if;
   for k in select jsonb_object_keys(m -> 'doses') loop
-    if k <> all (allowed) or jsonb_typeof(m -> 'doses' -> k) <> 'number' or (m -> 'doses' ->> k)::double precision < 0 then
-      raise exception 'dose % is not a non-negative number', k using errcode = '22023';
+    if k <> all (allowed) or jsonb_typeof(m -> 'doses' -> k) <> 'number'
+       or (m -> 'doses' ->> k)::double precision < 0 or (m -> 'doses' ->> k)::double precision > 1e15 then
+      raise exception 'dose % is not a number between 0 and 1e15', k using errcode = '22023';
     end if;
   end loop;
   insert into public.workday_metrics as x (sync_key, algorithm_version, units, doses, phonation_s, valid_ratio)
-  values (key, m ->> 'algorithmVersion', m ->> 'units', m -> 'doses', (m ->> 'phonationS')::double precision, (m ->> 'validRatio')::double precision)
+  values (key, coalesce(m ->> 'algorithmVersion', 'unknown'), m ->> 'units', m -> 'doses', (m ->> 'phonationS')::double precision, (m ->> 'validRatio')::double precision)
   on conflict (sync_key) do update set
     algorithm_version = excluded.algorithm_version, units = excluded.units, doses = excluded.doses,
     phonation_s = excluded.phonation_s, valid_ratio = excluded.valid_ratio, computed_at = now();
@@ -582,8 +583,11 @@ $$;
 revoke all on function public.store_workday_metrics(text, jsonb) from public, anon, authenticated;
 
 -- Summary of one school week for Dirección, with the rules of src/stats/director-summary.js (the
--- reference it is tested against): no teacher code, and no figure from fewer than 3 teachers.
--- Callers: a director of the school, or an analyst who reads it. Errors: PT401, PT403.
+-- reference it is tested against): no teacher code; every figure needs 3 teachers with that value
+-- (daily percentiles need 5); the action levels only place each classroom in a zone and are never
+-- returned, because each one is the dose of some workday. Callers: a director of the school, or an
+-- analyst who reads it. Errors: PT401, PT403. The working table is created fresh in pg_temp and
+-- dropped before returning, so a caller's own pg_temp table can never stand in for it.
 create or replace function public.director_summary(
   p_school text default null, p_week date default null, p_units text default null,
   p_dose text default 'none', p_case_threshold double precision default 20
@@ -596,6 +600,7 @@ as $$
 declare
   uid uuid := (select auth.uid());
   min_group constant integer := 3;
+  percentile_group constant integer := 5;
   schools text[];
   school text;
   units_chosen text;
@@ -605,6 +610,9 @@ declare
   prev_monday date;
   n_teachers integer;
   n_workdays integer;
+  levels jsonb;
+  c1 double precision;
+  c2 double precision;
   result jsonb;
 begin
   if uid is null then
@@ -613,17 +621,14 @@ begin
   if p_dose not in ('none', 'linear', 'power', 'exponential', 'saturating', 'time', 'cycle', 'distance') then
     raise exception 'unknown dose %', p_dose using errcode = '22023';
   end if;
-  select coalesce(array_agg(distinct w.school_id order by w.school_id), '{}') into schools
-    from public.workdays w
-   where exists (select 1 from public.members m where m.user_id = uid and m.role = 'director' and m.school_id = w.school_id)
-      or public.analyst_reads(w.school_id);
-  if p_school is not null and not (p_school = any (schools)) then
-    if exists (select 1 from public.members m where m.user_id = uid and m.role = 'director' and m.school_id = p_school)
-       or public.analyst_reads(p_school) then
-      schools := schools; -- allowed but without workdays: empty summary below
-    else
-      raise exception 'not a director or analyst of this school' using errcode = 'PT403';
-    end if;
+  select coalesce(array_agg(sid order by sid collate "C"), '{}') into schools
+    from (select distinct w.school_id as sid from public.workdays w
+           where exists (select 1 from public.members m where m.user_id = uid and m.role = 'director' and m.school_id = w.school_id)
+              or public.analyst_reads(w.school_id)) x;
+  if p_school is not null and not (p_school = any (schools))
+     and not exists (select 1 from public.members m where m.user_id = uid and m.role = 'director' and m.school_id = p_school)
+     and not public.analyst_reads(p_school) then
+    raise exception 'not a director or analyst of this school' using errcode = 'PT403';
   end if;
   if p_school is null and coalesce(array_length(schools, 1), 0) = 0
      and not exists (select 1 from public.members m where m.user_id = uid and m.role in ('director', 'analyst')) then
@@ -631,12 +636,12 @@ begin
   end if;
   school := coalesce(p_school, schools[1]);
 
-  create temporary table if not exists ds_rows (
+  drop table if exists pg_temp.ds_rows;
+  create temporary table ds_rows (
     sync_key text, participant_id text, classroom text, work_date date, started_at timestamptz,
     units text, dose double precision, pre double precision, post double precision
   ) on commit drop;
-  truncate ds_rows;
-  insert into ds_rows
+  insert into pg_temp.ds_rows
   select w.sync_key, w.participant_id, w.classroom, w.work_date, w.started_at, m.units,
          case when jsonb_typeof(m.doses -> p_dose) = 'number' then (m.doses ->> p_dose)::double precision end,
          (select s.value from public.self_reports s where s.sync_key = w.sync_key and s.timepoint = 'pre' and s.item = 'fatigue'),
@@ -644,70 +649,84 @@ begin
     from public.workdays w join public.workday_metrics m on m.sync_key = w.sync_key
    where w.school_id = school;
 
-  select coalesce(jsonb_agg(jsonb_build_object('units', u, 'count', c) order by u), '[]') into available
-    from (select units as u, count(*)::int as c from ds_rows group by units) a;
+  select coalesce(jsonb_agg(jsonb_build_object('units', u, 'count', c) order by u collate "C"), '[]') into available
+    from (select units as u, count(*)::int as c from pg_temp.ds_rows group by units) a;
   units_chosen := case
-    when exists (select 1 from ds_rows where units = p_units) then p_units
-    else (select units from ds_rows order by started_at desc limit 1) end;
-  delete from ds_rows where units is distinct from units_chosen;
+    when exists (select 1 from pg_temp.ds_rows where units = p_units) then p_units
+    else (select units from pg_temp.ds_rows order by started_at desc limit 1) end;
+  delete from pg_temp.ds_rows where units is distinct from units_chosen;
 
   select coalesce(array_agg(d order by d desc), '{}') into weeks
-    from (select distinct date_trunc('week', work_date)::date as d from ds_rows) x;
+    from (select distinct date_trunc('week', work_date)::date as d from pg_temp.ds_rows) x;
   monday := case when p_week = any (weeks) then p_week else weeks[1] end;
   prev_monday := (select d from unnest(weeks) d where d < monday order by d desc limit 1);
 
   select count(distinct participant_id)::int, count(*)::int into n_teachers, n_workdays
-    from ds_rows where work_date between monday and monday + 4;
+    from pg_temp.ds_rows where work_date between monday and monday + 4;
 
   result := jsonb_build_object(
     'schools', to_jsonb(schools), 'school', school, 'units', units_chosen, 'available', available,
     'weeks', to_jsonb(weeks), 'week', monday, 'dose', p_dose,
     'teachers', coalesce(n_teachers, 0), 'workdays', coalesce(n_workdays, 0),
-    'enough', coalesce(n_teachers, 0) >= min_group,
-    'levels', public.director_levels(p_case_threshold)
+    'enough', coalesce(n_teachers, 0) >= min_group
   );
   if coalesce(n_teachers, 0) < min_group then
+    drop table pg_temp.ds_rows;
     return result || jsonb_build_object('meanDose', null, 'meanDosePrev', null, 'meanPost', null, 'meanPostPrev', null,
       'highPre', null, 'heat', null, 'rows', null, 'histPre', null, 'histPost', null, 'daily', null);
   end if;
 
-  return result || jsonb_build_object(
-    'meanDose', (select avg(dose) from ds_rows where work_date between monday and monday + 4),
-    'meanDosePrev', (select case when count(distinct participant_id) >= min_group then avg(dose) end
-                       from ds_rows where prev_monday is not null and work_date between prev_monday and prev_monday + 4),
-    'meanPost', (select avg(post) from ds_rows where work_date between monday and monday + 4),
-    'meanPostPrev', (select case when count(distinct participant_id) >= min_group then avg(post) end
-                       from ds_rows where prev_monday is not null and work_date between prev_monday and prev_monday + 4),
-    'highPre', (select count(*)::int from (
-                  select participant_id from ds_rows where work_date between monday and monday + 4
-                   group by participant_id having avg(pre) >= 30) t),
+  levels := public.director_levels(p_case_threshold);
+  c1 := (levels ->> 'c1')::double precision;
+  c2 := (levels ->> 'c2')::double precision;
+
+  result := result || jsonb_build_object(
+    'meanDose', (select case when count(distinct participant_id) filter (where dose is not null) >= min_group then avg(dose) end
+                   from pg_temp.ds_rows where work_date between monday and monday + 4),
+    'meanDosePrev', (select case when count(distinct participant_id) filter (where dose is not null) >= min_group then avg(dose) end
+                       from pg_temp.ds_rows where prev_monday is not null and work_date between prev_monday and prev_monday + 4),
+    'meanPost', (select case when count(distinct participant_id) filter (where post is not null) >= min_group then avg(post) end
+                   from pg_temp.ds_rows where work_date between monday and monday + 4),
+    'meanPostPrev', (select case when count(distinct participant_id) filter (where post is not null) >= min_group then avg(post) end
+                       from pg_temp.ds_rows where prev_monday is not null and work_date between prev_monday and prev_monday + 4),
+    'highPre', (select case when count(distinct participant_id) filter (where pre is not null) >= min_group then
+                  (select count(*)::int from (
+                     select participant_id from pg_temp.ds_rows where work_date between monday and monday + 4
+                      group by participant_id having avg(pre) >= 30) t) end
+                  from pg_temp.ds_rows where work_date between monday and monday + 4),
     'heat', (select jsonb_build_object(
                'days', (select jsonb_agg(to_char(monday + i, 'YYYY-MM-DD') order by i) from generate_series(0, 4) i),
-               'classrooms', coalesce(jsonb_agg(c.classroom order by c.classroom) filter (where c.n >= min_group), '[]'),
-               'cells', coalesce(jsonb_agg(c.cells order by c.classroom) filter (where c.n >= min_group), '[]'),
-               'suppressed', coalesce(jsonb_agg(c.classroom order by c.classroom) filter (where c.n < min_group), '[]'))
+               'classrooms', coalesce(jsonb_agg(c.classroom order by c.classroom collate "C") filter (where c.n >= min_group), '[]'),
+               'cells', coalesce(jsonb_agg(c.cells order by c.classroom collate "C") filter (where c.n >= min_group), '[]'),
+               'suppressed', coalesce(jsonb_agg(c.classroom order by c.classroom collate "C") filter (where c.n < min_group), '[]'))
              from (select r.classroom, count(distinct r.participant_id) as n,
-                          (select jsonb_agg((select avg(x.dose) from ds_rows x
-                                              where x.classroom = r.classroom and x.work_date = monday + i) order by i)
+                          (select jsonb_agg((select case when count(distinct x.participant_id) filter (where x.dose is not null) >= min_group then avg(x.dose) end
+                                               from pg_temp.ds_rows x where x.classroom = r.classroom and x.work_date = monday + i) order by i)
                              from generate_series(0, 4) i) as cells
-                     from ds_rows r where r.work_date between monday and monday + 4 group by r.classroom) c),
+                     from pg_temp.ds_rows r where r.work_date between monday and monday + 4 group by r.classroom) c),
     'rows', (select coalesce(jsonb_agg(jsonb_build_object(
                'classroom', classroom, 'teachers', n, 'suppressed', n < min_group,
-               'meanDose', case when n >= min_group then md end, 'meanPost', case when n >= min_group then mp end) order by classroom), '[]')
-             from (select classroom, count(distinct participant_id)::int as n, avg(dose) as md, avg(post) as mp
-                     from ds_rows where work_date between monday and monday + 4 group by classroom) c),
-    'histPre', public.director_histogram((select array_agg(pre) from ds_rows where work_date between monday and monday + 4)),
-    'histPost', public.director_histogram((select array_agg(post) from ds_rows where work_date between monday and monday + 4)),
+               'meanDose', md, 'meanPost', mp,
+               'zone', case when md is null or c1 is null then null when c2 is not null and md >= c2 then 'high' when md >= c1 then 'mid' else 'low' end)
+               order by classroom collate "C"), '[]')
+             from (select classroom, count(distinct participant_id)::int as n,
+                          case when count(distinct participant_id) >= min_group and count(distinct participant_id) filter (where dose is not null) >= min_group then avg(dose) end as md,
+                          case when count(distinct participant_id) >= min_group and count(distinct participant_id) filter (where post is not null) >= min_group then avg(post) end as mp
+                     from pg_temp.ds_rows where work_date between monday and monday + 4 group by classroom) c),
+    'histPre', public.director_histogram((select array_agg(pre) from pg_temp.ds_rows where work_date between monday and monday + 4)),
+    'histPost', public.director_histogram((select array_agg(post) from pg_temp.ds_rows where work_date between monday and monday + 4)),
     'daily', (select jsonb_build_object(
                'dates', jsonb_agg(to_char(day, 'YYYY-MM-DD') order by day),
                'p10', jsonb_agg(p10 order by day), 'p50', jsonb_agg(p50 order by day), 'p90', jsonb_agg(p90 order by day))
              from (select monday + i as day,
-                          case when count(distinct r.participant_id) >= min_group and count(r.pre) > 0 then percentile_cont(0.1) within group (order by r.pre) end as p10,
-                          case when count(distinct r.participant_id) >= min_group and count(r.pre) > 0 then percentile_cont(0.5) within group (order by r.pre) end as p50,
-                          case when count(distinct r.participant_id) >= min_group and count(r.pre) > 0 then percentile_cont(0.9) within group (order by r.pre) end as p90
-                     from generate_series(0, 4) i left join ds_rows r on r.work_date = monday + i
+                          case when count(distinct r.participant_id) filter (where r.pre is not null) >= percentile_group then percentile_cont(0.1) within group (order by r.pre) end as p10,
+                          case when count(distinct r.participant_id) filter (where r.pre is not null) >= percentile_group then percentile_cont(0.5) within group (order by r.pre) end as p50,
+                          case when count(distinct r.participant_id) filter (where r.pre is not null) >= percentile_group then percentile_cont(0.9) within group (order by r.pre) end as p90
+                     from generate_series(0, 4) i left join pg_temp.ds_rows r on r.work_date = monday + i
                     group by i) d)
   );
+  drop table pg_temp.ds_rows;
+  return result;
 end;
 $$;
 
@@ -735,16 +754,17 @@ set search_path = ''
 as $$
 begin
   return (with labelled as (
-    select dose, case when post - pre >= p_case_threshold then 1 else 0 end as label
+    select dose, participant_id, case when post - pre >= p_case_threshold then 1 else 0 end as label
       from pg_temp.ds_rows where dose is not null and pre is not null and post is not null
   ), totals as (
-    select count(*) filter (where label = 1) as p, count(*) filter (where label = 0) as n from labelled
+    select count(*) filter (where label = 1) as p, count(*) filter (where label = 0) as n,
+           count(distinct participant_id) as teachers from labelled
   ), points as (
     select c.dose as threshold,
            (select count(*) from labelled l where l.label = 1 and l.dose >= c.dose)::double precision / t.p as tpr,
            (select count(*) from labelled l where l.label = 0 and l.dose >= c.dose)::double precision / t.n as fpr
       from (select distinct dose from labelled) c, totals t
-     where t.p > 0 and t.n > 0
+     where t.p > 0 and t.n > 0 and t.teachers >= 3
   )
   select jsonb_build_object(
     'c1', (select threshold from points order by round((tpr - fpr)::numeric, 9) desc, tpr desc, threshold desc limit 1),
