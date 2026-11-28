@@ -989,7 +989,10 @@ const account = createAccountPanel({
     boards.refresh();
     return syncPanel.setAccess(access);
   },
-  onSignOut: () => syncPanel.signedOut(),
+  onSignOut: async () => {
+    await remoteWorkdays.forget(); // frames of the database do not stay on a device after sign-out
+    await syncPanel.signedOut();
+  },
 });
 // Lost sessions are recovered once the account is known (so they are queued when she uploads),
 // or after 10 s if the start hangs, never later.

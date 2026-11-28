@@ -382,7 +382,7 @@ export function recomputeBody(workdays, state) {
 
 /** Result table of the exact recomputation, as the 1 Hz one: each model against D0 for the outcome in view. */
 export function exactBody(result, state) {
-  if (!result.entries.length) return `<p class="board-empty">Ninguna jornada tiene datos por trama para recalcular.</p>`;
+  if (!result.entries.length) return `<p class="board-empty">Ninguna jornada tiene datos por trama para recalcular${result.skipped ? ` (${result.skipped} sin datos por trama)` : ''}.</p>`;
   const outcomeKey = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
   const outcome = OUTCOMES[outcomeKey];
   const threshold = state[outcome.thresholdKey] ?? outcome.defaultThreshold;

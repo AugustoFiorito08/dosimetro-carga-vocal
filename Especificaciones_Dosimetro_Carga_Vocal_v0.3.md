@@ -574,7 +574,7 @@ Las jornadas se exportan e importan como JSON (`vd-des-workdays/1`) para reunir 
 
 Vista del docente para una jornada elegida: fonación, tiempo observado, porcentaje de fonación, dosis de la jornada frente a su propia mediana, EVA pre y post, dosis acumulada y tasa por minuto con los eventos marcados, la recuperación después de la jornada (registro de la EVA en cada horario fijo, R(t), T₅₀, T₉₀ y AUC_F; §24) y la lista de eventos.
 
-Con la cuenta de docente, la lista junta las jornadas del celular con las de la base que no están en él (de otro celular o anteriores a un borrado). Las de la base se rearman al leerlas: las dosis, H, la carga por minuto, F0, el nivel y los avisos automáticos se recalculan desde sus tramas con las reglas del motor, y las encuestas, la recuperación y las actividades se leen de sus tablas. Las tramas se bajan una sola vez y quedan en el celular; una jornada cuyas tramas todavía no llegaron completas se cuenta en un aviso y aparece cuando llegan. La recuperación de una jornada que está solo en la base se escribe directamente en ella. «Ver partitura» dibuja en la partitura una jornada pasada, reproducida trama por trama; no se puede durante una sesión ni antes de guardarla.
+Con una cuenta de docente (sus jornadas) o de analista (las de sus escuelas, solo para leer), la lista junta las jornadas del celular con las de la base que no están en él (de otro celular o anteriores a un borrado). Las de la base se rearman al leerlas: las dosis, H, la carga por minuto, F0, el nivel y los avisos automáticos se recalculan desde sus tramas con las reglas del motor, y las encuestas, la recuperación y las actividades se leen de sus tablas. Las tramas se bajan una sola vez y quedan en el celular; una jornada cuyas tramas todavía no llegaron completas se cuenta en un aviso y aparece cuando llegan. La recuperación de una jornada que está solo en la base se escribe directamente en ella. «Ver partitura» dibuja en la partitura una jornada pasada, reproducida trama por trama; no se puede durante una sesión ni antes de guardarla.
 
 ### 12.4 Dirección
 
@@ -606,7 +606,7 @@ Vista de investigación sobre todas las jornadas disponibles. El **desenlace** s
 
 **Jornadas de la base.** Con la cuenta de analista, Analítica suma a las jornadas del navegador las de las escuelas que tiene asignadas, rearmadas desde sus tramas como en Mi jornada (§12.3). La serie por segundo ya no se envía: se rearma desde las tramas al leerlas.
 
-**Recálculo exacto desde las tramas.** Un botón recorre trama por trama cada jornada a la vista con los parámetros de los deslizadores, el exponente q de I = (P/P₀)^q (1 a 4) y la referencia A₀ de la voz propia multiplicada por un factor (0,5 a 2); las jornadas calibradas conservan su calibración. Da la misma tabla de ρ, AUC y diferencia con D₀. Tarda alrededor de un segundo por jornada de 6 h, por eso corre a pedido y no con los deslizadores.
+**Recálculo exacto desde las tramas.** Un botón recorre trama por trama cada jornada a la vista con los parámetros de los deslizadores, el exponente q de I = (P/P₀)^q (1 a 4) y la referencia A₀ de la voz propia multiplicada por un factor (0,5 a 2); las jornadas calibradas o en unidades relativas conservan su escala. Da la misma tabla de ρ, AUC y diferencia con D₀. Tarda alrededor de un segundo por jornada de 6 h, por eso corre a pedido y no con los deslizadores.
 
 **Recálculo desde la serie por segundo.** Las jornadas que tienen `perSecond` (§14.1) se recalculan en el navegador con un deslizador por parámetro, agrupados por familia. Los rangos son los de búsqueda del documento de parámetros de f(H) (§2 y §16), ampliados para incluir los valores del motor; cada deslizador empieza en el valor con el que el motor midió las jornadas (§11.6, `DEFAULT_MODEL_PARAMS`), así que de entrada el recálculo reproduce las dosis guardadas:
 
@@ -701,8 +701,8 @@ La conservación de scores continuos permite recalcular decisiones con nuevos um
 - La plantilla debe considerarse un dato sensible.
 - Para investigación con personas se requiere consentimiento informado y revisión ética.
 - La base analítica debe utilizar identificadores codificados.
-- Las jornadas guardadas contienen solo resúmenes y códigos, quedan en el navegador del equipo y se pueden exportar o borrar desde la barra de datos.
-- Los tableros nunca muestran nombres y ocultan los grupos de menos de 3 docentes.
+- Las jornadas guardadas contienen códigos, resúmenes y sus datos por trama (sin audio); quedan en el navegador del equipo y se pueden exportar o borrar desde la barra de datos. Las tramas bajadas de la base se borran del equipo al cerrar la sesión.
+- Los tableros nunca muestran nombres, y Dirección no muestra ningún dato de menos de 3 docentes con ese valor (§12.4).
 
 ### 14.1 Base del estudio por roles
 
@@ -714,8 +714,8 @@ Diseño completo y decisiones: `odd/tasks/base-por-roles.md`. Esquema: `supabase
 
 | Rol | Lee | Escribe |
 |---|---|---|
-| Docente | sus jornadas y todo lo que cuelga de ellas | sus jornadas, tramas y recuperación, solo con el consentimiento vigente |
-| Directora | ninguna fila: solo el resumen agregado de Dirección | nada |
+| Docente | sus jornadas y todo lo que cuelga de ellas | sus jornadas, tramas y recuperación, solo con el consentimiento vigente; su aceptación o retiro del consentimiento |
+| Directora | ninguna fila de jornadas: solo el resumen agregado de Dirección (y su propio rol y escuela) | nada |
 | Analista | las jornadas de sus escuelas (o de todas) | nada |
 
 Las pantallas siguen al rol: medir, la partitura y Mi jornada para todos; Dirección para directoras y analistas; Analítica solo para analistas. La URL de Supabase y la clave pública están en `src/app-config.js`; la clave secreta nunca va a la app.

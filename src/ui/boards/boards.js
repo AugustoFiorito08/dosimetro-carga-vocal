@@ -9,6 +9,7 @@ import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
 import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
 import { recomputeParams } from '../../stats/dose-recompute.js';
+import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 
 const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics: renderAnalytics };
 
@@ -119,6 +120,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     const q = Number(root.querySelector('[data-exact="q"]').value);
     const a0Factor = Number(root.querySelector('[data-exact="a0Factor"]').value);
     Object.assign(state[tab], { exactQ: q, exactA0: a0Factor });
+    if (!(q >= Q_RANGE.min && q <= Q_RANGE.max) || !(a0Factor >= A0_FACTOR_RANGE.min && a0Factor <= A0_FACTOR_RANGE.max)) {
+      body.innerHTML = `<p class="board-empty">q va de ${Q_RANGE.min} a ${Q_RANGE.max} y el factor de A₀ de ${A0_FACTOR_RANGE.min} a ${A0_FACTOR_RANGE.max}.</p>`;
+      return;
+    }
     button.disabled = true;
     body.innerHTML = '<p class="hint">Calculando desde las tramas…</p>';
     try {

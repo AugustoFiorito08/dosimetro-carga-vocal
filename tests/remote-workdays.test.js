@@ -221,3 +221,29 @@ describe('remote source: robust and cheap on every render', async () => {
     assert.ok(!s.auth.calls.some((p) => p.startsWith('frames')));
   });
 });
+
+describe('remote source: hers and the analyst\'s, and nothing left after sign-out', async () => {
+  const { createRemoteSource } = await import('../src/store/remote-workdays.js');
+  const { createMemoryFrameStore } = await import('../src/store/frame-store.js');
+
+  async function source(myParticipant) {
+    const { header, bytes } = encoded();
+    const data = await framesToParts(bytes, { maxChars: 50 });
+    const frames = createMemoryFrameStore();
+    const auth = fakeAuth(data.map((d, part) => ({ part, parts: data.length, header, data: d, received_at: '2026-11-27T13:00:00Z' })));
+    return { frames, remote: createRemoteSource({ auth, frames, canRead: () => true, myParticipant }) };
+  }
+
+  it('marks her own workdays, so only she may add her recovery', async () => {
+    assert.equal((await (await source(() => 'P1')).remote.list())[0].mine, true);
+    assert.equal((await (await source(() => null)).remote.list())[0].mine, false, 'an analyst reads it only');
+  });
+
+  it('forgets on sign-out the frames it downloaded', async () => {
+    const s = await source(() => 'P1');
+    const [w] = await s.remote.list();
+    assert.ok(await s.frames.get(w.id));
+    await s.remote.forget();
+    assert.equal(await s.frames.get(w.id), null);
+  });
+});

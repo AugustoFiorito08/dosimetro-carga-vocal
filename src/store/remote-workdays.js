@@ -128,13 +128,17 @@ export function createRemoteSource({ auth, frames, canRead, myParticipant = () =
   // Sync key -> the record as computed from its frames, built once: a later render only re-reads
   // the declared data (questionnaires, recovery, marked activities, voice tests), which may change.
   const computed = new Map();
+  const downloaded = new Set(); // workday ids whose frames came from the database
   let skipped = 0;
 
   async function framesOf(row) {
     const kept = await frames.get(row.workday_id);
     if (kept) return kept;
     const loaded = await loadRemoteFrames(auth, row.sync_key);
-    if (loaded) await frames.put({ workdayId: row.workday_id, ...loaded });
+    if (loaded) {
+      await frames.put({ workdayId: row.workday_id, ...loaded });
+      downloaded.add(row.workday_id);
+    }
     return loaded;
   }
 
@@ -186,6 +190,12 @@ export function createRemoteSource({ auth, frames, canRead, myParticipant = () =
         out.push(withDeclared(base, entry));
       }
       return out;
+    },
+    /** On sign-out: removes from this device the frames downloaded from the database, and the computed records. */
+    async forget() {
+      for (const id of downloaded) await frames.remove(id).catch(() => {});
+      downloaded.clear();
+      computed.clear();
     },
     /** Workdays left out by the last list() because their frames are missing or incomplete. */
     skipped: () => skipped,

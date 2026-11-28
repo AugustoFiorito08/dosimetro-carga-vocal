@@ -19,7 +19,8 @@
 --   Supabase console (service role). Nobody else can create or change them.
 -- - New names (workdays, frames, submit_*) do not clash with the 0.9.0 objects
 --   (workday_sync, workday_frames, upsert_workdays, upload_workday_frames, analysts,
---   upload_tokens), so both run side by side until the app switches (T7 drops the old ones).
+--   upload_tokens), so both run side by side until the app switches; supabase/drop_v1.sql then
+--   removes the old ones (by hand).
 --
 -- Setting up a teacher (SQL editor, service role), after inviting her email from
 -- Authentication > Users:
