@@ -1,7 +1,6 @@
 // Sending the primary frames to Supabase in parts (odd/tasks/tramas-primarias.md, T4, S3, S7).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { CATEGORIES } from '../src/dsp/frame-classifier.js';
 import { createFrameLog } from '../src/store/frame-record.js';
@@ -10,7 +9,6 @@ import { createMemoryFrameStore } from '../src/store/frame-store.js';
 import { createMemoryOutbox } from '../src/store/outbox.js';
 import { createMemoryRepository } from '../src/store/workday-repository.js';
 import { createSyncService, createSyncingRepository, enqueueFrames } from '../src/store/sync-service.js';
-import { SUPABASE_FRAMES_FUNCTION, createSupabaseTransport } from '../src/store/supabase-transport.js';
 
 const DT = 2048 / 48000;
 const KEY = 'S-20261127-080000-P-1';
@@ -42,20 +40,6 @@ describe('frame part contract (vd-des-frames-part/1)', () => {
     for (const bad of [{ ...p, format: 'x' }, { ...p, part: 1, parts: 1 }, { ...p, data: 'not base64!' }, { ...p, data: '' }, { ...p, syncKey: '' }, { ...p, extra: 1 }, { ...p, header: { ...p.header, schema: 'x' } }]) {
       assert.throws(() => validateFramePart(bad), RangeError);
     }
-  });
-});
-
-describe('Supabase transport for frame parts', () => {
-  it('posts each part to its own function with the upload token', async () => {
-    const calls = [];
-    const fetch = async (url, init) => { calls.push({ url, init }); return new Response('1', { status: 200 }); };
-    const transport = createSupabaseTransport({ url: 'https://demo.supabase.co', anonKey: 'anon', uploadToken: 'tok', fetch });
-    const [p] = await buildFrameParts(frameEntry(), KEY);
-    await transport.sendFrames(p);
-    assert.equal(calls[0].url, `https://demo.supabase.co/rest/v1/rpc/${SUPABASE_FRAMES_FUNCTION}`);
-    assert.equal(calls[0].init.headers['x-upload-token'], 'tok');
-    assert.deepEqual(JSON.parse(calls[0].init.body), { payload: p });
-    await assert.rejects(transport.sendFrames({ ...p, part: 9 }), (e) => e.permanent === true);
   });
 });
 
@@ -175,26 +159,5 @@ describe('sync service: frames after their workday, resumable by part', () => {
     await enqueueFrames(s.outbox, { workdayId: KEY, syncKey: KEY, now: s.now });
     await syncing.remove(KEY);
     assert.deepEqual(await s.outbox.list(), []);
-  });
-});
-
-describe('reference SQL for the frames (supabase/workday_sync.sql)', () => {
-  const lower = readFileSync(new URL('../supabase/workday_sync.sql', import.meta.url), 'utf8').toLowerCase();
-
-  it('keeps the parts in their own table, removed with their workday', () => {
-    assert.match(lower, /create table if not exists public\.workday_frames\s*\(/);
-    assert.match(lower, /sync_key\s+text not null references public\.workday_sync \(sync_key\) on delete cascade/);
-    assert.match(lower, /primary key \(sync_key, part\)/);
-    assert.match(lower, /alter table public\.workday_frames enable row level security/);
-    assert.match(lower, /revoke all on public\.workday_frames from anon, authenticated/);
-    assert.match(lower, /create policy [\s\S]*on public\.workday_frames for select to authenticated/);
-  });
-
-  it('uploads through a token-checked function, idempotent by sync key and part', () => {
-    assert.match(lower, new RegExp(`create or replace function public\\.${SUPABASE_FRAMES_FUNCTION}\\(payload jsonb\\)`));
-    assert.match(lower, /vd-des-frames-part\/1/);
-    assert.match(lower, /on conflict \(sync_key, part\) do update/);
-    assert.match(lower, /delete from public\.workday_frames f\s+where f\.sync_key = key and f\.part >= total/);
-    assert.match(lower, /grant execute on function public\.upload_workday_frames\(jsonb\) to anon/);
   });
 });

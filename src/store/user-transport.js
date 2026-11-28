@@ -1,9 +1,19 @@
 // Upload as the signed-in teacher (odd/tasks/base-por-roles.md, T3, S6): the workday goes to
 // public.submit_workday and each frame part to public.submit_frames with her session, so the
-// database checks who she is, her code, her school and her consent. Same port as the token
-// transport (src/store/supabase-transport.js): send(payload) and sendFrames(part), rejecting
+// database checks who she is, her code, her school and her consent. Port of the sync service:
+// send(payload) and sendFrames(part), rejecting
 // with `permanent` true for what will never be accepted and false for what may succeed later.
-import { SyncTransportError } from './supabase-transport.js';
+
+/** A failed upload; `permanent` true when retrying can never succeed (the sync service stops). */
+export class SyncTransportError extends Error {
+  constructor(message, { status = null, code, permanent }) {
+    super(message);
+    this.name = 'SyncTransportError';
+    this.status = status;
+    this.code = code;
+    this.permanent = permanent;
+  }
+}
 
 /** Retry later: no connection, signed out, server trouble, too many requests, workday not yet in. */
 function classify(error) {

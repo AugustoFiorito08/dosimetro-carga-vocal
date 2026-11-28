@@ -13,7 +13,7 @@ import { createIndexedDbRepository } from '../store/workday-repository.js';
 import { createIndexedDbOutbox } from '../store/outbox.js';
 import { createSyncingRepository, enqueueFrames } from '../store/sync-service.js';
 import { syncKey } from '../store/workday-sync.js';
-import { createOptInRepository } from '../store/sync-settings.js';
+import { createOptInRepository, forgetLegacySyncSettings } from '../store/sync-settings.js';
 import { bindAutosaveTriggers, createWorkdayAutosaver, recoverCheckpoints } from '../store/workday-autosave.js';
 import { createBoards } from './boards/boards.js';
 import { preserveRecovery } from '../store/recovery.js';
@@ -263,6 +263,8 @@ const outbox = createIndexedDbOutbox();
 const frameStore = createIndexedDbFrameStore();
 // Signed-in account (odd/tasks/base-por-roles.md, T2-T3): roles and, for a teacher, the upload.
 const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG.supabaseAnonKey });
+// The 0.9.0 settings kept the school's upload token on the device: it is no longer used.
+forgetLegacySyncSettings();
 /** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
 let currentAccess = null;
 // Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
