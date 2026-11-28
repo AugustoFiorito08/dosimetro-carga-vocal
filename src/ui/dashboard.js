@@ -245,7 +245,7 @@ const workdayRepository = withFrameDeletion(preserveRecovery(createOptInReposito
     onEnqueued: () => syncPanel.flush(),
     onError: (error) => say(`La jornada quedó guardada en este equipo, pero no se pudo encolar su envío: ${error.message}`, 'error'),
   }),
-  isEnabled: syncPanel.isEnabled,
+  isEnabled: syncPanel.isQueueing,
 })), frameStore);
 // Recovery reminders (hito 10): a notification while the app is open, the in-app message
 // otherwise; the calendar file covers the app being closed.
@@ -393,7 +393,7 @@ async function saveFrames(workday) {
   if (!encoded) return;
   try {
     await frameStore.put({ workdayId: workday.id, ...encoded });
-    if (syncPanel.isEnabled()) {
+    if (syncPanel.isQueueing()) {
       await enqueueFrames(outbox, { workdayId: workday.id, syncKey: syncKey(workday) });
       syncPanel.flush();
     }
@@ -653,7 +653,7 @@ function startAutosave() {
 const recoverLostSessions = () => recoverCheckpoints(workdayRepository)
   .then(async (lost) => {
     if (lost.length === 0) return;
-    if (syncPanel.isEnabled()) {
+    if (syncPanel.isQueueing()) {
       for (const w of lost) {
         if (await frameStore.get(w.id)) await enqueueFrames(outbox, { workdayId: w.id, syncKey: syncKey(w) });
       }
@@ -917,7 +917,7 @@ teacher = createTeacherApp({
   boards,
   repository: workdayRepository,
   outbox,
-  isSyncEnabled: syncPanel.isEnabled,
+  isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
   onScoreShown: () => score.refresh(),
   getEvents: () => workdayEvents,
@@ -935,10 +935,15 @@ const account = createAccountPanel({
     applyAccess(access);
     return syncPanel.setAccess(access);
   },
+  onSignOut: () => syncPanel.signedOut(),
 });
-account.start()
-  .catch((error) => say(error.message, 'error'))
-  .finally(recoverLostSessions);
+// Lost sessions are recovered once the account is known (so they are queued when she uploads),
+// or after 10 s if the start hangs, never later.
+const ACCOUNT_WAIT_MS = 10 * 1000;
+Promise.race([
+  account.start().catch((error) => say(error.message, 'error')),
+  new Promise((resolve) => { setTimeout(resolve, ACCOUNT_WAIT_MS); }),
+]).finally(recoverLostSessions);
 teacher.setView(initialView());
 
 populateDevices().catch((error) => say(error.message, 'error'));

@@ -21,7 +21,7 @@ const LINK_ERRORS = {
  * @param {Location} [deps.location]
  * @param {History} [deps.history]
  */
-export function createAccountPanel({ auth, $, buttons, onAccess, location = globalThis.location, history = globalThis.history }) {
+export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, location = globalThis.location, history = globalThis.history, win = globalThis.window }) {
   const dialog = $('account-dialog');
   const form = $('account-form');
   const email = $('account-email');
@@ -49,8 +49,10 @@ export function createAccountPanel({ auth, $, buttons, onAccess, location = glob
     try {
       session = await auth.session();
     } catch (error) {
-      say(error.code === 'network' ? 'Sin conexión: no se pudo renovar la sesión.' : 'No se pudo renovar la sesión.', 'error');
-      return render();
+      say(error.code === 'network' ? 'Sin conexión: no se pudo renovar la sesión. Se reintenta al volver la conexión.' : 'No se pudo renovar la sesión.', 'error');
+      render();
+      await onAccess(null);
+      return;
     }
     access = null;
     render();
@@ -86,9 +88,12 @@ export function createAccountPanel({ auth, $, buttons, onAccess, location = glob
     access = null;
     say('Cerraste la sesión.', 'ok');
     render();
-    onAccess(null);
+    await onSignOut?.();
+    await onAccess(null);
   });
   $('account-close').addEventListener('click', () => dialog.close());
+  // Opened offline: read the session and the roles again when the connection comes back.
+  win?.addEventListener('online', () => { if (auth.configured) refreshAccess(); });
   for (const b of buttons) {
     b.addEventListener('click', () => {
       if (!dialog.open) dialog.showModal();

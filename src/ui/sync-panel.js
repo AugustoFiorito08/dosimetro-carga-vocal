@@ -7,6 +7,15 @@ import { acceptConsent, activeConsent, loadConsents, withdrawConsent } from '../
 import { createSyncService } from '../store/sync-service.js';
 import { toUploadPayload } from '../store/upload-contract.js';
 import { createUserTransport } from '../store/user-transport.js';
+import { CONSENT_VERSION } from '../store/sync-settings.js';
+
+/**
+ * The last consent confirmed online on this device. A phone opened without connection cannot ask
+ * the database, so while this says she accepted, her saves keep going to the queue and are sent
+ * when the connection and the session come back. Forgotten when the database says there is no
+ * consent, on withdrawal, on sign-out and for a non-teacher account.
+ */
+const REMEMBERED_KEY = 'dosimetro.upload-consent';
 
 const ERROR_HINTS = {
   signin: 'la sesión venció: entrá de nuevo con tu cuenta',
@@ -26,16 +35,36 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * @param {{ get, remove } | null} [deps.frames]
  * @param {() => void} [deps.onPurged]
  * @param {Window} [deps.win]
+ * @param {Storage} [deps.storage]
+ * @param {{ setInterval, clearInterval }} [deps.timers]
  */
-export function createSyncPanel({ $, outbox, repository, auth, frames = null, onPurged, win = globalThis.window }) {
+export function createSyncPanel({ $, outbox, repository, auth, frames = null, onPurged, win = globalThis.window, storage = globalThis.localStorage, timers = globalThis }) {
   let access = null;
   let consent = null;
   let service = null;
   let lastEvent = null;
   let busy = false;
+  let consentError = '';
 
   const teacher = () => access?.teacher ?? null;
   const isEnabled = () => service !== null;
+
+  function remembered() {
+    try {
+      const r = JSON.parse(storage?.getItem(REMEMBERED_KEY) ?? 'null');
+      return r?.version === CONSENT_VERSION && typeof r.participantId === 'string' ? r : null;
+    } catch {
+      return null;
+    }
+  }
+  function remember(participantId) {
+    try { storage?.setItem(REMEMBERED_KEY, JSON.stringify({ participantId, version: CONSENT_VERSION })); } catch { /* storage blocked */ }
+  }
+  function forget() {
+    try { storage?.removeItem(REMEMBERED_KEY); } catch { /* storage blocked */ }
+  }
+  /** Saves go to the queue while uploading, or while offline with a consent confirmed before. */
+  const isQueueing = () => service !== null || remembered() !== null;
 
   function setStatus(text, tone = 'info') {
     $('sync-status').textContent = text;
@@ -89,7 +118,10 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
       return setStatus(`No se pudo leer la cola de envío: ${error.message}`, 'error');
     }
     const queue = `En cola: ${plural(counts.pending, 'jornada pendiente', 'jornadas pendientes')}${counts.rejected ? `, ${plural(counts.rejected, 'rechazada', 'rechazadas')}` : ''}${counts.frames ? `; datos por trama de ${plural(counts.frames, 'jornada', 'jornadas')}${counts.framesRejected ? ` (${plural(counts.framesRejected, 'rechazada', 'rechazadas')})` : ''}` : ''}.`;
-    if (!isEnabled()) return setStatus(`Envío desactivado: no sale nada de este celular. ${queue}`);
+    if (!isEnabled()) {
+      if (consentError) return setStatus(`${consentError} ${queue}`, 'error');
+      return setStatus(`Envío desactivado: no sale nada de este celular. ${queue}`);
+    }
     const tone = lastEvent && lastEvent.type !== 'sent' ? 'error' : 'info';
     return setStatus(`Envío activado. ${queue}${describeEvent(lastEvent)}`, tone);
   }
@@ -109,6 +141,7 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
       repository,
       frames,
       buildPayload: toUploadPayload,
+      timers,
       // The workday stays on the phone after it is sent: Mi jornada and the recovery still read it
       // here until they read the database (T4).
       purgeAfterSync: false,
@@ -125,12 +158,22 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
 
   async function readConsent() {
     consent = null;
-    if (teacher()) {
+    consentError = '';
+    const t = teacher();
+    if (t) {
       try {
         consent = activeConsent(await loadConsents(auth));
+        if (consent) remember(t.participantId);
+        else forget();
       } catch (error) {
-        setStatus(error.code === 'network' ? 'Sin conexión: no se pudo leer tu consentimiento.' : `No se pudo leer tu consentimiento: ${error.message}`, 'error');
+        consentError = error.code === 'network'
+          ? `Sin conexión: no se pudo leer tu consentimiento.${remembered() ? ' Lo que guardes queda en la cola y se envía al volver la conexión.' : ''}`
+          : `No se pudo leer tu consentimiento: ${error.message}.`;
       }
+    } else if (access) {
+      forget(); // signed in with an account that is not a teacher
+    } else if (remembered()) {
+      consentError = 'Sin conexión o sin sesión: lo que guardes queda en la cola y se envía cuando vuelvas a entrar con conexión.';
     }
     renderAccount();
     apply();
@@ -148,8 +191,13 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
     busy = true;
     renderAccount();
     try {
-      if (accept) await acceptConsent(auth, t.participantId);
-      else await withdrawConsent(auth, t.participantId);
+      if (accept) {
+        await acceptConsent(auth, t.participantId);
+        await requeueRejected();
+      } else {
+        await withdrawConsent(auth, t.participantId);
+        forget();
+      }
       lastEvent = null;
     } catch (error) {
       setStatus(`No se pudo ${accept ? 'registrar' : 'retirar'} el consentimiento: ${error.code === 'network' ? 'sin conexión' : error.message}.`, 'error');
@@ -158,6 +206,14 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
     }
     await readConsent();
   });
+
+  /** After accepting again, what the database rejected without a consent goes back to the queue. */
+  async function requeueRejected() {
+    for (const item of await outbox.list()) {
+      if (item.state !== 'rejected') continue;
+      await outbox.updateIfRev(item.key, item.rev, (current) => ({ ...current, state: 'pending', attempts: 0, nextAttemptAt: 0, lastError: null }));
+    }
+  }
 
   $('sync-flush').addEventListener('click', async () => {
     if (!service) return;
@@ -175,6 +231,13 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
 
   return {
     isEnabled,
+    isQueueing,
+    /** Explicit sign-out: stop and forget the remembered consent of this device. */
+    signedOut() {
+      forget();
+      access = null;
+      return readConsent();
+    },
     /** Sends what is due now (after a save); no-op while disabled. */
     flush() {
       service?.flush();
