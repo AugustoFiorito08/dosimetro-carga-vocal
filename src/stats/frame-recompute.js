@@ -12,6 +12,7 @@ import { CATEGORIES } from '../dsp/frame-classifier.js';
 import { splFromPressure } from '../dsp/acoustic-calibration.js';
 import { validateFramesHeader } from '../store/frame-record.js';
 import { createScoreSeries } from '../ui/score-series.js';
+import { createSecondSeries } from '../store/second-series.js';
 
 const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
@@ -38,7 +39,7 @@ export function recomputeFromFrames(header, frames, options = {}) {
   return recomputeWith(header, frames, options, null);
 }
 
-/** The engine replay; onFrame(i, h, doses) sees each frame after its update, doses cumulative. */
+/** The engine replay; onFrame(i, h, doses, intensity) sees each frame after its update, doses cumulative. */
 function recomputeWith(header, frames, { params = {}, q = 2, a0Rms } = {}, onFrame) {
   validateFramesHeader(header);
   if (!positive(q)) throw new RangeError(`q must be positive, got ${q}`);
@@ -54,14 +55,15 @@ function recomputeWith(header, frames, { params = {}, q = 2, a0Rms } = {}, onFra
     const phi = frames.phi[i];
     h = updateLoadState(h, phi, dt, resolved.beta);
     if (h > hMax) hMax = h;
+    let intensity = 0;
     if (phi === 1) {
       phonationS += dt;
       const rms = 10 ** (frames.levelDb[i] / 20);
-      const intensity = ((rms * scale) / p0) ** q;
+      intensity = ((rms * scale) / p0) ** q;
       const increments = doseIncrements({ f0: frames.f0[i] ?? 0, intensity, phi, h, dt }, resolved);
       for (const m of DOSE_MODELS) doses[m] += increments[m];
     }
-    onFrame?.(i, h, doses);
+    onFrame?.(i, h, doses, intensity);
   }
   return { doses, hFinal: h, hMax, phonationS, q, params: resolved };
 }
@@ -73,7 +75,7 @@ function recomputeWith(header, frames, { params = {}, q = 2, a0Rms } = {}, onFra
  * the voiced F0 and level values, the measured time, the valid share and the conventional doses.
  * The level is in dB SPL for a calibrated record, in dBFS otherwise, as in the live score.
  * @returns {{ series, doses: Record<string, number>, hFinal: number, hMax: number, phonationS: number,
- *   durationS: number, validRatio: number, f0Values: number[], levelValues: number[] }}
+ *   durationS: number, validRatio: number, f0Values: number[], levelValues: number[], perSecond: object }}
  */
 export function replayFrames(header, frames, { params = {}, series = createScoreSeries() } = {}) {
   const calibrated = header.pressureScale.mode === 'calibrated';
@@ -84,7 +86,9 @@ export function replayFrames(header, frames, { params = {}, series = createScore
   let cycle = 0;
   let uncertain = 0;
   series.reset();
-  const totals = recomputeWith(header, frames, { params }, (i, h, doses) => {
+  const seconds = createSecondSeries();
+  const totals = recomputeWith(header, frames, { params }, (i, h, doses, intensity) => {
+    seconds.push({ dt: header.dt, phi: frames.phi[i], f0: frames.f0[i], intensity });
     const phi = frames.phi[i];
     if (frames.category[i] === CATEGORIES.UNCERTAIN && phi !== 1) uncertain += 1;
     let f0 = null;
@@ -110,5 +114,7 @@ export function replayFrames(header, frames, { params = {}, series = createScore
     validRatio: n ? 1 - uncertain / n : 0,
     f0Values,
     levelValues,
+    // As the live session keeps it, for the recomputation in Analítica (src/stats/dose-recompute.js).
+    perSecond: seconds.toJSON(),
   };
 }

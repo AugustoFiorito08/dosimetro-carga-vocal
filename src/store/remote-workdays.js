@@ -91,6 +91,7 @@ export function remoteRecord({ row, selfReports, recovery, events, voiceTests },
     ...(row.own_voice_ref ? { ownVoiceRef: row.own_voice_ref } : {}),
     ...(row.capture ? { capture: row.capture } : {}),
     timeline: replay ? minuteTimeline(replay.series) : null,
+    ...(replay?.perSecond ? { perSecond: replay.perSecond } : {}),
     events: [
       ...events.map((e) => ({ t: e.t_s, type: e.type, source: 'docente', ...(e.note ? { note: e.note } : {}) })),
       ...(replay ? detectEvents(replay.series) : []),
@@ -117,12 +118,13 @@ export function remoteRecord({ row, selfReports, recovery, events, voiceTests },
 }
 
 /**
- * Source of the teacher boards (src/ui/boards/boards.js): her workdays in the database, each
- * rebuilt from its frames. The frames are downloaded once and kept in the frame store of the phone
+ * Source of Mi jornada and Analítica (src/ui/boards/boards.js): the workdays the signed-in person
+ * may read in the database (a teacher, her own; an analyst, those of her schools), each rebuilt
+ * from its frames. The frames are downloaded once and kept in the frame store of the phone
  * (by workday id); a workday whose frames have not arrived yet is left out until they do.
- * @param {{ auth, frames: { get, put }, isTeacher: () => boolean }} deps
+ * @param {{ auth, frames: { get, put }, canRead: () => boolean }} deps canRead: a teacher or an analyst is signed in
  */
-export function createRemoteSource({ auth, frames, isTeacher }) {
+export function createRemoteSource({ auth, frames, canRead, myParticipant = () => null }) {
   // Sync key -> the record as computed from its frames, built once: a later render only re-reads
   // the declared data (questionnaires, recovery, marked activities, voice tests), which may change.
   const computed = new Map();
@@ -146,6 +148,8 @@ export function createRemoteSource({ auth, frames, isTeacher }) {
     const declared = remoteRecord(entry, null, null);
     return {
       ...base,
+      // Hers: she may add her recovery; an analyst reads the others' without editing them.
+      mine: entry.row.participant_id === myParticipant(),
       fatigue: declared.fatigue,
       assessment: declared.assessment,
       events: [...declared.events, ...base.events.filter((e) => e.source !== 'docente')].sort((a, b) => a.t - b.t),
@@ -159,7 +163,7 @@ export function createRemoteSource({ auth, frames, isTeacher }) {
      */
     async list({ except = new Set() } = {}) {
       skipped = 0;
-      if (!isTeacher()) return [];
+      if (!canRead()) return [];
       const out = [];
       for (const entry of await listRemoteWorkdays(auth)) {
         const key = entry.row.sync_key;

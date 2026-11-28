@@ -134,7 +134,7 @@ describe('remote source of the teacher boards', async () => {
       return rest(path, init);
     };
     const frames = createMemoryFrameStore();
-    return { auth, posts, frames, remote: createRemoteSource({ auth, frames, isTeacher: () => teacher }) };
+    return { auth, posts, frames, remote: createRemoteSource({ auth, frames, canRead: () => teacher }) };
   }
 
   it('lists the teacher\'s workdays computed from their frames, downloading each record once', async () => {
@@ -193,7 +193,7 @@ describe('remote source: robust and cheap on every render', async () => {
         return tables[table] ?? [];
       },
     };
-    return { auth, tables, remote: createRemoteSource({ auth, frames: createMemoryFrameStore(), isTeacher: () => true }) };
+    return { auth, tables, remote: createRemoteSource({ auth, frames: createMemoryFrameStore(), canRead: () => true }) };
   }
 
   it('a workday with incomplete frames is left out and counted, the others still show', async () => {

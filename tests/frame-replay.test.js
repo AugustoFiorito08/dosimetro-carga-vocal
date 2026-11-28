@@ -9,6 +9,7 @@ import { recomputeFromFrames, replayFrames } from '../src/stats/frame-recompute.
 import { createVocalLoadState, stepVocalLoad } from '../src/vocal-load.js';
 import { createScoreSeries } from '../src/ui/score-series.js';
 import { minuteTimeline } from '../src/store/workday.js';
+import { createSecondSeries } from '../src/store/second-series.js';
 
 const DT = 2048 / 48000;
 const A0 = 0.04;
@@ -19,6 +20,7 @@ function liveSession(frames = 9000) {
   let load = createVocalLoadState();
   const live = createScoreSeries();
   const log = createFrameLog({ sampleRate: 48000, frameSize: 2048, pressureScale: { mode: 'own_voice', a0Rms: A0 }, referencePressure: 1, units: 'normalized', algorithmVersion: 'test' });
+  const seconds = createSecondSeries();
   let t = 100;
   for (let i = 0; i < frames; i++) {
     if (i === 4000) t += 45; // a pause
@@ -30,11 +32,12 @@ function liveSession(frames = 9000) {
     const phi = load.lastFrame.phi;
     const category = phi ? CATEGORIES.ATTRIBUTED : i % 97 === 0 ? CATEGORIES.UNCERTAIN : CATEGORIES.SILENCE;
     live.push({ t, dt: DT, phi, f0: phi ? f0 : null, level: phi ? 20 * Math.log10(rms) : null, h: load.h, doses: load.doses });
+    seconds.push({ dt: DT, phi, f0, intensity: load.lastFrame.intensity });
     log.push({ dt: DT, rms, f0: voiced ? f0 : null, snrDb: 30, V: voiced ? 1 : 0, W: frame.identityMatch ? 1 : 0, Q: frame.qualityOk ? 1 : 0, phi, category }, t);
     t += DT;
   }
   const { header, bytes } = log.encode();
-  return { load, live, header, frames: decodeFrames(header, bytes) };
+  return { load, live, seconds: seconds.toJSON(), header, frames: decodeFrames(header, bytes) };
 }
 
 describe('replaying a workday from its frames', () => {
@@ -74,6 +77,14 @@ describe('replaying a workday from its frames', () => {
     near(r.validRatio, 1 - uncertain / s.frames.phi.length, 1e-9);
     const cycle = Array.from(s.frames.phi).reduce((sum, p, i) => sum + (p ? s.frames.f0[i] * DT : 0), 0);
     near(r.doses.cycle, cycle, 1e-9);
+  });
+
+  it('rebuilds the per-second series the live session kept, for the recomputation in Analítica', () => {
+    const s = liveSession();
+    const { perSecond } = replayFrames(s.header, s.frames);
+    assert.equal(perSecond.phonation.length, s.seconds.phonation.length);
+    perSecond.phonation.forEach((v, k) => near(v, s.seconds.phonation[k], 1e-9));
+    perSecond.f0I.forEach((v, k) => near(v, s.seconds.f0I[k], 6e-4));
   });
 
   it('shows the level in dB SPL for a calibrated record', () => {
