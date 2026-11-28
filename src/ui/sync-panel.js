@@ -1,32 +1,17 @@
-// Sync settings panel (spec §14.1, phase F3): the device's Supabase url, public key and
-// upload token, typed here and stored only in this browser, plus the opt-in switch. While
-// enabled, it runs the sync service over the existing outbox with the Supabase transport.
-import { createSupabaseTransport } from '../store/supabase-transport.js';
+// Upload panel (spec §14.1; odd/tasks/base-por-roles.md, T3). The upload belongs to the signed-in
+// teacher: her account says who she is and the database checks her code, school and consent. The
+// consent text of CONSENT_VERSION is shown here, and its box is the switch: ticking it records
+// the acceptance in the database and starts the upload, unticking it withdraws it and stops it.
+// While active, the sync service sends the queued workdays as vd-des-upload/2 and their frames.
+import { acceptConsent, activeConsent, loadConsents, withdrawConsent } from '../store/consent-store.js';
 import { createSyncService } from '../store/sync-service.js';
-import { CONSENT_VERSION, clearSyncSettings, loadSyncSettings, saveSyncSettings, validateSyncSettings } from '../store/sync-settings.js';
+import { toUploadPayload } from '../store/upload-contract.js';
+import { createUserTransport } from '../store/user-transport.js';
 
-const FIELDS = { url: 'sync-url', anonKey: 'sync-anon', uploadToken: 'sync-token' };
-const FIELD_ERRORS = {
-  url: {
-    required: 'Ingresá la URL del proyecto.',
-    invalid: 'No es una URL válida.',
-    not_https: 'La URL debe usar https.',
-    has_path: 'Usá solo la URL del proyecto (https://<proyecto>.supabase.co), sin ruta.',
-  },
-  anonKey: {
-    required: 'Ingresá la clave pública (anon o publishable).',
-    invalid: 'La clave parece incompleta o tiene espacios.',
-    secret_key: 'Esa es una clave secreta (service_role o secret): nunca la cargues en un equipo. Usá la clave pública.',
-  },
-  uploadToken: {
-    required: 'Ingresá el token de subida.',
-    invalid: 'El token parece incompleto o tiene espacios.',
-  },
-};
 const ERROR_HINTS = {
-  unauthorized: 'el servidor no aceptó el token de subida (revisalo o pedí uno nuevo)',
-  forbidden: 'la jornada es de una escuela distinta a la del token',
-  not_found: 'no se encontró la función en el servidor (¿se ejecutó la última versión de supabase/workday_sync.sql?)',
+  signin: 'la sesión venció: entrá de nuevo con tu cuenta',
+  forbidden: 'la base no aceptó la jornada (¿es de tu código y tu escuela, y el consentimiento está vigente?)',
+  invalid: 'la base rechazó los datos de la jornada',
 };
 
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -35,41 +20,26 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /**
  * @param {object} deps
  * @param {(id: string) => HTMLElement} deps.$
- * @param {{ list, removeIfRev, updateIfRev }} deps.outbox
+ * @param {{ list, get, removeIfRev, updateIfRev }} deps.outbox
  * @param {{ removeIf }} deps.repository the plain local repository
- * @param {() => void} [deps.onPurged] a sent workday was removed locally (refresh the boards)
- * @param {Storage} [deps.storage]
+ * @param {{ rest: Function }} deps.auth the signed-in session (src/auth/supabase-auth.js)
+ * @param {{ get, remove } | null} [deps.frames]
+ * @param {() => void} [deps.onPurged]
  * @param {Window} [deps.win]
  */
-export function createSyncPanel({ $, outbox, repository, onPurged, storage = globalThis.localStorage, win = globalThis.window, frames = null }) {
-  let settings = loadSyncSettings(storage);
+export function createSyncPanel({ $, outbox, repository, auth, frames = null, onPurged, win = globalThis.window }) {
+  let access = null;
+  let consent = null;
   let service = null;
   let lastEvent = null;
+  let busy = false;
 
-  const isEnabled = () => settings?.enabled === true && service !== null;
+  const teacher = () => access?.teacher ?? null;
+  const isEnabled = () => service !== null;
 
   function setStatus(text, tone = 'info') {
     $('sync-status').textContent = text;
     $('sync-status').dataset.tone = tone;
-  }
-
-  function showFieldErrors(errors = {}) {
-    for (const [field, id] of Object.entries(FIELDS)) {
-      const message = errors[field] ? FIELD_ERRORS[field][errors[field]] ?? 'Valor no válido.' : '';
-      $(`${id}-error`).textContent = message;
-      $(id).setAttribute('aria-invalid', String(Boolean(message)));
-    }
-  }
-
-  function fillForm() {
-    $('sync-url').value = settings?.url ?? '';
-    $('sync-anon').value = settings?.anonKey ?? '';
-    $('sync-token').value = settings?.uploadToken ?? '';
-    $('sync-enabled').checked = settings?.enabled === true;
-    const accepted = settings?.consent?.acceptedAt;
-    $('sync-consent-status').textContent = accepted
-      ? `Consentimiento aceptado el ${new Date(accepted).toLocaleDateString('es-AR')} (${settings.consent.version}). Para retirarlo, destilde la casilla y guarde: el envío se detiene.`
-      : 'Si no lo acepta, sus datos quedan solo en este celular. Para retirar el consentimiento, destilde la casilla y guarde: el envío se detiene.';
   }
 
   function describeError(error) {
@@ -79,19 +49,33 @@ export function createSyncPanel({ $, outbox, repository, onPurged, storage = glo
 
   function describeEvent(event) {
     if (!event) return '';
-    if (event.type === 'sent' && event.kind === 'frames') return ` Últimos datos por trama enviados a las ${clock(event.at)}${event.purged ? ' y borrados de este equipo' : ''}.`;
-    if (event.type === 'sent') return ` Última jornada enviada a las ${clock(event.at)}${event.purged ? ' y borrada de este equipo' : ''}.`;
+    if (event.type === 'sent' && event.kind === 'frames') return ` Últimos datos por trama enviados a las ${clock(event.at)}.`;
+    if (event.type === 'sent') return ` Última jornada enviada a las ${clock(event.at)}.`;
     if (event.type === 'retry') return ` Falló el intento ${event.attempts}; se reintenta a las ${clock(event.nextAttemptAt)}: ${describeError(event.error)}.`;
     if (event.type === 'rejected' && String(event.key).startsWith('frames:')) return ` Los datos por trama de una jornada no se enviarán: ${describeError(event.error)}.`;
-    if (event.type === 'rejected') return ` El servidor rechazó una jornada y no se reintentará: ${describeError(event.error)}.`;
+    if (event.type === 'rejected') return ` La base rechazó una jornada y no se reintentará: ${describeError(event.error)}.`;
     return '';
+  }
+
+  function renderAccount() {
+    const t = teacher();
+    $('sync-account').textContent = !access
+      ? 'Para enviar tus jornadas al estudio, entrá con tu cuenta (botón «Entrar» arriba).'
+      : t
+        ? `Docente ${t.participantId} · escuela ${t.schoolId}.`
+        : 'Tu cuenta no es de docente: desde este equipo no se envían jornadas.';
+    $('sync-consent').hidden = !t;
+    $('sync-enabled').checked = Boolean(consent);
+    $('sync-enabled').disabled = busy || !t;
+    $('sync-consent-status').textContent = consent
+      ? `Consentimiento aceptado el ${new Date(consent.accepted_at).toLocaleDateString('es-AR')} (${consent.version}). Para retirarlo, destilde la casilla: el envío se detiene.`
+      : 'Si no lo acepta, sus datos quedan solo en este celular. Puede retirarlo cuando quiera destildando la casilla.';
   }
 
   async function renderStatus() {
     $('sync-badge').textContent = isEnabled() ? 'Activado' : 'Desactivado';
     $('sync-flush').disabled = !isEnabled();
-    $('sync-clear').disabled = settings === null;
-    let counts = { pending: 0, rejected: 0 };
+    let counts;
     try {
       const items = await outbox.list();
       const workdays = items.filter((i) => i.kind !== 'frames');
@@ -105,12 +89,9 @@ export function createSyncPanel({ $, outbox, repository, onPurged, storage = glo
       return setStatus(`No se pudo leer la cola de envío: ${error.message}`, 'error');
     }
     const queue = `En cola: ${plural(counts.pending, 'jornada pendiente', 'jornadas pendientes')}${counts.rejected ? `, ${plural(counts.rejected, 'rechazada', 'rechazadas')}` : ''}${counts.frames ? `; datos por trama de ${plural(counts.frames, 'jornada', 'jornadas')}${counts.framesRejected ? ` (${plural(counts.framesRejected, 'rechazada', 'rechazadas')})` : ''}` : ''}.`;
-    if (!isEnabled()) {
-      setStatus(`${settings ? 'Credenciales guardadas; envío desactivado.' : 'Sin configurar: no se envía nada.'} ${queue}`);
-      return;
-    }
+    if (!isEnabled()) return setStatus(`Envío desactivado: no sale nada de este celular. ${queue}`);
     const tone = lastEvent && lastEvent.type !== 'sent' ? 'error' : 'info';
-    setStatus(`Envío activado. ${queue}${describeEvent(lastEvent)}`, tone);
+    return setStatus(`Envío activado. ${queue}${describeEvent(lastEvent)}`, tone);
   }
 
   function stopService() {
@@ -118,52 +99,64 @@ export function createSyncPanel({ $, outbox, repository, onPurged, storage = glo
     service = null;
   }
 
-  /** Starts or stops the service to match the stored settings. */
+  /** Runs the upload only for a signed-in teacher with an active consent. */
   function apply() {
     stopService();
-    if (settings?.enabled !== true) return;
-    try {
-      const transport = createSupabaseTransport({ url: settings.url, anonKey: settings.anonKey, uploadToken: settings.uploadToken });
-      service = createSyncService({
-        transport,
-        outbox,
-        repository,
-        frames,
-        onEvent: (event) => {
-          lastEvent = { ...event, at: Date.now() };
-          if (event.type === 'sent' && event.purged) onPurged?.();
-          renderStatus();
-        },
-        onError: (error) => setStatus(`Error en la cola de envío: ${error.message}`, 'error'),
-      });
-      service.start();
-      service.flush();
-    } catch (error) {
-      service = null;
-      setStatus(`No se pudo activar el envío: ${error.message}`, 'error');
-    }
+    if (!teacher() || !consent) return;
+    service = createSyncService({
+      transport: createUserTransport({ auth }),
+      outbox,
+      repository,
+      frames,
+      buildPayload: toUploadPayload,
+      // The workday stays on the phone after it is sent: Mi jornada and the recovery still read it
+      // here until they read the database (T4).
+      purgeAfterSync: false,
+      onEvent: (event) => {
+        lastEvent = { ...event, at: Date.now() };
+        if (event.type === 'sent' && event.purged) onPurged?.();
+        renderStatus();
+      },
+      onError: (error) => setStatus(`Error en la cola de envío: ${error.message}`, 'error'),
+    });
+    service.start();
+    service.flush();
   }
 
-  $('sync-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = { url: $('sync-url').value, anonKey: $('sync-anon').value, uploadToken: $('sync-token').value };
-    const { ok, errors } = validateSyncSettings(input);
-    showFieldErrors(errors);
-    if (!ok) return setStatus('No se guardó: revisá los campos marcados.', 'error');
-    try {
-      // Ticking the consent is what enables the sync; an accepted consent keeps its date.
-      const enabled = $('sync-enabled').checked;
-      const consent = enabled ? (settings?.consent ?? { version: CONSENT_VERSION, acceptedAt: new Date().toISOString() }) : null;
-      settings = saveSyncSettings(storage, { ...input, enabled, consent });
-    } catch (error) {
-      return setStatus(`No se pudo guardar en este navegador: ${error.message}`, 'error');
+  async function readConsent() {
+    consent = null;
+    if (teacher()) {
+      try {
+        consent = activeConsent(await loadConsents(auth));
+      } catch (error) {
+        setStatus(error.code === 'network' ? 'Sin conexión: no se pudo leer tu consentimiento.' : `No se pudo leer tu consentimiento: ${error.message}`, 'error');
+      }
     }
-    fillForm();
-    lastEvent = null;
+    renderAccount();
     apply();
-    renderStatus().then(() => {
-      setStatus(`Configuración guardada. ${$('sync-status').textContent}`, $('sync-status').dataset.tone);
-    });
+    await renderStatus();
+  }
+
+  $('sync-enabled').addEventListener('change', async (event) => {
+    const t = teacher();
+    if (!t) return;
+    const accept = event.target.checked;
+    if (!accept && !win?.confirm('¿Retirar el consentimiento? El envío se detiene y no sale nada más de este celular. Lo ya enviado queda en la base hasta que pida borrarlo.')) {
+      event.target.checked = true;
+      return;
+    }
+    busy = true;
+    renderAccount();
+    try {
+      if (accept) await acceptConsent(auth, t.participantId);
+      else await withdrawConsent(auth, t.participantId);
+      lastEvent = null;
+    } catch (error) {
+      setStatus(`No se pudo ${accept ? 'registrar' : 'retirar'} el consentimiento: ${error.code === 'network' ? 'sin conexión' : error.message}.`, 'error');
+    } finally {
+      busy = false;
+    }
+    await readConsent();
   });
 
   $('sync-flush').addEventListener('click', async () => {
@@ -175,21 +168,9 @@ export function createSyncPanel({ $, outbox, repository, onPurged, storage = glo
     else if (result.sent === 0 && result.failed === 0) setStatus(`No había jornadas para enviar ahora. ${$('sync-status').textContent}`);
   });
 
-  $('sync-clear').addEventListener('click', () => {
-    if (!win?.confirm('¿Borrar la URL, la clave y el token guardados en este equipo? El envío se desactiva.')) return;
-    stopService();
-    clearSyncSettings(storage);
-    settings = null;
-    lastEvent = null;
-    fillForm();
-    showFieldErrors();
-    renderStatus().then(() => setStatus(`Credenciales borradas de este equipo. ${$('sync-status').textContent}`));
-  });
-
   win?.addEventListener('online', () => { service?.flush(); });
 
-  fillForm();
-  apply();
+  renderAccount();
   renderStatus();
 
   return {
@@ -197,6 +178,11 @@ export function createSyncPanel({ $, outbox, repository, onPurged, storage = glo
     /** Sends what is due now (after a save); no-op while disabled. */
     flush() {
       service?.flush();
+    },
+    /** The signed-in roles changed (src/ui/account-panel.js): re-read the consent. */
+    setAccess(next) {
+      access = next;
+      return readConsent();
     },
   };
 }

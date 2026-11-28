@@ -17,7 +17,7 @@ const LINK_ERRORS = {
  * @param {ReturnType<import('../auth/supabase-auth.js').createAuthClient>} deps.auth
  * @param {(id: string) => HTMLElement} deps.$
  * @param {HTMLElement[]} deps.buttons buttons that open the dialog; their text shows the state
- * @param {(access: object | null) => void} deps.onAccess
+ * @param {(access: object | null) => void | Promise<void>} deps.onAccess awaited before start() resolves
  * @param {Location} [deps.location]
  * @param {History} [deps.history]
  */
@@ -62,7 +62,7 @@ export function createAccountPanel({ auth, $, buttons, onAccess, location = glob
       }
     }
     render();
-    onAccess(access);
+    await onAccess(access);
   }
 
   form.addEventListener('submit', async (event) => {
@@ -100,7 +100,7 @@ export function createAccountPanel({ auth, $, buttons, onAccess, location = glob
     async start() {
       if (!auth.configured) {
         render();
-        onAccess(null);
+        await onAccess(null);
         return;
       }
       const back = auth.consumeRedirect(location.hash);
