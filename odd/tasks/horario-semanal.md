@@ -1,0 +1,33 @@
+# Weekly schedule (horario semanal)
+
+Objective: each teacher declares her weekly schedule (start and end of each workday and the start and end of every break, Monday to Friday, the same every day or per day), kept in the database, and the score draws the workday bar (class and breaks) above its tracks to compare it with the measured voice.
+Branch: `feat/horario-semanal` (from `feat/base-por-roles`, a16e4a9) · Delivery: ask-on-risk · Test runner: `npm test` (`node --test`).
+
+## Specs
+
+- **S1** Request (user, 2026-11-29): "Se requiere registrar datos organizativos. Horario de inicio y fin de la jornada, recreos horario inicio y fin de cada uno de ellos, si las 5 jornadas semanales son iguales o cambian entonces hay que registrarlo por cada una de ellas".
+- **S2** Request (user): "dibujar arriba de partitura la barra de la jornada así se puede ver como es la jornada comparada con la partitura."
+- **S3** Decision (user, 2026-11-29): "Horario semanal, una vez (Recomendado)": loaded once, Monday to Friday with start, end and breaks; a "todos los días iguales" box copies Monday to the others; a new schedule has a "vigente desde" date and older workdays keep the previous one; each workday uses the schedule of its weekday.
+- **S4** Assumption (design of odd/tasks/base-por-roles.md): the schedule is declared data, stored in the database for the teacher (written with her current consent), readable by the analysts of her school, not by directors; also kept on the phone so it works offline.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1, S3 | inline | done (5 tests) | see L3 |
+| T2 | S4 | inline | done (SQL test, withdrawal) | see L3 |
+| T3 | S1, S3, S4 | inline | done (5 store tests, browser) | see L3 |
+| T4 | S2 | inline | done (range test, browser) | see L3 |
+| T5 | S1-S4 | inline | pending | |
+
+- T1 Schedule model (`src/store/schedule.js`): validation, same-every-day, schedule of a date, segments of a workday.
+- T2 Table `schedules` with RLS, and its tests on PGlite.
+- T3 Editor in the teacher and technical views; local and database storage.
+- T4 Workday bar above the score (live session and past workdays).
+- T5 Spec, browser check, independent verification, commits.
+
+## Log
+
+- **L1** (user, 2026-11-29) "se necesita mejorar la app. Se requiere registrar datos organizativos. Horario de inicio y fin de la jornada, recreos horario inicio y fin de cada uno de ellos, si las 5 jornadas semanales son iguales o cambian entonces hay que registrarlo por cada una de ellas, dibujar arriba de partitura la barra de la jornada así se puede ver como es la jornada comparada con la partitura. ¿podes hacerlo?"
+- **L2** (user, 2026-11-29) "Horario semanal, una vez (Recomendado)". Score time is seconds since the session start (`dashboard.js` recordScoreFrame, `session-controller.js:450`) and `formatTick` maps it to the wall clock from the start date, so a schedule in local time maps to score seconds as (wall time − start) / 1000.
+- **L3** T1-T4: `src/store/schedule.js` (validation: HH:MM, end after start, breaks inside, in order and apart, at most 8; same every day; schedule of a date by latest validFrom and weekday; segments on the score clock); `public.schedules` (RLS: teacher writes her own with consent, analyst of her school reads, director none; shape check `valid_schedule_days`; deleted on withdrawal); `src/store/schedule-store.js` (phone by teacher code, upsert to the database when signed in as that teacher, pending ones sent on the next read); `src/ui/schedule-panel.js` in the technical view and adopted into the teacher view (Mi jornada → Mi horario); score row 0 draws class and break segments and the time range stretches to the declared workday (`scoreRange`). Browser: editor (same/per day, break add, Friday off, Spanish error, save) and a synthetic score with the bar 08:00–10:00 / break / 10:15–12:00. Spec §12.1 and new §12.7, §14.1. Suite: see commit. Risk: items 1 and 2 (new table with RLS) -> independent verifier.
