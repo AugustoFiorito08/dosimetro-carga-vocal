@@ -91,3 +91,15 @@ describe('preview of the schedule before a session', async () => {
     assert.equal(previewDay([], '2026-11-30'), null);
   });
 });
+
+describe('half-hour lines of the score', async () => {
+  const { halfHourMarks } = await import('../src/ui/score-chart.js');
+  it('falls on the :00 and :30 of the wall clock, whatever minute the session started', () => {
+    const start = new Date(2026, 10, 30, 8, 5, 0); // 08:05
+    assert.deepEqual(halfHourMarks(0, 3600, start), [25 * 60, 55 * 60], '08:30 and 09:00');
+    assert.deepEqual(halfHourMarks(-300, 1500, start), [-300, 1500], '08:00 and 08:30, edges included');
+  });
+  it('without a start date, every 30 minutes of the session', () => {
+    assert.deepEqual(halfHourMarks(0, 4000, null), [0, 1800, 3600]);
+  });
+});

@@ -54,6 +54,19 @@ export function formatTick(seconds, startDate, withSeconds) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+const HALF_HOUR_S = 1800;
+
+/**
+ * Score times (seconds since the start) of the vertical lines: every :00 and :30 of the wall clock
+ * from startDate, or every 30 minutes of the session without one; from and to included.
+ */
+export function halfHourMarks(from, to, startDate) {
+  const offset = startDate ? (startDate.getMinutes() * 60 + startDate.getSeconds() + startDate.getMilliseconds() / 1000) % HALF_HOUR_S : 0;
+  const marks = [];
+  for (let t = Math.ceil((from + offset) / HALF_HOUR_S) * HALF_HOUR_S - offset; t <= to + 1e-9; t += HALF_HOUR_S) marks.push(Math.round(t * 1000) / 1000);
+  return marks;
+}
+
 /**
  * Time range of the score: the measured series, stretched to the declared workday when there is
  * one (odd/tasks/horario-semanal.md, T4), so the whole workday bar shows next to the voice.
@@ -115,6 +128,7 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       schedule: v('--score-schedule', 'rgba(92, 200, 214, 0.45)'),
       scheduleBreak: v('--score-schedule-break', 'rgba(226, 232, 238, 0.12)'),
       scheduleText: v('--text', '#e2e8ee'),
+      halfHour: v('--score-half-hour', 'rgba(226, 232, 238, 0.16)'),
     };
   };
 
@@ -205,9 +219,24 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     return lo === Infinity ? fallback : [lo, hi];
   };
 
-  function drawTrack(id, r) {
+  /** Vertical lines at every :00 and :30 across a row, under its data. */
+  function drawHalfHours(ctx, view, h) {
+    if (!view) return;
+    ctx.strokeStyle = colors.halfHour;
+    ctx.lineWidth = 1;
+    for (const t of halfHourMarks(view.from, view.to, startDate)) {
+      const x = Math.round(xOf(view, t)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+  }
+
+  function drawTrack(id, r, view = r) {
     const { ctx, w, h } = sizeCanvas(canvases[id]);
     ctx.clearRect(0, 0, w, h);
+    drawHalfHours(ctx, view, h);
     if (!r) return;
     shadeIntervals(ctx, r, h);
     const d = r.data;
@@ -270,6 +299,12 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       if (x1 <= x0) continue;
       ctx.fillStyle = s.kind === 'class' ? colors.schedule : colors.scheduleBreak;
       ctx.fillRect(x0, 3, x1 - x0, h - 6);
+    }
+    drawHalfHours(ctx, r, h);
+    for (const s of segments) {
+      const x0 = Math.max(0, xOf(r, s.from));
+      const x1 = Math.min(w, xOf(r, s.to));
+      if (x1 <= x0) continue;
       const label = s.kind === 'class' ? 'C' : 'R';
       if (ctx.measureText(label).width + 4 <= x1 - x0) {
         ctx.fillStyle = s.kind === 'class' ? colors.scheduleText : colors.text;
@@ -350,7 +385,7 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     reduced = reduce();
     // Before a session, the declared workday alone (a preview), with its time axis.
     const view = reduced ?? previewView();
-    for (const id of SCORE_TRACKS) drawTrack(id, reduced);
+    for (const id of SCORE_TRACKS) drawTrack(id, reduced, view);
     drawSchedule(view);
     drawAxis(view);
     updateTooltip();
