@@ -149,6 +149,14 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
 
   const xOf = (r, t) => ((t - r.from) / (r.to - r.from)) * r.width;
 
+  /** Range of the declared workday alone, when nothing is measured yet. */
+  function previewView() {
+    if (!segments.length) return null;
+    const from = Math.min(...segments.map((s) => s.from));
+    const to = Math.max(...segments.map((s) => s.to));
+    return { from, to: from + Math.max(to - from, 1), width: canvases.phi.clientWidth || 1 };
+  }
+
   function shadeIntervals(ctx, r, h) {
     ctx.fillStyle = colors.pause;
     for (const p of r.pauses) ctx.fillRect(xOf(r, p.from), 0, Math.max(1, xOf(r, p.to) - xOf(r, p.from)), h);
@@ -338,9 +346,11 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     }
     colors ??= readColors();
     reduced = reduce();
+    // Before a session, the declared workday alone (a preview), with its time axis.
+    const view = reduced ?? previewView();
     for (const id of SCORE_TRACKS) drawTrack(id, reduced);
-    drawSchedule(reduced);
-    drawAxis(reduced);
+    drawSchedule(view);
+    drawAxis(view);
     updateTooltip();
     dirty = false;
     forced = false;

@@ -86,3 +86,19 @@ export function segmentsOf(day, date, startDate) {
   out.push({ kind: 'class', from: at(cursor), to: at(day.end) });
   return out.filter((s) => s.to > s.from);
 }
+
+/**
+ * Day shown before a session (odd/tasks/horario-semanal.md): today when it has classes, else the
+ * next day with classes within a week; null without one. `today` says which.
+ * @returns {{ date: string, day: object, today: boolean } | null}
+ */
+export function previewDay(schedules, today) {
+  const [y, m, d] = today.split('-').map(Number);
+  for (let i = 0; i < 7; i++) {
+    const at = new Date(y, m - 1, d + i);
+    const date = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+    const day = scheduleFor(schedules, date);
+    if (day) return { date, day, today: i === 0 };
+  }
+  return null;
+}

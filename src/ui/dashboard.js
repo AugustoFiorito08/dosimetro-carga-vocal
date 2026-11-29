@@ -33,7 +33,7 @@ import { createTeacherApp, initialView } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
-import { scheduleFor, segmentsOf } from '../store/schedule.js';
+import { previewDay, scheduleFor, segmentsOf } from '../store/schedule.js';
 import { createAuthClient } from '../auth/supabase-auth.js';
 import { allowedBoards } from '../auth/access.js';
 import { APP_CONFIG } from '../app-config.js';
@@ -295,9 +295,44 @@ const scheduleStore = createScheduleStore({
 const pad2 = (n) => String(n).padStart(2, '0');
 const localDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 let scoreSchedule = null; // { participantId, date, startDate } of the score on screen
+const WEEKDAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const setScheduleLabel = (text) => { $('tab-score').querySelector('[data-schedule-day]').textContent = text; };
+
+/**
+ * Before a session: the declared workday of today, or of the next day with classes, over the empty
+ * score, so the teacher sees her schedule before she starts (odd/tasks/horario-semanal.md).
+ */
+async function showScorePreview() {
+  if (scoreSeries.length > 0) return;
+  const code = $('jr-participant').value.trim();
+  if (!code) {
+    scoreSchedule = null;
+    setScheduleLabel('');
+    return score.configure({ schedule: [] });
+  }
+  let preview = null;
+  try {
+    preview = previewDay(await scheduleStore.list(code), localDay(new Date()));
+  } catch {
+    preview = null;
+  }
+  if (scoreSeries.length > 0) return; // a session started meanwhile
+  if (!preview) {
+    scoreSchedule = null;
+    setScheduleLabel('');
+    return score.configure({ schedule: [] });
+  }
+  const [y, m, d] = preview.date.split('-').map(Number);
+  const midnight = new Date(y, m - 1, d);
+  scoreSchedule = { participantId: code, date: preview.date, startDate: midnight, preview: true };
+  setScheduleLabel(preview.today ? 'Vista previa de hoy.' : `Vista previa: ${WEEKDAY_NAMES[midnight.getDay()]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}.`);
+  score.configure({ startDate: midnight, schedule: segmentsOf(preview.day, preview.date, midnight) });
+}
+
 /** Draws the workday bar of a teacher code on a date over the score that started at startDate. */
 async function showScoreSchedule(participantId, startDate, date = localDay(startDate)) {
   scoreSchedule = { participantId, date, startDate };
+  setScheduleLabel('');
   score.configure({ schedule: [] }); // never the bar of the previous score while this one loads
   if (!participantId) return;
   try {
@@ -1009,13 +1044,18 @@ const schedulePanel = createSchedulePanel({
   root: $('schedule-panel'),
   store: scheduleStore,
   getParticipant: () => $('jr-participant').value.trim(),
-  onSaved: () => (scoreSchedule ? showScoreSchedule(scoreSchedule.participantId, scoreSchedule.startDate, scoreSchedule.date) : undefined),
+  onSaved: () => (scoreSchedule && !scoreSchedule.preview
+    ? showScoreSchedule(scoreSchedule.participantId, scoreSchedule.startDate, scoreSchedule.date)
+    : showScorePreview()),
 });
 // The teacher view copies the code on every key: wait until typing stops.
 let scheduleTimer = null;
 $('jr-participant').addEventListener('change', () => {
   clearTimeout(scheduleTimer);
-  scheduleTimer = setTimeout(() => schedulePanel.refresh(), 400);
+  scheduleTimer = setTimeout(() => {
+    schedulePanel.refresh();
+    showScorePreview();
+  }, 400);
 });
 $('schedule-panel').addEventListener('toggle', () => { if ($('schedule-panel').open) schedulePanel.refresh(); });
 
@@ -1030,6 +1070,7 @@ const account = createAccountPanel({
     applyAccess(access);
     boards.refresh();
     schedulePanel.refresh();
+    showScorePreview();
     return syncPanel.setAccess(access);
   },
   onSignOut: async () => {

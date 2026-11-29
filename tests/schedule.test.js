@@ -76,3 +76,18 @@ describe('score range only stretches to a workday that overlaps the measurement'
     assert.deepEqual(scoreRange(0, 1800, [{ from: -43200, to: -28800 }]), { from: 0, to: 1800 });
   });
 });
+
+describe('preview of the schedule before a session', async () => {
+  const { previewDay } = await import('../src/store/schedule.js');
+  const list = [validateSchedule({ validFrom: '2026-11-01', days: { ...sameEveryDay(MON), wed: null } })];
+  it('today when it has classes', () => {
+    assert.deepEqual(previewDay(list, '2026-11-30'), { date: '2026-11-30', day: MON, today: true });
+  });
+  it('else the next day with classes, within a week', () => {
+    assert.deepEqual(previewDay(list, '2026-11-29'), { date: '2026-11-30', day: MON, today: false }, 'Sunday -> Monday');
+    assert.equal(previewDay(list, '2026-12-02').date, '2026-12-03', 'Wednesday off -> Thursday');
+  });
+  it('nothing without a schedule', () => {
+    assert.equal(previewDay([], '2026-11-30'), null);
+  });
+});
