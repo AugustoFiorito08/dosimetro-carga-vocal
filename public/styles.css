@@ -53,6 +53,12 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
 }
 .brand { display: flex; align-items: baseline; gap: 10px; }
 .topbar-actions, .t-top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.schedule-day { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
+.schedule-day legend { font-weight: 600; padding: 0 4px; }
+.schedule-times, .schedule-breaks { display: grid; gap: 6px; }
+.schedule-break { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.schedule input[type='time'], .schedule input[type='date'] { font: inherit; padding: 4px 6px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-raised); color: var(--text); }
+.schedule > [data-schedule-body] > label { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .account-dialog {
   width: min(420px, calc(100vw - 32px));
   border: 1px solid var(--line);
@@ -281,6 +287,7 @@ select, input[type='number'] {
 }
 .score-row canvas { width: 100%; height: 64px; display: block; background: var(--panel-raised); border-radius: 4px; touch-action: pan-y; }
 .score-row[data-row='phi'] canvas { height: 28px; }
+.score-row[data-row='schedule'] canvas { height: 22px; }
 .score-axis-row canvas { height: 20px; background: none; }
 .score-label { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .score-label > span:last-child { display: grid; }

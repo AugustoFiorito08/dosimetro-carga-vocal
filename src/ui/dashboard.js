@@ -31,6 +31,9 @@ import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
 import { createTeacherApp, initialView } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
+import { createSchedulePanel } from './schedule-panel.js';
+import { createScheduleStore } from '../store/schedule-store.js';
+import { scheduleFor, segmentsOf } from '../store/schedule.js';
 import { createAuthClient } from '../auth/supabase-auth.js';
 import { allowedBoards } from '../auth/access.js';
 import { APP_CONFIG } from '../app-config.js';
@@ -233,6 +236,7 @@ async function openPastScore(w) {
     const got = await framesOfWorkday(w);
     if (!got) return say('Esta jornada no tiene datos por trama: no se puede dibujar su partitura.', 'error');
     resetScore({ distanceDose: null, units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
+    showScoreSchedule(w.participantId, new Date(w.startedAt), w.date);
     replayFrames(got.header, got.frames, { series: scoreSeries });
     $('score-empty').hidden = scoreSeries.length > 0;
     score.invalidate();
@@ -280,6 +284,23 @@ async function framesOfWorkday(w) {
   const kept = await frameStore.get(w.id);
   if (kept) return { header: kept.header, frames: decodeFrames(kept.header, kept.bytes) };
   return w.source === 'remote' ? remoteWorkdays.loadFrames(w) : null;
+}
+// Weekly schedule of the teacher (odd/tasks/horario-semanal.md): on this phone and, signed in, in the
+// database; the score draws the declared workday above its tracks.
+const scheduleStore = createScheduleStore({ auth, signedInAs: () => currentAccess?.teacher?.participantId ?? null });
+const pad2 = (n) => String(n).padStart(2, '0');
+const localDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+let scoreSchedule = null; // { participantId, date, startDate } of the score on screen
+/** Draws the workday bar of a teacher code on a date over the score that started at startDate. */
+async function showScoreSchedule(participantId, startDate, date = localDay(startDate)) {
+  scoreSchedule = { participantId, date, startDate };
+  if (!participantId) return score.configure({ schedule: [] });
+  try {
+    const day = scheduleFor(await scheduleStore.list(participantId), date);
+    if (scoreSchedule?.startDate === startDate) score.configure({ schedule: segmentsOf(day, date, startDate) });
+  } catch {
+    score.configure({ schedule: [] });
+  }
 }
 const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, auth, frames: frameStore, onPurged: () => boards.refresh() });
 // A rebuilt record of a saved workday keeps the recovery points recorded after it (hito 10).
@@ -743,6 +764,7 @@ async function startSession() {
     sessionStartedAt = new Date();
     sessionUuid = globalThis.crypto?.randomUUID?.();
     resetScore(load, sessionStartedAt);
+    showScoreSchedule($('jr-participant').value.trim(), sessionStartedAt);
     workdayEvents = [];
     openGap = null;
     workdaySaved = false;
@@ -965,7 +987,7 @@ teacher = createTeacherApp({
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
   getInterruption: () => manager.interruption,
   scoreSeries,
-  adopt: { score: $('tab-score'), 'teacher-board': $('tab-teacher') },
+  adopt: { score: $('tab-score'), 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel') },
   boards,
   repository: workdayRepository,
   outbox,
@@ -977,6 +999,21 @@ teacher = createTeacherApp({
 });
 $('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
 
+// ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
+const schedulePanel = createSchedulePanel({
+  root: $('schedule-panel'),
+  store: scheduleStore,
+  getParticipant: () => $('jr-participant').value.trim(),
+  onSaved: () => (scoreSchedule ? showScoreSchedule(scoreSchedule.participantId, scoreSchedule.startDate, scoreSchedule.date) : undefined),
+});
+// The teacher view copies the code on every key: wait until typing stops.
+let scheduleTimer = null;
+$('jr-participant').addEventListener('change', () => {
+  clearTimeout(scheduleTimer);
+  scheduleTimer = setTimeout(() => schedulePanel.refresh(), 400);
+});
+$('schedule-panel').addEventListener('toggle', () => { if ($('schedule-panel').open) schedulePanel.refresh(); });
+
 // ---------- account and role (odd/tasks/base-por-roles.md, T2) ----------
 applyAccess(null);
 const account = createAccountPanel({
@@ -987,6 +1024,7 @@ const account = createAccountPanel({
     currentAccess = access;
     applyAccess(access);
     boards.refresh();
+    schedulePanel.refresh();
     return syncPanel.setAccess(access);
   },
   onSignOut: async () => {

@@ -55,12 +55,31 @@ export function formatTick(seconds, startDate, withSeconds) {
 }
 
 /**
+ * Time range of the score: the measured series, stretched to the declared workday when there is
+ * one (odd/tasks/horario-semanal.md, T4), so the whole workday bar shows next to the voice.
+ * @param {number | null} seriesFrom @param {number | null} seriesTo
+ * @param {{ from: number, to: number }[]} segments class and break segments on the score clock
+ */
+export function scoreRange(seriesFrom, seriesTo, segments = []) {
+  if (seriesFrom === null) return null;
+  let from = seriesFrom;
+  let to = seriesTo;
+  if (segments.length) {
+    from = Math.min(from, ...segments.map((s) => s.from));
+    to = Math.max(to, ...segments.map((s) => s.to));
+  }
+  return { from, to: from + Math.max(to - from, 1) };
+}
+
+/**
  * @param {HTMLElement} root element holding `canvas[data-track=<id>]`, `canvas[data-axis]` and `[data-tooltip]`
  * @param {{ series: ReturnType<import('./score-series.js').createScoreSeries>, liveIntervalMs?: number }} options
  */
 export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
   const canvases = Object.fromEntries(SCORE_TRACKS.map((id) => [id, root.querySelector(`canvas[data-track="${id}"]`)]));
   const axisCanvas = root.querySelector('canvas[data-axis]');
+  const scheduleCanvas = root.querySelector('canvas[data-schedule]');
+  let segments = []; // declared workday on the score clock (class and break)
   const tooltip = root.querySelector('[data-tooltip]');
   let dose = 'none';
   let beta = 1 / 300;
@@ -89,6 +108,9 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       grid: v('--chart-grid', 'rgba(226,232,238,0.06)'),
       text: v('--chart-text', '#6f7d8c'),
       cursor: v('--text', '#e2e8ee'),
+      schedule: v('--score-schedule', 'rgba(92, 200, 214, 0.45)'),
+      scheduleBreak: v('--score-schedule-break', 'rgba(226, 232, 238, 0.12)'),
+      scheduleText: v('--text', '#e2e8ee'),
     };
   };
 
@@ -106,17 +128,16 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
   }
 
   function reduce() {
-    const from = series.startTime;
-    const to = series.endTime;
-    if (from === null) return null;
-    const span = Math.max(to - from, 1);
+    const range = scoreRange(series.startTime, series.endTime, segments);
+    if (!range) return null;
+    const { from, to } = range;
     const width = canvases.phi.clientWidth || 1; // phonation: the one track every view shows
     const buckets = Math.max(1, Math.floor(width / COLUMN_PX));
     return {
       from,
-      to: from + span,
+      to,
       width,
-      data: series.bucketize({ from, to: from + span, buckets, dose }),
+      data: series.bucketize({ from, to, buckets, dose }),
       pauses: series.pauses(DEFAULT_PAUSE_SECONDS),
       gaps: series.gaps(),
     };
@@ -223,6 +244,28 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     }
   }
 
+  /** The declared workday above the tracks: class time in color, breaks light, with their times. */
+  function drawSchedule(r) {
+    if (!scheduleCanvas) return;
+    const { ctx, w, h } = sizeCanvas(scheduleCanvas);
+    ctx.clearRect(0, 0, w, h);
+    if (!r || !segments.length) return;
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.textBaseline = 'middle';
+    for (const s of segments) {
+      const x0 = Math.max(0, xOf(r, s.from));
+      const x1 = Math.min(w, xOf(r, s.to));
+      if (x1 <= x0) continue;
+      ctx.fillStyle = s.kind === 'class' ? colors.schedule : colors.scheduleBreak;
+      ctx.fillRect(x0, 3, x1 - x0, h - 6);
+      const label = s.kind === 'break' ? 'Recreo' : `${formatTick(s.from, startDate, false)}–${formatTick(s.to, startDate, false)}`;
+      if (ctx.measureText(label).width + 8 <= x1 - x0) {
+        ctx.fillStyle = s.kind === 'class' ? colors.scheduleText : colors.text;
+        ctx.fillText(label, x0 + 4, h / 2);
+      }
+    }
+  }
+
   function drawAxis(r) {
     const { ctx, w, h } = sizeCanvas(axisCanvas);
     ctx.clearRect(0, 0, w, h);
@@ -292,6 +335,7 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     colors ??= readColors();
     reduced = reduce();
     for (const id of SCORE_TRACKS) drawTrack(id, reduced);
+    drawSchedule(reduced);
     drawAxis(reduced);
     updateTooltip();
     dirty = false;
@@ -337,9 +381,15 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       schedule(true);
     },
     /**
-     * @param {{ dose?: string, beta?: number, startDate?: Date | null, levelUnit?: string, doseUnit?: string }} options
+     * @param {{ dose?: string, beta?: number, startDate?: Date | null, levelUnit?: string, doseUnit?: string,
+     *   schedule?: { kind: string, from: number, to: number }[] }} options schedule: the declared workday bar
      */
     configure(options) {
+      if (options.schedule !== undefined) {
+        segments = [...options.schedule].sort((a, b) => a.from - b.from);
+        const row = scheduleCanvas?.closest('.score-row');
+        if (row) row.hidden = segments.length === 0;
+      }
       if (options.dose) dose = options.dose;
       if (options.beta !== undefined) beta = options.beta;
       if (options.startDate !== undefined) startDate = options.startDate;
