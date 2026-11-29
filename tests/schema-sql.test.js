@@ -92,7 +92,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       assert.ok(!names.includes(banned), `no column ${banned}`);
     }
     assert.deepEqual([...new Set(all.map((c) => c.table_name))].sort(), [
-      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schools', 'self_reports', 'voice_tests', 'workday_events', 'workday_metrics', 'workdays',
+      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schedules', 'schools', 'self_reports', 'voice_tests', 'workday_events', 'workday_metrics', 'workdays',
     ]);
   });
 
@@ -235,7 +235,22 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     assert.deepEqual(roles, [{ role: 'teacher', participant_id: 'P1' }]);
   });
 
+  it('the weekly schedule: the teacher writes her own with consent, her analyst reads it, nobody else', async () => {
+    const days = JSON.stringify({ mon: { start: '08:00', end: '12:00', breaks: [{ start: '10:00', end: '10:15' }] }, tue: null, wed: null, thu: null, fri: null });
+    await as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-11-30', $1::jsonb)`, [days]));
+    await as(db, USERS.t1, (tx) => tx.query(`update public.schedules set days = $1::jsonb where participant_id = 'P1'`, [days]));
+    await assert.rejects(as(db, USERS.t3, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-01', $1::jsonb)`, [days])), code('42501'), 'another teacher');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-02', '{"sat": null}'::jsonb)`)), code('23514'), 'only Monday to Friday');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-03', '{"mon": {"start": "12:00", "end": "08:00", "breaks": []}}'::jsonb)`)), code('23514'), 'end before start');
+    const read = async (user) => (await as(db, user, (tx) => tx.query('select participant_id from public.schedules'))).rows.map((r) => r.participant_id);
+    assert.deepEqual(await read(USERS.t1), ['P1']);
+    assert.deepEqual(await read(USERS.an1), ['P1']);
+    assert.deepEqual(await read(USERS.dir), [], 'the director reads no schedule');
+    assert.deepEqual(await read(USERS.t3), []);
+  });
+
   it('withdrawal deletes everything of one code, and only the service role can run it', async () => {
+    await db.query(`insert into public.schedules (participant_id, valid_from, days) values ('P3', '2026-11-30', '{"mon": null}'::jsonb)`);
     await assert.rejects(as(db, USERS.anAll, (tx) => tx.query(`select public.withdraw_participant('P3')`)), code('42501'));
     const removed = await db.transaction(async (tx) => {
       await tx.exec('set local role service_role');
@@ -246,6 +261,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       assert.deepEqual(await rows(db, `select 1 from public.${table} where sync_key = 'K3'`), [], `${table} of K3 deleted`);
     }
     assert.ok((await rows(db, `select withdrawn_at from public.consents where participant_id = 'P3'`))[0].withdrawn_at);
+    assert.deepEqual(await rows(db, `select 1 from public.schedules where participant_id = 'P3'`), [], 'the schedule goes too');
     assert.equal((await rows(db, `select 1 from public.workdays where participant_id = 'P1'`)).length, 3, 'other codes untouched');
   });
 
