@@ -69,3 +69,10 @@ describe('score range with the workday bar', async () => {
     assert.equal(scoreRange(null, null, [{ from: 0, to: 10 }]), null, 'nothing measured yet');
   });
 });
+
+describe('score range only stretches to a workday that overlaps the measurement', async () => {
+  const { scoreRange } = await import('../src/ui/score-chart.js');
+  it('a session outside the declared hours keeps its own range', () => {
+    assert.deepEqual(scoreRange(0, 1800, [{ from: -43200, to: -28800 }]), { from: 0, to: 1800 });
+  });
+});

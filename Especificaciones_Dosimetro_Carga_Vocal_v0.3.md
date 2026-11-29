@@ -545,7 +545,7 @@ La solapa **Partitura vocal** muestra la evolución temporal de toda la sesión 
 - La solapa incluye la analogía musical (altura → `F0`, duración → fonación, dinámica → nivel, silencios → pausas, secuencia → historia de exposición `H`) y la advertencia "Modelo conceptual · validación pendiente".
 - Las comparaciones entre jornadas y entre docentes están en las pestañas de tableros (§12.2-§12.5).
 
-**Barra de la jornada (horario semanal).** Arriba de las pistas, la fila 0 dibuja la jornada declarada por la docente para ese día (§12.7): clases en color y recreos en claro, con sus horas. El eje de tiempo se estira para cubrir todo el horario aunque la medición empiece después o termine antes, así se compara la jornada con la voz. Se dibuja en la sesión en vivo y en una jornada pasada («Ver partitura»); sin horario para ese día, la fila no aparece.
+**Barra de la jornada (horario semanal).** Arriba de las pistas, la fila 0 dibuja la jornada declarada por la docente para ese día (§12.7): clases en color y recreos en claro, con sus horas. Si el horario se superpone con la medición, el eje de tiempo se estira para cubrirlo entero aunque la medición empiece después o termine antes; una sesión fuera del horario declarado conserva su propio eje. Se dibuja en la sesión en vivo y en una jornada pasada («Ver partitura»); sin horario para ese día, la fila no aparece.
 
 ### 12.2 Registro de jornadas
 
@@ -658,7 +658,7 @@ Las EVA y los códigos de la vista docente se escriben en los mismos campos que 
 
 La docente carga su horario una sola vez (decisión del 2026-11-29): de lunes a viernes, la hora de inicio y de fin de la jornada y el inicio y el fin de cada recreo (hasta 8 por día), o «sin clases» para un día. La casilla «Todos los días iguales» usa el mismo horario para los cinco días; sin ella, se carga cada día. Cada horario tiene una fecha «vigente desde»: uno nuevo vale desde su fecha y las jornadas anteriores conservan el anterior. Cada jornada usa el horario de su día de la semana.
 
-Se valida al guardar: horas HH:MM, cada jornada y cada recreo terminan después de empezar, y los recreos quedan dentro de la jornada, en orden y sin superponerse. Se guarda en el celular por código de docente (funciona sin conexión) y, con la cuenta de esa docente, en la base (`schedules`, §14.1): ella lo escribe con su consentimiento vigente, el analista de su escuela lo lee y la directora no. Si no se pudo enviar, se envía en la próxima lectura. Está en la vista técnica («Horario semanal») y en la vista docente (Mi jornada → «Mi horario»). Código: `src/store/schedule.js`, `src/store/schedule-store.js`, `src/ui/schedule-panel.js`.
+Se valida al guardar: horas HH:MM, cada jornada y cada recreo terminan después de empezar, y los recreos quedan dentro de la jornada, en orden y sin superponerse. Se guarda en el celular por código de docente (funciona sin conexión) y, con la cuenta de esa docente, en la base (`schedules`, §14.1): ella lo escribe con su consentimiento vigente, el analista de su escuela lo lee (y ve la barra en las partituras, sin guardarlo en su equipo) y la directora no. Si no se pudo enviar, se envía en la próxima lectura; un horario borrado en la base deja de mostrarse también desde el celular. Está en la vista técnica («Horario semanal») y en la vista docente (Mi jornada → «Mi horario»). Código: `src/store/schedule.js`, `src/store/schedule-store.js`, `src/ui/schedule-panel.js`.
 
 ## 13. Exportación de datos
 

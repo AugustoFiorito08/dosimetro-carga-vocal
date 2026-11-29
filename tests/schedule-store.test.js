@@ -16,10 +16,17 @@ function fakeAuth({ remote = [], fail = null } = {}) {
   const calls = [];
   return {
     calls,
+    remote,
     rest: async (path, init = {}) => {
       calls.push({ path, method: init.method ?? 'GET', body: init.body, headers: init.headers });
       if (fail) throw fail;
-      return path.startsWith('schedules?select') ? remote : [];
+      if (init.method === 'POST') {
+        const i = remote.findIndex((r) => r.valid_from === init.body.valid_from);
+        if (i >= 0) remote.splice(i, 1);
+        remote.push({ valid_from: init.body.valid_from, days: init.body.days });
+        return [];
+      }
+      return path.startsWith('schedules?select') ? [...remote].sort((a, b) => (a.valid_from < b.valid_from ? 1 : -1)) : [];
     },
   };
 }
@@ -73,5 +80,27 @@ describe('schedule store', () => {
     const store = createScheduleStore({ storage: memoryStorage(), auth, signedInAs: () => 'P9' });
     assert.equal((await store.save('P1', SCHEDULE)).remote, 'local');
     assert.ok(!auth.calls.some((c) => c.method === 'POST'));
+  });
+});
+
+describe('schedule store: reading others and following the database', () => {
+  it('an analyst reads a teacher\'s schedule from the database without keeping or writing it', async () => {
+    const remote = [{ valid_from: '2026-11-30', days: sameEveryDay(MON) }];
+    const auth = fakeAuth({ remote });
+    const storage = memoryStorage();
+    const store = createScheduleStore({ storage, auth, signedInAs: () => null, signedIn: () => true });
+    assert.deepEqual((await store.list('P1')).map((s) => s.validFrom), ['2026-11-30']);
+    assert.ok(!auth.calls.some((c) => c.method === 'POST'));
+    assert.equal(storage.getItem(SCHEDULES_KEY), null, 'nothing kept on the analyst device');
+  });
+
+  it('her schedule deleted in the database stops showing from the phone copy', async () => {
+    const storage = memoryStorage();
+    const auth = fakeAuth({ remote: [] });
+    const store = createScheduleStore({ storage, auth, signedInAs: () => 'P1' });
+    await store.save('P1', SCHEDULE); // saved and sent
+    assert.equal((await store.list('P1')).length, 1);
+    auth.remote.splice(0); // deleted in the database (for instance by a withdrawal)
+    assert.deepEqual(await store.list('P1'), [], 'the database no longer has it');
   });
 });

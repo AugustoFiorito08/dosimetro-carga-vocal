@@ -287,19 +287,24 @@ async function framesOfWorkday(w) {
 }
 // Weekly schedule of the teacher (odd/tasks/horario-semanal.md): on this phone and, signed in, in the
 // database; the score draws the declared workday above its tracks.
-const scheduleStore = createScheduleStore({ auth, signedInAs: () => currentAccess?.teacher?.participantId ?? null });
+const scheduleStore = createScheduleStore({
+  auth,
+  signedInAs: () => currentAccess?.teacher?.participantId ?? null,
+  signedIn: () => Boolean(currentAccess),
+});
 const pad2 = (n) => String(n).padStart(2, '0');
 const localDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 let scoreSchedule = null; // { participantId, date, startDate } of the score on screen
 /** Draws the workday bar of a teacher code on a date over the score that started at startDate. */
 async function showScoreSchedule(participantId, startDate, date = localDay(startDate)) {
   scoreSchedule = { participantId, date, startDate };
-  if (!participantId) return score.configure({ schedule: [] });
+  score.configure({ schedule: [] }); // never the bar of the previous score while this one loads
+  if (!participantId) return;
   try {
     const day = scheduleFor(await scheduleStore.list(participantId), date);
     if (scoreSchedule?.startDate === startDate) score.configure({ schedule: segmentsOf(day, date, startDate) });
   } catch {
-    score.configure({ schedule: [] });
+    // no schedule: the row stays hidden
   }
 }
 const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, auth, frames: frameStore, onPurged: () => boards.refresh() });

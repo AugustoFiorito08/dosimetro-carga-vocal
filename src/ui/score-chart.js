@@ -61,12 +61,16 @@ export function formatTick(seconds, startDate, withSeconds) {
  * @param {{ from: number, to: number }[]} segments class and break segments on the score clock
  */
 export function scoreRange(seriesFrom, seriesTo, segments = []) {
+  // (see below: stretched only when the declared workday overlaps the measured range)
   if (seriesFrom === null) return null;
   let from = seriesFrom;
   let to = seriesTo;
-  if (segments.length) {
-    from = Math.min(from, ...segments.map((s) => s.from));
-    to = Math.max(to, ...segments.map((s) => s.to));
+  // Only a workday that overlaps the measurement: a session outside the declared hours keeps its range.
+  const first = segments.length ? Math.min(...segments.map((s) => s.from)) : null;
+  const last = segments.length ? Math.max(...segments.map((s) => s.to)) : null;
+  if (segments.length && first < seriesTo && last > seriesFrom) {
+    from = Math.min(from, first);
+    to = Math.max(to, last);
   }
   return { from, to: from + Math.max(to - from, 1) };
 }

@@ -8,10 +8,11 @@ import { validateSchedule } from './schedule.js';
 export const SCHEDULES_KEY = 'dosimetro.schedules';
 
 /**
- * @param {{ storage?: Storage, auth: { rest: Function } | null, signedInAs: () => string | null }} deps
- *   signedInAs: the participant code of the signed-in teacher, or null
+ * @param {{ storage?: Storage, auth: { rest: Function } | null, signedInAs: () => string | null, signedIn?: () => boolean }} deps
+ *   signedInAs: the participant code of the signed-in teacher, or null; signedIn: anyone is signed in
+ *   (an analyst reads the schedules of her schools from the database, read-only and not kept here)
  */
-export function createScheduleStore({ storage = globalThis.localStorage, auth, signedInAs }) {
+export function createScheduleStore({ storage = globalThis.localStorage, auth, signedInAs, signedIn = () => false }) {
   const readAll = () => {
     try {
       const all = JSON.parse(storage?.getItem(SCHEDULES_KEY) ?? '{}');
@@ -37,6 +38,11 @@ export function createScheduleStore({ storage = globalThis.localStorage, auth, s
     writeAll(all);
   }
 
+  async function remoteOf(participantId) {
+    const rows = await auth.rest(`schedules?select=valid_from,days&participant_id=eq.${encodeURIComponent(participantId)}&order=valid_from.desc`);
+    return rows.map((r) => validateSchedule({ validFrom: String(r.valid_from).slice(0, 10), days: r.days }));
+  }
+
   async function upload(participantId, schedule) {
     await auth.rest('schedules?on_conflict=participant_id,valid_from', {
       method: 'POST',
@@ -49,16 +55,26 @@ export function createScheduleStore({ storage = globalThis.localStorage, auth, s
     /** The schedules of a teacher code, newest first; the database ones when she is signed in. */
     async list(participantId) {
       let local = readAll()[participantId] ?? [];
-      if (!mine(participantId)) return local.map(({ pending, ...s }) => s);
+      if (!mine(participantId)) {
+        if (auth && signedIn()) {
+          try {
+            return await remoteOf(participantId); // another teacher's, for an analyst: read only
+          } catch {
+            // offline: what this phone has, if anything
+          }
+        }
+        return local.map(({ pending, ...s }) => s);
+      }
       try {
         for (const s of local.filter((x) => x.pending)) {
           await upload(participantId, s);
           keep(participantId, { validFrom: s.validFrom, days: s.days }, false);
         }
-        const rows = await auth.rest(`schedules?select=valid_from,days&participant_id=eq.${encodeURIComponent(participantId)}&order=valid_from.desc`);
-        const remote = rows.map((r) => validateSchedule({ validFrom: String(r.valid_from).slice(0, 10), days: r.days }));
+        const remote = await remoteOf(participantId);
         local = readAll()[participantId] ?? [];
-        const merged = new Map(local.map((s) => [s.validFrom, s]));
+        // The database is the reference: a schedule deleted there (or by a withdrawal) is dropped
+        // here too; only those still waiting to go up are kept.
+        const merged = new Map(local.filter((s) => s.pending).map((s) => [s.validFrom, s]));
         for (const s of remote) merged.set(s.validFrom, s);
         const all = readAll();
         all[participantId] = sorted([...merged.values()]);
