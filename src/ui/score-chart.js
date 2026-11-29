@@ -256,7 +256,7 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
     }
   }
 
-  /** The declared workday above the tracks: class time in color, breaks light, with their times. */
+  /** The declared workday above the tracks: class time (C) in color, breaks (R) light, each letter centered. */
   function drawSchedule(r) {
     if (!scheduleCanvas) return;
     const { ctx, w, h } = sizeCanvas(scheduleCanvas);
@@ -270,10 +270,12 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       if (x1 <= x0) continue;
       ctx.fillStyle = s.kind === 'class' ? colors.schedule : colors.scheduleBreak;
       ctx.fillRect(x0, 3, x1 - x0, h - 6);
-      const label = s.kind === 'break' ? 'Recreo' : `${formatTick(s.from, startDate, false)}–${formatTick(s.to, startDate, false)}`;
-      if (ctx.measureText(label).width + 8 <= x1 - x0) {
+      const label = s.kind === 'class' ? 'C' : 'R';
+      if (ctx.measureText(label).width + 4 <= x1 - x0) {
         ctx.fillStyle = s.kind === 'class' ? colors.scheduleText : colors.text;
-        ctx.fillText(label, x0 + 4, h / 2);
+        ctx.textAlign = 'center';
+        ctx.fillText(label, (x0 + x1) / 2, h / 2);
+        ctx.textAlign = 'start';
       }
     }
   }
