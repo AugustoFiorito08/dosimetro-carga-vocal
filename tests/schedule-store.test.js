@@ -104,3 +104,12 @@ describe('schedule store: reading others and following the database', () => {
     assert.deepEqual(await store.list('P1'), [], 'the database no longer has it');
   });
 });
+
+describe('schedule store: a schedule saved on this device while signed in with another account', () => {
+  it('shows it next to the database ones (an analyst testing a teacher code)', async () => {
+    const auth = fakeAuth({ remote: [] });
+    const store = createScheduleStore({ storage: memoryStorage(), auth, signedInAs: () => null, signedIn: () => true });
+    assert.equal((await store.save('P-PRUEBA', SCHEDULE)).remote, 'local');
+    assert.deepEqual((await store.list('P-PRUEBA')).map((s) => s.validFrom), ['2026-11-30']);
+  });
+});

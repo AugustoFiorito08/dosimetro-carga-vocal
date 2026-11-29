@@ -56,14 +56,19 @@ export function createScheduleStore({ storage = globalThis.localStorage, auth, s
     async list(participantId) {
       let local = readAll()[participantId] ?? [];
       if (!mine(participantId)) {
+        const kept = local.map(({ pending, ...s }) => s);
         if (auth && signedIn()) {
           try {
-            return await remoteOf(participantId); // another teacher's, for an analyst: read only
+            // Another teacher's, for an analyst: read only, not kept here, next to what this
+            // device saved for that code (the database wins on the same date).
+            const merged = new Map(kept.map((x) => [x.validFrom, x]));
+            for (const x of await remoteOf(participantId)) merged.set(x.validFrom, x);
+            return sorted([...merged.values()]);
           } catch {
             // offline: what this phone has, if anything
           }
         }
-        return local.map(({ pending, ...s }) => s);
+        return kept;
       }
       try {
         for (const s of local.filter((x) => x.pending)) {
