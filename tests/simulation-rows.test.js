@@ -36,7 +36,7 @@ describe('simulated study in the database', () => {
       create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth, public, extensions to anon, authenticated, service_role;
       grant execute on function auth.uid() to anon, authenticated, service_role;
-      alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+      alter default privileges in schema public grant all on tables to anon, authenticated; -- recent Supabase projects grant the service role nothing on new tables
     `);
     await db.exec(SCHEMA);
     const base = planRows(plan);
