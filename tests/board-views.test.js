@@ -39,8 +39,16 @@ describe('dashboard views', () => {
 
   it('Analítica shows KPIs, distributions, dose-response, ROC with AUC table, Youden metrics and action levels', () => {
     const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
-    for (const text of ['Participantes (N)', 'Distribución de', 'Curva dosis-respuesta', 'Curvas ROC', 'AUC (IC 95 %)', 'corte de Youden', 'Niveles de acción', 'Sensibilidad']) assert.ok(html.includes(text), text);
+    for (const text of ['Personas (N)', 'Sesiones (n)', 'Escuelas (J)', 'mediana por persona', 'Dónde está la variabilidad', 'σ² entre personas', 'σ² intra persona', 'no es un indicador de riesgo', 'Distribución de', 'Curva dosis-respuesta', 'Curvas ROC', 'AUC (IC 95 %)', 'corte de Youden', 'Niveles de acción', 'Sensibilidad']) assert.ok(html.includes(text), text);
     clean(html);
+  });
+
+  it('Analítica shows one ICC row per indicator: the chosen dose, ΔF, T90 and AUC_F', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    const table = html.match(/<h2>Dónde está la variabilidad[\s\S]*?<\/section>/)[0];
+    assert.equal((table.match(/<tr class="icc-row">/g) ?? []).length, 4);
+    for (const text of ['ΔF', 'T₉₀', 'AUC_F']) assert.ok(table.includes(text), text);
+    assert.match(table, /\d,\d+ <span class="ci">\(\d,\d+–\d,\d+\)<\/span>/, 'an ICC with its interval');
   });
 
   it('empty datasets explain what to do', () => {

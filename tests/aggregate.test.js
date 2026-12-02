@@ -84,6 +84,14 @@ describe('time aggregates', () => {
     assert.equal(k.lastReception, '2026-11-16T11:00:00.000Z');
     assert.ok(Math.abs(k.quality - 0.97) < 1e-12);
   });
+
+  it('kpis count persons, sessions and schools apart (document 09, FR-ICC-03)', () => {
+    const k = kpis([...days, day('2026-11-17', 'P2', '1A', 1, 1, 1, { validRatio: 0.5 }), day('2026-11-18', 'P2', '1A', 1, 1, 1)]);
+    assert.deepEqual([k.participants, k.workdays, k.schools], [5, 9, 1]);
+    assert.equal(k.medianSessions, 1, 'P1: 3, P2: 3, P3-P5: 1');
+    assert.equal(k.qualityLosses, 1);
+    assert.equal(kpis([1, 2, 3, 4, 5].map((i) => day(`2026-11-1${i}`, 'P1', '1A', 1, 1, 1))).medianSessions, 5, 'N = 1, n = 5');
+  });
 });
 
 describe('provisional action levels', () => {

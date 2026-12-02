@@ -84,6 +84,25 @@ export function tQuantile975(df) {
   return (lo + hi) / 2;
 }
 
+/** CDF of Snedecor's F with (d1, d2) degrees of freedom. */
+export function fCdf(x, d1, d2) {
+  if (!(x > 0)) return 0;
+  return incompleteBeta((d1 * x) / (d1 * x + d2), d1 / 2, d2 / 2);
+}
+
+/** Quantile p of F(d1, d2), by bisection on the exact CDF. */
+export function fQuantile(p, d1, d2) {
+  let lo = 0;
+  let hi = 1;
+  while (fCdf(hi, d1, d2) < p && hi < 1e12) hi *= 2;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (fCdf(mid, d1, d2) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
 /**
  * Ordinary least squares y = intercept + slope x on the complete pairs, with the 95 %
  * confidence band of the mean response.
