@@ -63,6 +63,35 @@ describe('dashboard views', () => {
     assert.deepEqual(JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text).analysis, { dose: 'none', outcome: 'deltaF', threshold: 20 }, 'defaults as on screen');
   });
 
+  it('Analítica shows the weekly profile by weekday or by day sequence (FR-ICC-05, AC-ICC-06)', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    const panel = html.match(/<h2>Perfil semanal[\s\S]*?<\/section>/)[0];
+    for (const text of ['Lunes', 'Viernes', 'PRE', 'ΔF', 'T₉₀', 'AUC_F', 'intra', 'data-filter="weeklyBy"']) assert.ok(panel.includes(text), text);
+    assert.equal((panel.match(/<tr class="week-row">/g) ?? []).length, 5);
+    const bySequence = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, weeklyBy: 'sequence' }).match(/<h2>Perfil semanal[\s\S]*?<\/section>/)[0];
+    assert.ok(bySequence.includes('1.º día') && !bySequence.includes('Lunes'));
+    assert.ok(!/intra [−+]0\)/.test(panel + bySequence), 'a difference that rounds to zero reads 0, without sign');
+    clean(bySequence);
+  });
+
+  it('Analítica splits the dose-response into within-person and between-person (FR-ICC-04, AC-ICC-03)', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    const panel = html.match(/<h2>Dentro de cada persona y entre personas[\s\S]*?<\/section>/)[0];
+    for (const text of ['Dentro de cada persona', 'Entre personas', 'IC 95 %', 'por cada', '<svg']) assert.ok(panel.includes(text), text);
+    assert.equal((panel.match(/<span class="ci">/g) ?? []).length, 2);
+    const report = JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text);
+    assert.ok(Number.isFinite(report.results.withinBetween.within.slope) && Number.isFinite(report.results.withinBetween.between.slope));
+    assert.deepEqual(report.results.weeklyProfile.groups, ['mon', 'tue', 'wed', 'thu', 'fri']);
+    assert.deepEqual(Object.keys(report.results.weeklyProfile.indicators), ['dk', 'pre', 'deltaF', 't90', 'aucF']);
+  });
+
+  it('the exported report is the same whatever the order of the workdays (AC-ICC-08)', () => {
+    for (const weeklyBy of ['weekday', 'sequence']) {
+      const state = { dose: 'none', outcome: 'deltaF', weeklyBy };
+      assert.equal(reportFile([...days].reverse(), state, new Date(0)).text, reportFile(days, state, new Date(0)).text, weeklyBy);
+    }
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);

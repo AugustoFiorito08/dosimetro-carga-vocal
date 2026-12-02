@@ -36,6 +36,10 @@ describe('chart helpers', () => {
   it('scatter draws the OLS band when a fit is given; ROC draws the chance line', () => {
     const fit = linearRegression([1, 2, 3, 4, 5], [2, 4, 5, 4, 5]);
     assert.match(scatterChart({ points: [[1, 2], [2, 4]], fit, color: 'red' }), /class="band"/);
+    const negative = scatterChart({ points: [[-2, 1], [3, -1]], color: 'red' });
+    assert.ok(!/NaN/.test(negative));
+    const cx = [...negative.matchAll(/<circle cx="([-\d.]+)"/g)].map((m) => Number(m[1]));
+    assert.ok(cx.every((v) => v >= 46), `points with negative x stay inside the plot: ${cx}`);
     assert.match(rocChart({ curves: [{ name: 'D0', points: [{ fpr: 0, tpr: 0 }, { fpr: 1, tpr: 1 }], color: 'red' }] }), /class="chance"/);
   });
 
