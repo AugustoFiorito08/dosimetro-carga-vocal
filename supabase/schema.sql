@@ -851,3 +851,16 @@ create policy schedules_update_own on public.schedules for update to authenticat
 drop policy if exists schedules_delete_own on public.schedules;
 create policy schedules_delete_own on public.schedules for delete to authenticated
   using (participant_id = public.my_participant());
+
+-- ---------- service role ----------
+-- Recent Supabase projects grant the service role (the secret key) nothing on new tables. It is
+-- used only from the study lead's own computer: setting up accounts and codes from the console,
+-- and loading or removing the simulated study (scripts/simular-en-supabase.mjs). It bypasses RLS,
+-- so it never goes to a device (src/store/sync-settings.js isSecretKey).
+grant usage on schema public to service_role;
+grant select, insert, update, delete on
+  public.schools, public.participants, public.members, public.consents, public.workdays, public.frames,
+  public.self_reports, public.recovery_points, public.workday_events, public.voice_tests,
+  public.workday_metrics, public.schedules
+  to service_role;
+grant usage, select on all sequences in schema public to service_role;

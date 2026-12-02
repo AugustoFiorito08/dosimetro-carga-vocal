@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// Loads a simulated study into the study's Supabase database (odd/tasks/simulacion-supabase.md, T3):
+// 2 schools x 6 teachers x 10 workdays of 4 h with their frames, questionnaires, recovery, schedules
+// and Dirección cache, every code starting with SIM-. Run it on your own computer:
+//
+//   node scripts/simular-en-supabase.mjs --dry-run      # generates everything, uploads nothing
+//   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs           # replaces the simulation
+//   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs --borrar  # removes it
+//
+// The secret key (Project Settings > API Keys > secret) bypasses the access rules, so it is read
+// only from the environment, never printed and never stored. Only rows with SIM- codes are written
+// or deleted. SUPABASE_URL defaults to the project in src/app-config.js. Times are generated in the
+// study's time zone (America/Argentina/Buenos_Aires), whatever the computer's, so the schedule bar
+// lines up with the voice in the app.
+process.env.TZ = 'America/Argentina/Buenos_Aires';
+import { APP_CONFIG } from '../src/app-config.js';
+import { SIM_PREFIX, simulationPlan, simulateWorkday } from '../src/sim/study-simulation.js';
+import { TABLE_ORDER, planRows, workdayRows } from '../src/sim/simulation-rows.js';
+import { isSecretKey } from '../src/store/sync-settings.js';
+
+const args = new Set(process.argv.slice(2));
+const dryRun = args.has('--dry-run');
+const remove = args.has('--borrar');
+const url = (process.env.SUPABASE_URL ?? APP_CONFIG.supabaseUrl).replace(/\/+$/, '');
+const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const MB = (chars) => `${(chars / 1e6).toFixed(1)} MB`;
+
+function fail(message) {
+  console.error(`\n${message}`);
+  process.exit(1);
+}
+
+async function rest(method, path, body, prefer) {
+  const res = await fetch(`${url}/rest/v1/${path}`, {
+    method,
+    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(prefer ? { prefer } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!res.ok) {
+    const text = (await res.text()).slice(0, 300);
+    throw new Error(`${method} ${path.split('?')[0]}: ${res.status} ${text}`);
+  }
+}
+
+const like = `like.${SIM_PREFIX}*`;
+
+/** Deletes the SIM- workdays (they cascade to their frames and answers), schedules and consents. */
+async function removeSimulatedData() {
+  await rest('DELETE', `workdays?or=(school_id.${like},participant_id.${like})`);
+  await rest('DELETE', `schedules?participant_id=${like}`);
+  await rest('DELETE', `consents?participant_id=${like}`);
+}
+
+/** Deletes every SIM- row, also the codes and the test accounts' roles on them. */
+async function removeSimulation() {
+  await removeSimulatedData();
+  await rest('DELETE', `members?or=(participant_id.${like},school_id.${like})`);
+  await rest('DELETE', `participants?participant_id=${like}`);
+  await rest('DELETE', `schools?school_id=${like}`);
+}
+
+/** Schools and participants are kept across reloads (the test accounts' roles point at them). */
+const UPSERTED = new Set(['schools', 'participants']);
+
+async function insertRows(table, rows) {
+  if (table === 'frames') {
+    for (const row of rows) await rest('POST', 'frames', row, 'return=minimal'); // one part per request (< 2 MB)
+    return;
+  }
+  const prefer = UPSERTED.has(table) ? 'resolution=merge-duplicates,return=minimal' : 'return=minimal';
+  for (let i = 0; i < rows.length; i += 500) await rest('POST', table, rows.slice(i, i + 500), prefer);
+}
+
+async function main() {
+  if (dryRun && remove) fail('--dry-run y --borrar no van juntos: la prueba sin subir nunca toca la base. Usá uno de los dos.');
+  if (!dryRun) {
+    if (!key) fail('Falta la clave secreta: SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs (o --dry-run para probar sin subir).');
+    if (!isSecretKey(key)) fail('Esa no es la clave secreta (empieza con sb_secret_ o es la service_role). La clave pública no puede escribir datos simulados.');
+    if (!url.startsWith('https://')) fail(`La URL de Supabase tiene que ser https: ${url}`);
+  }
+  if (remove) {
+    await removeSimulation();
+    console.log('Simulación borrada: se quitaron todas las escuelas, docentes y jornadas con código SIM-.');
+    return;
+  }
+
+  const plan = simulationPlan();
+  console.log(`Simulación: ${plan.schools.length} escuelas, ${plan.teachers.length} docentes, ${plan.dates.length} días (${plan.dates[0]} a ${plan.dates.at(-1)}), jornadas de ${plan.hours} h.`);
+  if (!dryRun) {
+    console.log('Reemplazando la simulación anterior, si había (las cuentas de prueba vinculadas se conservan)...');
+    await removeSimulatedData();
+    const base = planRows(plan);
+    for (const table of TABLE_ORDER) if (base[table]) await insertRows(table, base[table]);
+  }
+  let chars = 0;
+  let cases = 0;
+  let phonation = 0;
+  let count = 0;
+  for (let t = 0; t < plan.teachers.length; t++) {
+    for (let d = 0; d < plan.dates.length; d++) {
+      const { workday, frames } = simulateWorkday(plan, t, d);
+      const rows = await workdayRows(workday, frames);
+      chars += rows.frames.reduce((sum, r) => sum + r.data.length, 0);
+      if (workday.fatigue.post - workday.fatigue.pre >= 20) cases += 1;
+      phonation += workday.phonationS / workday.durationS;
+      count += 1;
+      if (!dryRun) for (const table of TABLE_ORDER) if (rows[table]) await insertRows(table, rows[table]);
+      process.stdout.write(`\r${dryRun ? 'Generadas' : 'Cargadas'} ${count} de ${plan.teachers.length * plan.dates.length} jornadas`);
+    }
+  }
+  console.log(`\nTramas: ${MB(chars)} en la base · fonación media ${(100 * phonation / count).toFixed(0)} % · ${cases} jornadas con ΔF ≥ 20 (casos), ${count - cases} controles.`);
+  if (dryRun) {
+    console.log('Prueba sin subir: no se escribió nada en la base.');
+    return;
+  }
+  const first = plan.teachers[0];
+  console.log(`Listo. Para mirarla con tus cuentas de prueba (SQL Editor):
+  insert into public.members (user_id, role, school_id, participant_id)
+  values ((select id from auth.users where email = 'CORREO_DOCENTE'), 'teacher', '${first.schoolId}', '${first.participantId}');
+  insert into public.members (user_id, role, school_id)
+  values ((select id from auth.users where email = 'CORREO_DIRECTORA'), 'director', '${first.schoolId}');
+Para borrarla: node scripts/simular-en-supabase.mjs --borrar (o supabase/simulation_cleanup.sql).`);
+}
+
+main().catch((error) => fail(`No se pudo terminar: ${error.message.replaceAll(key || '\u0000', '[clave]')}
+La base puede haber quedado con una simulación a medias: volvé a correr el script (reemplaza lo anterior) o usá --borrar.`));

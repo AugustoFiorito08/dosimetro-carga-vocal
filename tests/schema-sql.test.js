@@ -31,7 +31,7 @@ async function createDatabase() {
     grant usage on schema auth, public, extensions to anon, authenticated, service_role;
     grant execute on function auth.uid() to anon, authenticated, service_role;
     -- Supabase grants every privilege on new public tables by default; the schema must revoke them.
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on tables to anon, authenticated; -- recent Supabase projects grant the service role nothing on new tables
   `);
   await db.exec(SCHEMA);
   await db.exec(`
