@@ -288,6 +288,7 @@ export function renderAnalytics(root, workdays, state) {
       ${iccPanel(workdays, dose, unit)}
       ${weeklyPanel(workdays, dose, unit, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday')}
       ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
+      ${referenceDriftPanel(workdays)}
       ${recomputePanel(workdays, state)}
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
@@ -321,6 +322,26 @@ function weeklyIndicators(dose, unit) {
     { key: 't90', label: 'T₉₀', unit: 'min', value: (w) => outcomeValue(w, 't90'), format: (v) => fmt(v, 0) },
     { key: 'aucF', label: 'AUC_F', unit: 'EVA·h', value: (w) => outcomeValue(w, 'aucF'), format: (v) => fmt(v, 1) },
   ];
+}
+
+/** Daily reading minus the stable reference, in dB, of the workdays that have both (decision 2). */
+export function referenceDrift(workdays) {
+  return workdays
+    .map((w) => (w.ownVoiceRef?.p50Dbfs ?? NaN) - (w.ownVoiceBaseline?.levelDbfs ?? NaN))
+    .filter(Number.isFinite);
+}
+
+function referenceDriftPanel(workdays) {
+  const diffs = referenceDrift(workdays);
+  if (!diffs.length) return panel('Referencia diaria y estable', '<p class="board-empty">Ninguna jornada tiene referencia estable todavía: se toma con tres lecturas la primera vez que una docente usa un celular y una diadema.</p>');
+  const d = describe(diffs);
+  const over = diffs.filter((v) => Math.abs(v) > 3).length;
+  return panel('Referencia diaria y estable', `<table class="stats"><tbody>
+      <tr><th scope="row">Jornadas con las dos</th><td>${fmt(diffs.length, 0)} jornadas</td></tr>
+      <tr><th scope="row">Diaria − estable, mediana</th><td>${fmt(d.p50, 1)} dB</td></tr>
+      <tr><th scope="row">P10–P90</th><td>${fmt(d.p10, 1)} a ${fmt(d.p90, 1)} dB</td></tr>
+      <tr><th scope="row">Diferencia de más de 3 dB: ${fmt(over, 0)}</th><td>${fmt((100 * over) / diffs.length, 0)} %</td></tr></tbody></table>
+    <p class="hint">Las dosis usan la referencia estable (tres lecturas al empezar con un celular y una diadema); la lectura de cada día queda como covariable. Una diferencia grande puede ser la diadema más cerca o más lejos de la boca, o una voz que llega ya cansada: 3 dB duplican o reducen a la mitad la dosis de ese día. Para ver cuánto cambian los resultados, el recálculo exacto puede usar la referencia diaria.</p>`);
 }
 
 /** Weekly profile of each indicator, by weekday or by day sequence (document 09, FR-ICC-05). */
@@ -446,6 +467,7 @@ function recomputePanel(workdays, state) {
   const exact = `<fieldset class="recompute-group recompute-exact"><legend>Recálculo exacto desde las tramas</legend>
       <label class="recompute-param">q <input type="number" data-exact="q" min="${Q_RANGE.min}" max="${Q_RANGE.max}" step="${Q_RANGE.step}" value="${state.exactQ ?? Q_RANGE.initial}"></label>
       <label class="recompute-param">A₀ × <input type="number" data-exact="a0Factor" min="${A0_FACTOR_RANGE.min}" max="${A0_FACTOR_RANGE.max}" step="${A0_FACTOR_RANGE.step}" value="${state.exactA0 ?? A0_FACTOR_RANGE.initial}"></label>
+      <label class="recompute-param">Referencia <select data-exact="reference"><option value="stable"${state.exactReference === 'daily' ? '' : ' selected'}>estable (la de las dosis)</option><option value="daily"${state.exactReference === 'daily' ? ' selected' : ''}>diaria (sensibilidad)</option></select></label>
       <button type="button" class="btn" data-action="exact-recompute">Recalcular desde las tramas</button>
       <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). El cálculo tarda alrededor de 1 segundo por cada jornada de 6 h: con 100 jornadas, cerca de 2 minutos. Por eso corre solo al tocar el botón.</p>
       <div data-exact-body></div></fieldset>`;
@@ -504,7 +526,7 @@ export function exactBody(result, state) {
     const r = c.models[m];
     return `<tr><th scope="row">${esc(DOSE_LABELS[m].split(' ·')[0])}</th><td class="num">${fmt(r.rho, 2)}</td><td>${fmt(r.auc, 2)} <span class="ci">(${fmt(r.ci[0], 2)}–${fmt(r.ci[1], 2)})</span></td><td class="num">${m === 'none' ? 'referencia' : signed(r.deltaAuc)}</td></tr>`;
   }).join('')}</tbody></table>
-  <p class="hint">${c.n} jornadas desde sus tramas · q = ${fmt(result.q, 1)} · A₀ × ${fmt(result.a0Factor, 2)} · ${c.cases} casos, ${c.controls} controles${result.skipped ? ` · ${result.skipped} sin datos por trama, fuera del cálculo` : ''}. AUC aparentes, sobre la misma muestra.</p>`;
+  <p class="hint">${c.n} jornadas desde sus tramas · q = ${fmt(result.q, 1)} · A₀ × ${fmt(result.a0Factor, 2)} · referencia ${result.reference === 'daily' ? 'diaria (las jornadas sin referencia estable usan la única que tienen)' : 'estable'} · ${c.cases} casos, ${c.controls} controles${result.skipped ? ` · ${result.skipped} sin datos por trama, fuera del cálculo` : ''}. AUC aparentes, sobre la misma muestra.</p>`;
 }
 
 /** CSV of the workday summaries (one row per workday, no audio, codes only). */
@@ -512,13 +534,15 @@ export function summariesCsv(workdays) {
   const cols = ['id', 'participantId', 'schoolId', 'classroom', 'date', 'durationS', 'phonationS', 'validRatio',
     'd_0', 'd_l', 'd_p', 'd_e', 'd_s', 'd_d', 'd_t', 'd_c', 'hMax', 'f0_p50', 'level_p50', 'units', 'fatigue_pre', 'fatigue_post', 'source', 'algorithmVersion', 'own_voice_ref_dbfs',
     'recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f', 'recovery_horizon_min',
-    'effort_borg_pre', 'effort_borg_post', 'dryness_pre', 'dryness_post', 'discomfort_pre', 'discomfort_post'];
+    'effort_borg_pre', 'effort_borg_post', 'dryness_pre', 'dryness_post', 'discomfort_pre', 'discomfort_post',
+    'own_voice_daily_dbfs', 'own_voice_baseline_dbfs', 'own_voice_daily_minus_baseline_db'];
   const cell = (v) => (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : /[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
   const rows = workdays.map((w) => [w, recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] })]).map(([w, r]) => [w.id, w.participantId, w.schoolId, w.classroom, w.date, w.durationS, w.phonationS, w.validRatio,
     w.doses.none, w.doses.linear, w.doses.power, w.doses.exponential, w.doses.saturating, w.doses.distance, w.doses.time, w.doses.cycle,
     w.hMax, w.f0?.p50, w.level?.p50, w.units, w.fatigue.pre, w.fatigue.post, w.source, w.algorithmVersion, w.ownVoiceRefDbfs,
     (w.fatigue.recovery ?? []).length, r.t50Min, r.t90Min, r.aucF, r.horizonMin,
     w.assessment?.effortBorg?.pre, w.assessment?.effortBorg?.post, w.assessment?.vas?.dryness?.pre, w.assessment?.vas?.dryness?.post,
-    w.assessment?.vas?.discomfort?.pre, w.assessment?.vas?.discomfort?.post].map(cell).join(','));
+    w.assessment?.vas?.discomfort?.pre, w.assessment?.vas?.discomfort?.post,
+    w.ownVoiceRef?.p50Dbfs, w.ownVoiceBaseline?.levelDbfs, (w.ownVoiceRef?.p50Dbfs ?? NaN) - (w.ownVoiceBaseline?.levelDbfs ?? NaN)].map(cell).join(','));
   return [cols.join(','), ...rows].join('\r\n') + '\r\n';
 }

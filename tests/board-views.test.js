@@ -92,6 +92,19 @@ describe('dashboard views', () => {
     }
   });
 
+  it('Analítica compares the daily reading with the stable reference (decision 2)', () => {
+    const withBaseline = days.slice(0, 6).map((w, i) => ({ ...w, ownVoiceRef: { p50Dbfs: -30 + i }, ownVoiceBaseline: { levelDbfs: -31, cvPct: 3, spreadDb: 0.5, createdAt: '2026-11-01T12:00:00.000Z' } }));
+    const html = render(renderAnalytics, [...withBaseline, ...days.slice(6)], { dose: 'none', caseThreshold: 20 });
+    const panel = html.match(/<h2>Referencia diaria y estable[\s\S]*?<\/section>/)[0];
+    assert.match(panel, /6 jornadas/);
+    assert.match(panel, /más de 3 dB: 3/, 'differences +1..+6 dB: +4, +5 and +6 are over 3 dB');
+    assert.ok(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 }).includes('Ninguna jornada tiene referencia estable todavía'));
+    assert.ok(html.includes('data-exact="reference"'), 'the exact recomputation can use the daily reference');
+    const [head, row] = summariesCsv([withBaseline[2]]).trimEnd().split('\r\n');
+    assert.match(head, /,own_voice_daily_dbfs,own_voice_baseline_dbfs,own_voice_daily_minus_baseline_db$/);
+    assert.match(row, /,-28,-31,3$/);
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);
