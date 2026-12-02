@@ -695,7 +695,7 @@ const referenceSpread = (ref) => ref.p90Dbfs - ref.p10Dbfs;
  */
 async function takeReference() {
   const where = baselineWhere();
-  if (!where.participantId) {
+  if (!where.participantId && !manager.session.acousticCalibration) {
     say('Completá el código de docente antes de la referencia vocal: la referencia estable es de cada docente.', 'error');
     return false;
   }

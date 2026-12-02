@@ -24,21 +24,26 @@ export function microphoneKey(label) {
   return `mic-${h.toString(16).padStart(8, '0')}`;
 }
 
+// With the browser storage blocked, the id and the baselines live in memory for this session only.
+let sessionId = null;
+
 /** A random id of this installation of the app (never a hardware id), kept on the phone. */
 export function installationId(storage = globalThis.localStorage) {
   try {
     const kept = storage?.getItem(INSTALLATION_KEY);
     if (kept && DEVICE_ID_PATTERN.test(kept)) return kept;
   } catch {
-    // storage blocked: a new id each time, so no stable reference is reused
+    // storage blocked: the id of this session below
   }
-  const id = globalThis.crypto.randomUUID();
   try {
-    storage?.setItem(INSTALLATION_KEY, id);
+    if (!storage) throw new Error('no storage');
+    const id = globalThis.crypto.randomUUID();
+    storage.setItem(INSTALLATION_KEY, id);
+    return id;
   } catch {
-    // storage blocked
+    sessionId ??= globalThis.crypto.randomUUID();
+    return sessionId;
   }
-  return id;
 }
 
 /** What the baseline keeps of each reading: the same statistics as the workday's ownVoiceRef. */
@@ -98,7 +103,9 @@ const row = (b) => ({
  * @param {{ storage?: Storage, auth?: { rest: Function } | null, signedInAs?: () => string | null }} [deps]
  */
 export function createBaselineStore({ storage = globalThis.localStorage, auth = null, signedInAs = () => null } = {}) {
+  let inMemory = null; // used when the storage is missing or blocked: this session only
   const readAll = () => {
+    if (inMemory) return structuredClone(inMemory);
     try {
       const all = JSON.parse(storage?.getItem(BASELINES_KEY) ?? '{}');
       return all && typeof all === 'object' ? all : {};
@@ -108,9 +115,10 @@ export function createBaselineStore({ storage = globalThis.localStorage, auth = 
   };
   const writeAll = (all) => {
     try {
-      storage?.setItem(BASELINES_KEY, JSON.stringify(all));
+      if (!storage) throw new Error('no storage');
+      storage.setItem(BASELINES_KEY, JSON.stringify(all));
     } catch {
-      // storage blocked: the baseline lives only in this session
+      inMemory = all; // storage blocked: the baseline lives only in this session
     }
   };
   const same = (a, b) => a?.createdAt === b.createdAt && a.deviceId === b.deviceId && a.microphone === b.microphone;

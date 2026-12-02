@@ -89,13 +89,18 @@ describe('installation id and the store on the phone', () => {
     assert.equal(createBaselineStore({ storage }).current(where).a0Rms, 0.03, 'survives a reload');
   });
 
-  it('ignores a damaged entry and works without storage', () => {
+  it('ignores a damaged entry; with storage blocked it keeps the id and the baseline for this session', async () => {
     const storage = memory();
     storage.setItem('dosimetro.voice-baselines', '{"P-0421":[{"a0Rms":"x"}]}');
     assert.equal(createBaselineStore({ storage }).current(where), null);
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    assert.equal(installationId(blocked), installationId(blocked), 'the same id during the session');
+    const store = createBaselineStore({ storage: blocked });
+    await store.save(buildBaseline({ ...where, readings: [reading(0.02), reading(0.02), reading(0.02)], createdAt: at }));
+    assert.equal(store.current(where).a0Rms, 0.02, 'usable in this session, so the workday can start');
     const none = createBaselineStore({ storage: null });
-    none.save(buildBaseline({ ...where, readings: [reading(0.02), reading(0.02), reading(0.02)], createdAt: at }));
-    assert.equal(none.current(where), null);
+    await none.save(buildBaseline({ ...where, readings: [reading(0.03), reading(0.03), reading(0.03)], createdAt: at }));
+    assert.equal(none.current(where).a0Rms, 0.03);
   });
 });
 
