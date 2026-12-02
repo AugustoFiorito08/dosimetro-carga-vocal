@@ -1,7 +1,9 @@
 // The three dashboard tabs (Mi jornada, Dirección, Analítica) rendered from workday records.
 // Rendering only: aggregation lives in aggregate.js, statistics in src/stats.
 import { describe } from '../../stats/descriptive.js';
+import { APP_VERSION } from '../../app-config.js';
 import { sessionIcc } from '../../stats/icc.js';
+import { MODEL, analysisReport, datasetFingerprint, modelFingerprint } from '../../stats/analysis-report.js';
 import { caseLabels, confusionAt, histogram, linearRegression, rocCurve, spearman, youden } from '../../stats/inference.js';
 import {
   MIN_GROUP,
@@ -259,7 +261,9 @@ export function renderAnalytics(root, workdays, state) {
       <label>Desenlace <select data-filter="outcome">${Object.entries(OUTCOMES).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
       <button type="button" class="btn" data-action="export-csv">Exportar resúmenes (CSV)</button>
+      <button type="button" class="btn" data-action="export-report">Exportar informe (JSON)</button>
     </div>
+    <p class="hint board-provenance">Modelo ${esc(MODEL.id)} (${esc(MODEL.status === 'provisional' ? 'provisional' : MODEL.status)}, parámetros ${modelFingerprint()}) · datos ${datasetFingerprint(workdays)} (${fmt(workdays.length, 0)} jornadas) · versión ${esc(APP_VERSION)}. Con los mismos datos y el mismo modelo, los resultados se repiten; el informe guarda ambos, los métodos y las limitaciones.</p>
     <section class="kpis board-kpis">
       ${kpi('Personas (N)', fmt(k.participants, 0))}
       ${kpi('Sesiones (n)', fmt(k.workdays, 0), `mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
@@ -288,6 +292,14 @@ export function renderAnalytics(root, workdays, state) {
         <p class="hint">Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
     </div>
     ${DISCLAIMER}`;
+}
+
+/** The reproducible report of the Analítica results on screen, as a JSON file (FR-ICC-10). */
+export function reportFile(workdays, state, now = new Date()) {
+  const outcome = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
+  const threshold = state[OUTCOMES[outcome].thresholdKey] ?? OUTCOMES[outcome].defaultThreshold;
+  const report = analysisReport(workdays, { dose: state.dose, outcome, threshold, generatedAt: now.toISOString() });
+  return { text: JSON.stringify(report, null, 2), name: `informe_analitica_${report.dataset.fingerprint}.json` };
 }
 
 /** ICC of Dk (the chosen dose), ΔF, T90 and AUC_F: where the variability lies (document 09). */

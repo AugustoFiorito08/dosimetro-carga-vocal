@@ -68,6 +68,11 @@ describe('ICC of sessions within persons', () => {
     assert.equal(r.sessions, 4);
   });
 
+  it('gives the same result, bit for bit, whatever the order of the rows', () => {
+    const reversed = [...rows].reverse();
+    assert.deepEqual(sessionIcc(reversed), sessionIcc(rows));
+  });
+
   it('is never negative: no between-person variance gives ICC = 0', () => {
     const r = sessionIcc([['A', 1], ['A', 9], ['B', 2], ['B', 8], ['C', 3], ['C', 7]].map(([person, value]) => ({ person, value })));
     assert.equal(r.varBetween, 0);
