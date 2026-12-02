@@ -144,10 +144,15 @@ export function monthlyCounts(workdays) {
 
 export function kpis(workdays) {
   const totalTime = workdays.reduce((s, w) => s + (w.durationS ?? 1), 0);
+  const perPerson = new Map();
+  for (const w of workdays) perPerson.set(w.participantId, (perPerson.get(w.participantId) ?? 0) + 1);
+  const valid = workdays.filter(isValid).length;
   return {
-    participants: new Set(workdays.map((w) => w.participantId)).size,
+    participants: perPerson.size,
     workdays: workdays.length,
-    valid: workdays.filter(isValid).length,
+    valid,
+    qualityLosses: workdays.length - valid,
+    medianSessions: perPerson.size ? quantile([...perPerson.values()], 0.5) : NaN,
     schools: new Set(workdays.map((w) => w.schoolId)).size,
     lastReception: workdays.reduce((m, w) => (m === null || w.startedAt > m ? w.startedAt : m), null),
     quality: workdays.length ? workdays.reduce((s, w) => s + w.validRatio * (w.durationS ?? 1), 0) / totalTime : NaN,

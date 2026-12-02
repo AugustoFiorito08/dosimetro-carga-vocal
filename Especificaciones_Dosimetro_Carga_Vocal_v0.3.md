@@ -596,15 +596,18 @@ La misma cuenta está escrita en JavaScript (`src/stats/director-summary.js`) pa
 
 Vista de investigación sobre todas las jornadas disponibles. El **desenlace** se elige entre tres: ΔF (cambio de EVA post − pre, por defecto), AUC_F de 0 a 4 h y T₉₀ (§24.4). La distribución, la tabla de jornadas, la dosis-respuesta, las ROC, el corte de Youden y los niveles de acción usan el desenlace elegido:
 
-- KPI (participantes, jornadas recibidas y válidas, escuelas, última recepción, calidad global) y participación mensual;
+- KPI con la estructura jerárquica sesión ⊂ persona ⊂ escuela contada por separado: personas (N), sesiones (n) con la mediana de sesiones por persona, las válidas y las pérdidas por calidad (validez < 90 %), escuelas (J); además última recepción, calidad global y participación mensual. Una persona con cinco jornadas cuenta N = 1 y n = 5;
 - distribución de la dosis elegida y del cambio de EVA (post − pre), con n, media, mediana, DE, P25, P75 y P95 (cuantiles tipo 7);
 - últimas jornadas recibidas;
 - dosis-respuesta: regresión lineal (OLS) del cambio de EVA sobre la dosis, con banda de confianza al 95 % de la media (t de Student exacta), R² y rho de Spearman;
 - curvas ROC de cada modelo para el caso del desenlace elegido: **cambio de EVA ≥ umbral** (configurable, 20 puntos por defecto y provisional, porque el protocolo exige fijar la magnitud mínima relevante antes de analizar), con AUC de Mann-Whitney e intervalo de Hanley-McNeil al 95 %; **AUC_F ≥ umbral** (20 EVA·h por defecto) o **T₉₀ > umbral** (240 min por defecto), todos provisionales;
 - en el corte de Youden (empates a la mayor sensibilidad): sensibilidad, especificidad, VPP y VPN con intervalos de Wilson al 95 %;
 - niveles de acción provisionales: C1 = corte de Youden y C2 = menor corte con especificidad ≥ 0,90, con zonas baja, media y alta, siempre con ícono y texto;
+- dónde está la variabilidad (ICC, documento 09): ICC de Dₖ (la dosis elegida), ΔF, T₉₀ y AUC_F, cada uno con IC 95 %, σ² entre personas, σ² intra persona, N y n (ver abajo);
 - recálculo desde la serie por segundo (ver abajo);
 - exportación de los resúmenes en CSV.
+
+**ICC.** Modelo de intercepto aleatorio por persona, Y = μ + bᵢ + eᵢⱼ, estimado por ANOVA de un factor: σ²intra = MS intra, σ²entre = máx(0, (MS entre − MS intra)/n₀), con n₀ el tamaño medio de grupo para cantidades distintas de jornadas por persona (n₀ = (n − Σnᵢ²/n)/(N − 1)). ICC = σ²entre / (σ²entre + σ²intra), nunca negativo. IC 95 % de Searle con los cuantiles de F(N − 1, n − N), acotado a [0, 1]. Entran las jornadas a la vista con ese dato (un T₉₀ censurado no entra). Hace falta al menos 2 personas y alguna con más de una jornada; si no, «—». Con menos de 10 personas se avisa que el intervalo es muy ancho. Se muestra el valor continuo con su intervalo, sin semáforos ni cortes de Koo y Li: describe dónde se concentra la variabilidad y no es un indicador de riesgo ni de causa. No incluye el nivel escuela ni covariables (modelo mixto completo, pendiente). Validado con el ejemplo de Shrout y Fleiss (1979), propiedades exactas de F y la cobertura del intervalo en datos simulados (`tests/icc.test.js`). Código: `src/stats/icc.js`.
 
 **Jornadas de la base.** Con la cuenta de analista, Analítica suma a las jornadas del navegador las de las escuelas que tiene asignadas, rearmadas desde sus tramas como en Mi jornada (§12.3). La serie por segundo ya no se envía: se rearma desde las tramas al leerlas.
 
@@ -865,6 +868,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-11-25 | Recuperación después de la jornada (§24) con avisos; vista docente para el celular (§12.6) |
 | 0.9.0 (sin cambio de número) | 2026-11-27 | Pruebas de voz obligatorias; esfuerzo con Borg CR10 (§23.1); serie por segundo `perSecond` y recálculo en Analítica con valores iniciales del motor (§12.5); datos primarios por trama `vd-des-frames/1` y su envío (§14.1); consentimiento de datos en la app (`vd-consent-datos-v2`). Documento 1.1 |
 | 0.9.0 (sin cambio de número) | 2026-11-28 | Base del estudio por roles (§14.1): inicio de sesión con enlace por correo; docente, directora y analista con reglas en la base; envío con la cuenta de la docente (`vd-des-upload/2`) sin valores calculados, salvo la caché de Dirección; consentimiento `vd-consent-datos-v3` en la base; Mi jornada y Partitura desde la base (§12.3); Dirección solo con agregados de 3 docentes o más con dato (§12.4); Analítica desde la base con recálculo exacto desde las tramas, A₀ y q (§12.5). Documento 1.2 |
+| 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): personas (N), sesiones (n) y escuelas (J) por separado, con mediana de sesiones por persona y pérdidas por calidad; ICC de Dₖ, ΔF, T₉₀ y AUC_F con IC 95 % y componentes de varianza (documento 09) |
 
 ## 23. Evaluación acústica PRE–POST
 

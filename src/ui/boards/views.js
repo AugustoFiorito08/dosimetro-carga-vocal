@@ -1,6 +1,7 @@
 // The three dashboard tabs (Mi jornada, Dirección, Analítica) rendered from workday records.
 // Rendering only: aggregation lives in aggregate.js, statistics in src/stats.
 import { describe } from '../../stats/descriptive.js';
+import { sessionIcc } from '../../stats/icc.js';
 import { caseLabels, confusionAt, histogram, linearRegression, rocCurve, spearman, youden } from '../../stats/inference.js';
 import {
   MIN_GROUP,
@@ -260,9 +261,9 @@ export function renderAnalytics(root, workdays, state) {
       <button type="button" class="btn" data-action="export-csv">Exportar resúmenes (CSV)</button>
     </div>
     <section class="kpis board-kpis">
-      ${kpi('Participantes (N)', fmt(k.participants, 0))}
-      ${kpi('Jornadas recibidas', fmt(k.workdays, 0), `válidas: ${fmt(k.valid, 0)}`)}
-      ${kpi('Escuelas', fmt(k.schools, 0))}
+      ${kpi('Personas (N)', fmt(k.participants, 0))}
+      ${kpi('Sesiones (n)', fmt(k.workdays, 0), `mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
+      ${kpi('Escuelas (J)', fmt(k.schools, 0))}
       ${kpi('Última recepción', k.lastReception ? new Date(k.lastReception).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—')}
       ${kpi('Calidad global', `${fmt(100 * k.quality, 1)} %`, 'tiempo con clasificación cierta')}
     </section>
@@ -279,6 +280,7 @@ export function renderAnalytics(root, workdays, state) {
         <tr><th scope="row">Sensibilidad</th><td>${ci(perf.sensitivity)}</td></tr><tr><th scope="row">Especificidad</th><td>${ci(perf.specificity)}</td></tr>
         <tr><th scope="row">VPP</th><td>${ci(perf.ppv)}</td></tr><tr><th scope="row">VPN</th><td>${ci(perf.npv)}</td></tr>
         <tr><th scope="row">Índice de Youden</th><td>${fmt(best.j, 2)}</td></tr></tbody></table>` : '<p class="board-empty">Hacen falta casos y controles con el desenlace elegido.</p>')}
+      ${iccPanel(workdays, dose, unit)}
       ${recomputePanel(workdays, state)}
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
@@ -286,6 +288,24 @@ export function renderAnalytics(root, workdays, state) {
         <p class="hint">Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
     </div>
     ${DISCLAIMER}`;
+}
+
+/** ICC of Dk (the chosen dose), ΔF, T90 and AUC_F: where the variability lies (document 09). */
+function iccPanel(workdays, dose, unit) {
+  const indicators = [
+    { label: `Dₖ · ${DOSE_LABELS[dose].split(' ·')[0]}`, unit, value: (w) => w.doses[dose] },
+    { label: 'ΔF · cambio de fatiga', unit: 'pts', value: (w) => outcomeValue(w, 'deltaF') },
+    { label: 'T₉₀ · recuperación del 90 %', unit: 'min', value: (w) => outcomeValue(w, 't90') },
+    { label: 'AUC_F · fatiga residual 0-4 h', unit: 'EVA·h', value: (w) => outcomeValue(w, 'aucF') },
+  ];
+  const results = indicators.map((ind) => ({ ...ind, r: sessionIcc(workdays.map((w) => ({ person: w.participantId, value: ind.value(w) }))) }));
+  const variance = (v, u) => (v === null ? '—' : `${compact(v)} ${esc(u)}²`);
+  const rows = results.map(({ label, unit: u, r }) => `<tr class="icc-row"><th scope="row">${esc(label)}</th><td>${r.icc === null ? '—' : `${fmt(r.icc, 2)} <span class="ci">(${fmt(r.ci[0], 2)}–${fmt(r.ci[1], 2)})</span>`}</td><td class="num">${variance(r.varBetween, u)}</td><td class="num">${variance(r.varWithin, u)}</td><td class="num">${fmt(r.persons, 0)} · ${fmt(r.sessions, 0)}</td></tr>`).join('');
+  const fewPersons = results.some(({ r }) => r.icc !== null && r.persons < 10);
+  const missing = results.some(({ r }) => r.icc === null);
+  return panel('Dónde está la variabilidad (ICC)', `<div class="table-scroll"><table class="board-table"><thead><tr><th>Indicador</th><th>ICC (IC 95 %)</th><th>σ² entre personas</th><th>σ² intra persona</th><th>N · n</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">ICC = σ²entre / (σ²entre + σ²intra): la parte de la variabilidad que separa a las personas frente a la que cambia entre jornadas de la misma persona. Alto: las jornadas de cada persona se parecen; bajo: pesa más lo que cambia de un día a otro. Describe dónde se concentra la variabilidad; no es un indicador de riesgo ni prueba una causa, y no se usa para etiquetar a nadie.${fewPersons ? ' Con menos de 10 personas el intervalo es muy ancho.' : ''}${missing ? ' «—»: hacen falta al menos 2 personas y alguna con más de una jornada con ese dato.' : ''}</p>
+    <p class="hint">Modelo de intercepto aleatorio por persona (ANOVA de un factor, IC de Searle; con distinta cantidad de jornadas por persona, tamaño medio n₀). Sin nivel escuela ni covariables: el modelo mixto completo queda pendiente.</p>`, 'span-2');
 }
 
 /** Adjustable parameters of the recomputation panel by model family, with their units. */
