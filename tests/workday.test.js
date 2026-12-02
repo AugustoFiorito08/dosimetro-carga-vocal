@@ -154,8 +154,20 @@ describe('own-voice reference and capture settings in the workday (spec §10.1)'
     assert.equal(w.ownVoiceRefDbfs, -31.2);
   });
 
+  it('keeps the summary of the stable reference the doses used (decision 2)', () => {
+    const { load } = sessionFixture();
+    const baseline = { createdAt: '2026-12-01T12:00:00.000Z', levelDbfs: -33.4, cvPct: 4.1, spreadDb: 0.7 };
+    const w = build({ ...load, units: 'normalized', ownVoiceReferenceDbfs: -33.4, ownVoiceReference: reference, ownVoiceBaseline: baseline, capture });
+    assert.deepEqual(w.ownVoiceBaseline, baseline);
+    assert.equal(w.ownVoiceRefDbfs, -33.4, 'the level the doses used');
+    assert.equal(w.ownVoiceRef.p50Dbfs, -31.2, 'the daily reading, kept as a covariate');
+    assert.throws(() => build({ ...load, units: 'normalized', ownVoiceReferenceDbfs: -33.4, ownVoiceBaseline: { ...baseline, a0Rms: 0.02 } }), /ownVoiceBaseline\.a0Rms/);
+    assert.throws(() => build({ ...load, units: 'normalized', ownVoiceReferenceDbfs: -33.4, ownVoiceBaseline: { ...baseline, cvPct: 'x' } }), /ownVoiceBaseline\.cvPct/);
+  });
+
   it('adds them only when the session has them, so earlier records keep their shape', () => {
     const w = build(sessionFixture().load);
+    assert.equal('ownVoiceBaseline' in w, false);
     assert.equal('ownVoiceRef' in w, false);
     assert.equal('capture' in w, false);
   });

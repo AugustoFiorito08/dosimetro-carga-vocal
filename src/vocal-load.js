@@ -30,6 +30,14 @@ const referenceSummary = (r) => ({
   validS: r.validS ?? null,
 });
 
+/** What a workday keeps of the stable reference its doses used: when, its level and how steady. */
+const baselineSummary = (b) => ({
+  createdAt: b.createdAt ?? null,
+  levelDbfs: b.levelDbfs ?? null,
+  cvPct: b.cvPct ?? null,
+  spreadDb: b.spreadDb ?? null,
+});
+
 /**
  * @param {object} [options]
  * @param {object} [options.params] dose-model parameter overrides (see DEFAULT_MODEL_PARAMS)
@@ -40,11 +48,15 @@ const referenceSummary = (r) => ({
  *   (uncalibrated sessions, spec §10.1); the units become 'normalized'
  * @param {object | null} [options.ownVoiceReference] the full reference (session controller's voiceReference);
  *   its levelDbfs takes the place of ownVoiceReferenceDbfs and its statistics are kept for the record
+ * @param {object | null} [options.ownVoiceBaseline] the stable reference of the enrolment readings
+ *   (src/store/voice-baseline.js): when given, the doses use its level and the daily reading above
+ *   stays only as a record (protocol decision 2)
  * @param {{ autoGainControl: boolean | null, noiseSuppression: boolean | null, echoCancellation: boolean | null }} [options.capture]
  *   browser processing reported for the capture track; null = unknown
  */
-export function createVocalLoadState({ params, referencePressure = 1, calibrated = false, distanceDose, ownVoiceReferenceDbfs = null, ownVoiceReference = null, capture } = {}) {
+export function createVocalLoadState({ params, referencePressure = 1, calibrated = false, distanceDose, ownVoiceReferenceDbfs = null, ownVoiceReference = null, ownVoiceBaseline = null, capture } = {}) {
   if (ownVoiceReference) ownVoiceReferenceDbfs = ownVoiceReference.levelDbfs;
+  if (ownVoiceBaseline) ownVoiceReferenceDbfs = ownVoiceBaseline.levelDbfs;
   assertFinitePositive('P_0', referencePressure);
   const resolved = resolveModelParams(params);
   if (distanceDose !== undefined && distanceDose !== null && calibrated !== true) {
@@ -57,6 +69,7 @@ export function createVocalLoadState({ params, referencePressure = 1, calibrated
     units: acousticLoadUnits(calibrated, calibrated !== true && ownVoiceReferenceDbfs !== null),
     ownVoiceReferenceDbfs: calibrated === true ? null : ownVoiceReferenceDbfs,
     ownVoiceReference: calibrated === true || !ownVoiceReference ? null : referenceSummary(ownVoiceReference),
+    ownVoiceBaseline: calibrated === true || !ownVoiceBaseline ? null : baselineSummary(ownVoiceBaseline),
     capture: {
       autoGainControl: capture?.autoGainControl ?? null,
       noiseSuppression: capture?.noiseSuppression ?? null,

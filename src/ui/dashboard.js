@@ -33,6 +33,7 @@ import { createTeacherApp, initialView } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
+import { BASELINE_READINGS, buildBaseline, createBaselineStore, installationId } from '../store/voice-baseline.js';
 import { previewDay, scheduleFor, segmentsOf } from '../store/schedule.js';
 import { createAuthClient } from '../auth/supabase-auth.js';
 import { allowedBoards } from '../auth/access.js';
@@ -84,6 +85,8 @@ const DOSE_UNITS_TEXT = {
   relative: () => 'Unidades relativas (sin calibración de presión).',
 };
 const START_ERRORS = {
+  stable_reference_required:
+    'No se inició la sesión: falta la referencia estable de tu voz en este celular y esta diadema. Tomá las tres lecturas del texto.',
   distance_dose_needs_calibration:
     'No se inició la sesión: la dosis de distancia necesita la calibración acústica. Calibrá con el tono de referencia o elegí «Sin dosis de distancia».',
 };
@@ -292,6 +295,25 @@ const scheduleStore = createScheduleStore({
   signedInAs: () => currentAccess?.teacher?.participantId ?? null,
   signedIn: () => Boolean(currentAccess),
 });
+// Stable own-voice reference (odd/tasks/linea-base-a0.md, T4; protocol decision 2): three readings
+// the first time a teacher uses this phone and headset; the doses use it, the daily reading stays
+// as a covariate. On the phone by teacher code and, signed in, in the database.
+const baselineStore = createBaselineStore({ auth, signedInAs: () => currentAccess?.teacher?.participantId ?? null });
+let baselineReadings = []; // readings toward the stable reference in this session
+const baselineWhere = () => ({ participantId: $('jr-participant').value.trim(), deviceId: installationId(), microphone: microphoneLabel });
+/** The stable reference that applies now (null when calibrated or not taken yet), set on the session. */
+function applyStableReference() {
+  const session = manager.session;
+  if (!session) return null;
+  const stable = session.acousticCalibration ? null : baselineStore.current(baselineWhere());
+  session.setStableReference(stable);
+  return stable;
+}
+/** How many readings the reference step needs now: 3 without a stable reference here, else 1. */
+function referenceStatus() {
+  if (manager.session?.acousticCalibration) return { needed: 0, taken: 0 };
+  return baselineStore.current(baselineWhere()) ? { needed: 1, taken: 0 } : { needed: BASELINE_READINGS, taken: baselineReadings.length };
+}
 const pad2 = (n) => String(n).padStart(2, '0');
 const localDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 let scoreSchedule = null; // { participantId, date, startDate } of the score on screen
@@ -490,7 +512,9 @@ function newFrameLog(session, load) {
   const calibration = session.sessionCalibration;
   const pressureScale = calibration
     ? { mode: 'calibrated', coefficient: calibration.coefficient }
-    : session.voiceReference?.rms > 0 ? { mode: 'own_voice', a0Rms: session.voiceReference.rms } : { mode: 'relative' };
+    : session.stableReference?.a0Rms > 0 && session.voiceReference?.rms > 0
+      ? { mode: 'own_voice', a0Rms: session.stableReference.a0Rms, a0DailyRms: session.voiceReference.rms } // decision 2
+      : session.voiceReference?.rms > 0 ? { mode: 'own_voice', a0Rms: session.voiceReference.rms } : { mode: 'relative' };
   return createFrameLog({
     sampleRate: session.sampleRate,
     frameSize: frameSizeFor(session.sampleRate),
@@ -581,6 +605,7 @@ async function connectMicrophone() {
     info.session.setSimilarityThreshold(Number(el.threshold.value));
     const s = info.trackSettings;
     microphoneLabel = info.deviceLabel || '';
+    baselineReadings = []; // another microphone: its own stable reference
     const processed = ['echoCancellation', 'noiseSuppression', 'autoGainControl'].filter((k) => s[k] === true);
     setText(
       el['device-info'],
@@ -663,13 +688,41 @@ el.enroll.addEventListener('click', enrollSpeaker);
 /** P90 - P10 of the reference reading: how steady the habitual voice was (spec §10.1). */
 const referenceSpread = (ref) => ref.p90Dbfs - ref.p10Dbfs;
 
-/** Standardised habitual-voice reading (spec §10.1); resolves true when the reference was taken. */
+/**
+ * Standardised habitual-voice reading (spec §10.1). Without a stable reference for this teacher,
+ * phone and headset, it is one of the three enrolment readings (decision 2); the last one is also
+ * the day's reading. Resolves to { done, taken, needed }, or false when the reading failed.
+ */
 async function takeReference() {
+  const where = baselineWhere();
+  if (!where.participantId) {
+    say('Completá el código de docente antes de la referencia vocal: la referencia estable es de cada docente.', 'error');
+    return false;
+  }
+  const enrolling = !manager.session.acousticCalibration && !baselineStore.current(where);
   try {
-    say('Referencia vocal en curso: leé el texto con tu voz habitual…');
+    say(enrolling
+      ? `Referencia estable, lectura ${baselineReadings.length + 1} de ${BASELINE_READINGS}: leé el texto con tu voz habitual…`
+      : 'Referencia vocal en curso: leé el texto con tu voz habitual…');
     const ref = await manager.session.captureVoiceReference({ textId: STANDARD_TEXT_ID });
-    say(`Referencia tomada: ${fixed(ref.levelDbfs, 1)} dBFS (P10–P90: ${fixed(referenceSpread(ref), 1)} dB, ${fixed(ref.validS, 1)} s de tu voz). Ya podés iniciar.`);
-    return true;
+    const taken = `${fixed(ref.levelDbfs, 1)} dBFS (P10–P90: ${fixed(referenceSpread(ref), 1)} dB, ${fixed(ref.validS, 1)} s de tu voz)`;
+    if (enrolling) {
+      baselineReadings.push(ref);
+      if (baselineReadings.length < BASELINE_READINGS) {
+        say(`Lectura ${baselineReadings.length} de ${BASELINE_READINGS} tomada: ${taken}. Descansá unos segundos y tomá la siguiente.`);
+        return { done: false, taken: baselineReadings.length, needed: BASELINE_READINGS };
+      }
+      const baseline = buildBaseline({ ...where, readings: baselineReadings, createdAt: new Date().toISOString() });
+      baselineReadings = [];
+      const saved = await baselineStore.save(baseline);
+      applyStableReference();
+      say(`Referencia estable lista: ${fixed(baseline.levelDbfs, 1)} dBFS, las tres lecturas varían un ${fixed(baseline.cvPct, 1)} %${saved.remote === 'pending' ? ' (se envía a la base cuando haya conexión)' : ''}. La última lectura es también la de hoy. Ya podés iniciar.`);
+      return { done: true, taken: BASELINE_READINGS, needed: BASELINE_READINGS };
+    }
+    const stable = applyStableReference();
+    const diff = stable ? ` · ${ref.levelDbfs - stable.levelDbfs >= 0 ? '+' : '−'}${fixed(Math.abs(ref.levelDbfs - stable.levelDbfs), 1)} dB respecto de tu referencia estable` : '';
+    say(`Referencia tomada: ${taken}${diff}. Ya podés iniciar.`);
+    return { done: true, taken: 1, needed: 1 };
   } catch (error) {
     say(error.code === 'reference_too_short'
       ? 'Referencia vocal: se reconoció muy poco de tu voz. Repetila leyendo el texto de corrido durante los 30 s.'
@@ -680,6 +733,7 @@ async function takeReference() {
   }
 }
 el.reference.addEventListener('click', takeReference);
+$('jr-participant').addEventListener('input', () => { baselineReadings = []; }); // another teacher: her own readings
 
 /** Why D_d is (not) shown, so an empty value is never silent. */
 function distanceDoseNote(load) {
@@ -798,6 +852,9 @@ async function startSession() {
   }
   try {
     manager.session.setDistanceDoseOptions(distanceDoseOptionsFromForm());
+    const stable = applyStableReference();
+    if (!stable && !manager.session.acousticCalibration) throw Object.assign(new Error('stable reference required'), { code: 'stable_reference_required' });
+    baselineStore.flush(baselineWhere().participantId).catch(() => {}); // a reference still waiting to go up
     const load = manager.session.start();
     frameLog = newFrameLog(manager.session, load);
     chart.reset({ beta: load.params.beta });
@@ -923,8 +980,14 @@ function renderControls(session) {
     setText(el.enrolment, !session.profile ? 'Sin perfil' : quality === null ? `${session.profile.prototypes.length} prototipos` : `Reconoce ${percent(quality)} de tu voz`);
     setAttr(el['step-enroll'], 'data-done', String(session.profile !== null));
     const ref = session.voiceReference;
-    setText(el['reference-status'], ref ? `${fixed(ref.levelDbfs, 1)} dBFS · P10–P90 ${fixed(referenceSpread(ref), 1)} dB` : session.acousticCalibration ? 'No hace falta (calibrado)' : 'Sin tomar');
-    setAttr(el['step-reference'], 'data-done', String(ref !== null));
+    const status = referenceStatus();
+    const stable = session.acousticCalibration ? null : baselineStore.current(baselineWhere());
+    const daily = ref ? `${fixed(ref.levelDbfs, 1)} dBFS · P10–P90 ${fixed(referenceSpread(ref), 1)} dB` : 'Sin tomar';
+    setText(el['reference-status'], session.acousticCalibration ? 'No hace falta (calibrado)'
+      : stable ? `Hoy: ${daily} · estable ${fixed(stable.levelDbfs, 1)} dBFS`
+        : `Estable: lectura ${status.taken} de ${status.needed}${ref ? ` · última ${daily}` : ''}`);
+    setText(el.reference, stable || session.acousticCalibration ? 'Tomar referencia (30 s)' : `Lectura ${status.taken + 1} de ${status.needed} (30 s)`);
+    setAttr(el['step-reference'], 'data-done', String(ref !== null && (stable !== null || Boolean(session.acousticCalibration))));
   }
 
   if (progress?.mode === MODES.RECORDING && session?.mode !== MODES.RECORDING) progress = null; // take finished or cancelled
@@ -1022,6 +1085,7 @@ teacher = createTeacherApp({
     pauseSession, resumeSession, finishSession, markEvent, saveWorkday,
   },
   getSession: () => manager.session,
+  referenceStatus,
   getProgress: () => progress,
   isSaved: () => workdaySaved,
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),

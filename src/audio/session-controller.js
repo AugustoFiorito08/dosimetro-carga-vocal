@@ -74,6 +74,8 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
   // A_0 of the standardised reading in the habitual voice (spec §10.1):
   // { method, textId, rms, levelDbfs, p10Dbfs, p50Dbfs, p90Dbfs, durationS, validS }
   let voiceReference = null;
+  /** Stable reference of the enrolment readings (protocol decision 2), set by the app; null: the daily one is used. */
+  let stableReference = null;
   let captureSettings = captureSettingsOf(null);
   let task = null; // { resolve, reject, onFrame } of the running calibration / enrolment
   let classifier = null;
@@ -272,6 +274,17 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
   }
 
   /** Browser processing reported for the capture track (getSettings()), recorded with the session. */
+  /**
+   * The stable own-voice reference for the next sessions (src/store/voice-baseline.js), or null to
+   * normalise to the daily reading as before. Needs `a0Rms` > 0; ignored by calibrated sessions.
+   */
+  function setStableReference(baseline) {
+    if (baseline !== null && baseline !== undefined && !(Number.isFinite(baseline.a0Rms) && baseline.a0Rms > 0)) {
+      throw new RangeError('a stable reference needs its A0 (a0Rms > 0)');
+    }
+    stableReference = baseline ?? null;
+  }
+
   function setCaptureSettings(settings) {
     captureSettings = captureSettingsOf(settings);
   }
@@ -355,12 +368,12 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     const normalized = !calibrated;
     const calibration = calibrated
       ? { pressureScale: sessionCalibration.coefficient }
-      : normalized ? { pressureScale: 1 / voiceReference.rms } : {};
+      : normalized ? { pressureScale: 1 / (stableReference?.a0Rms ?? voiceReference.rms) } : {};
     classifier = createFrameClassifier({ profile, config: { ...classifierConfig, identity, ...calibration }, noiseFloorRms });
     load = createVocalLoadState(
       calibrated
         ? { referencePressure: cfg.calibratedReferencePressure, ...loadOptions, calibrated: true, distanceDose: distanceDoseInput ?? undefined, capture: captureSettings }
-        : { ...loadOptions, ownVoiceReference: voiceReference, capture: captureSettings },
+        : { ...loadOptions, ownVoiceReference: voiceReference, ownVoiceBaseline: stableReference, capture: captureSettings },
     );
     const ref = load.ownVoiceReference;
     const { pitch, quality, identity: id, noisePeriodicityMax, minVocalBandRatio } = classifier.config;
@@ -379,6 +392,8 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
         ownVoiceRefP75Dbfs: ref?.p75Dbfs,
         ownVoiceRefP90Dbfs: ref?.p90Dbfs,
         ownVoiceRefValidS: ref?.validS,
+        ownVoiceDailyDbfs: load.ownVoiceBaseline ? ref?.p50Dbfs : undefined,
+        ownVoiceBaselineCvPct: load.ownVoiceBaseline?.cvPct ?? undefined,
         agc: onOff(load.capture.autoGainControl),
         noiseSuppression: onOff(load.capture.noiseSuppression),
         echoCancellation: onOff(load.capture.echoCancellation),
@@ -485,6 +500,7 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     enroll,
     captureVoiceReference,
     setCaptureSettings,
+    setStableReference,
     recordSample,
     start,
     pause,
@@ -508,6 +524,7 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     get distanceDoseOptions() { return distanceDoseOptions; },
     get profile() { return profile; },
     get voiceReference() { return voiceReference; },
+    get stableReference() { return stableReference; },
     get captureSettings() { return { ...captureSettings }; },
     get load() { return load; },
     get latest() { return latest; },

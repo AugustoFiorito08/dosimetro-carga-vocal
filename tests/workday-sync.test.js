@@ -194,6 +194,8 @@ describe('own-voice reference and capture settings in the sync contract', () => 
   it('are part of the allow-list and the JSON schema', () => {
     assert.ok(SYNC_FIELDS.includes('ownVoiceRef'));
     assert.ok(SYNC_FIELDS.includes('capture'));
+    assert.ok(SYNC_FIELDS.includes('ownVoiceBaseline'));
+    assert.ok(WORKDAY_SYNC_JSON_SCHEMA.properties.ownVoiceBaseline);
     assert.ok(WORKDAY_SYNC_JSON_SCHEMA.properties.ownVoiceRef);
     assert.ok(WORKDAY_SYNC_JSON_SCHEMA.properties.capture);
   });

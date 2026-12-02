@@ -28,6 +28,21 @@ function fill(n, { pauseAt = null, pauseSeconds = 0 } = {}) {
   return log;
 }
 
+describe('the frames header keeps both own-voice references (decision 2)', () => {
+  it('the stable A0 the doses use and the daily A0, only for own-voice records', () => {
+    const both = createFrameLog({ ...session, pressureScale: { mode: 'own_voice', a0Rms: 0.05, a0DailyRms: 0.07 } });
+    both.push(analysis(0), 1);
+    assert.deepEqual(both.encode().header.pressureScale, { mode: 'own_voice', a0Rms: 0.05, a0DailyRms: 0.07 });
+    const encoded = (pressureScale) => {
+      const log = createFrameLog({ ...session, pressureScale });
+      log.push(analysis(0), 1);
+      return log.encode();
+    };
+    assert.throws(() => encoded({ mode: 'own_voice', a0Rms: 0.05, a0DailyRms: 0 }), /pressureScale/);
+    assert.throws(() => encoded({ mode: 'calibrated', coefficient: 2, a0DailyRms: 0.07 }), /pressureScale/);
+  });
+});
+
 describe('primary frame record (vd-des-frames/1)', () => {
   it('keeps per frame the level, F0, V, W, Q, Φ, category and SNR, and per session what rebuilds P_k', () => {
     const { header, bytes } = fill(60).encode();
