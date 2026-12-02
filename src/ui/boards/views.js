@@ -27,7 +27,7 @@ import { recoverySchedule } from '../../store/recovery.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, rocChart, scatterChart, timelineChart } from './charts.js';
 
 export const DOSE_LABELS = Object.freeze({
-  none: 'D0 · sin memoria',
+  none: 'D0 · sin memoria (comparador)', // protocol decision 10
   linear: 'DL · lineal',
   power: 'DP · potencial',
   exponential: 'DE · exponencial',
@@ -242,7 +242,11 @@ export function renderAnalytics(root, workdays, state) {
   const labels = workdays.map((w) => outcomeCase(w, outcomeKey, threshold));
   const withRecovery = workdays.filter((w) => w.fatigue?.recovery?.length).length;
   const censored = outcomeKey === 't90' ? workdays.filter((w) => w.fatigue?.recovery?.length && outcomeCase(w, 't90', 0) === 1 && Number.isNaN(outcomeValue(w, 't90'))).length : 0;
-  const outcomeNote = outcomeKey === 'deltaF' ? '' : ` ${withRecovery} de ${workdays.length} jornadas tienen datos de recuperación.${outcomeKey === 'aucF' ? ' AUC_F se calcula de 0 a 4 h y necesita el registro de +4 h.' : ` ${censored} con T₉₀ censurado (90 % no alcanzado en el seguimiento) quedan fuera de la distribución y de la regresión; en la ROC cuentan como caso si se siguieron hasta el umbral.`}`;
+  const withValue = changes.filter(Number.isFinite).length;
+  const outcomeNote = outcomeKey === 'deltaF' ? ''
+    : outcomeKey === 'deltaE' ? ` ${withValue} de ${workdays.length} jornadas tienen el esfuerzo (Borg CR10) antes y después.`
+    : outcomeKey === 'deltaCpps' ? ` ${withValue} de ${workdays.length} jornadas tienen la /a/ sostenida antes y después. Un caso es una caída de CPPS; el umbral es provisional.`
+    : ` ${withRecovery} de ${workdays.length} jornadas tienen datos de recuperación.${outcomeKey === 'aucF' ? ' AUC_F se calcula de 0 a 4 h y necesita el registro de +4 h.' : ` ${censored} con T₉₀ censurado (90 % no alcanzado en el seguimiento) quedan fuera de la distribución y de la regresión; en la ROC cuentan como caso si se siguieron hasta el umbral.`}`;
   const fit = linearRegression(doses, changes);
   const rho = spearman(doses, changes);
   const models = Object.keys(DOSE_LABELS).filter((m) => m !== 'distance' || workdays.some((w) => Number.isFinite(w.doses.distance)));
@@ -259,7 +263,7 @@ export function renderAnalytics(root, workdays, state) {
   root.innerHTML = `
     <div class="board-filters">
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
-      <label>Desenlace <select data-filter="outcome">${Object.entries(OUTCOMES).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
+      <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
       <button type="button" class="btn" data-action="export-csv">Exportar resúmenes (CSV)</button>
       <button type="button" class="btn" data-action="export-report">Exportar informe (JSON)</button>
@@ -275,10 +279,10 @@ export function renderAnalytics(root, workdays, state) {
     <div class="board-grid">
       ${panel('Evolución de la participación', barChart({ labels: months.map((m) => new Date(`${m.month}-15T12:00:00`).toLocaleDateString('es-AR', { month: 'short' })), series: [{ name: 'Recibidas', values: months.map((m) => m.received), color: SERIES[0] }, { name: 'Válidas', values: months.map((m) => m.valid), color: SERIES[2] }], yLabel: 'Jornadas', label: 'Jornadas recibidas y válidas por mes' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-f0)"></span>Recibidas <span class="dot-swatch" style="background:var(--score-h)"></span>Válidas</p>')}
       ${panel(`Distribución de ${DOSE_LABELS[dose]}`, `<div class="with-stats">${histogramChart({ ...hDose, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, marker: { x: dDose.p95, label: `P95 = ${compact(dDose.p95)}` } })}${statsTable(dDose, unit)}</div>`)}
-      ${panel(`Distribución de ${outcome.label}`, `<div class="with-stats">${histogramChart({ ...hChange, color: SERIES[1], xLabel: `${outcome.short} (${outcome.unit})`, marker: { x: threshold, label: `caso: ${outcome.caseText(threshold)}` } })}${statsTable(dChange, outcome.unit)}</div>${outcomeNote ? `<p class="hint">${esc(outcomeNote.trim())}</p>` : ''}`)}
+      ${panel(`Distribución de ${outcome.label}`, `<div class="with-stats">${histogramChart({ ...hChange, color: SERIES[1], xLabel: `${outcome.short} (${outcome.unit})`, marker: { x: outcome.drop ? -threshold : threshold, label: `caso: ${outcome.caseText(threshold)}` } })}${statsTable(dChange, outcome.unit)}</div>${outcomeNote ? `<p class="hint">${esc(outcomeNote.trim())}</p>` : ''}`)}
       ${panel('Últimas jornadas recibidas', `<div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Escuela</th><th>Duración</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'}</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div>`, 'span-2')}
       ${panel(`Curva dosis-respuesta (${outcome.short} vs dosis)`, scatterChart({ points: workdays.map((w) => [w.doses[dose], outcomeValue(w, outcomeKey)]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b)), fit, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, yLabel: outcome.short }) + `<p class="hint">Regresión lineal (OLS) con banda de confianza al 95 % de la media · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
-      ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por docente pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
+      ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por docente pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
       ${panel(`Desempeño de ${DOSE_LABELS[dose]} en el corte de Youden`, perf ? `<table class="stats"><thead><tr><th>Métrica</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
         <tr><th scope="row">Corte</th><td>${compact(best.threshold)} ${unit}</td></tr>
         <tr><th scope="row">AUC</th><td>${fmt(rocs[dose].auc, 2)} <span class="ci">(${fmt(rocs[dose].ci[0], 2)}–${fmt(rocs[dose].ci[1], 2)})</span></td></tr>
@@ -464,12 +468,12 @@ function recomputePanel(workdays, state) {
       <label>Jornada <select data-param="recomputeWorkday">${withSeries.map((w) => `<option value="${esc(w.id)}"${w.id === state.recomputeWorkday ? ' selected' : ''}>${esc(w.participantId)} · ${dayLabel(w.date)} · ${clock(w.startedAt)}</option>`).join('')}</select></label>
       <button type="button" class="btn" data-action="recompute-reset">Volver a los valores del motor</button></div>`
     : '';
-  const exact = `<fieldset class="recompute-group recompute-exact"><legend>Recálculo exacto desde las tramas</legend>
+  const exact = `<fieldset class="recompute-group recompute-exact"><legend>Recálculo exacto desde las tramas · Exploración fuera de MODEL_DK_v1.0</legend>
       <label class="recompute-param">q <input type="number" data-exact="q" min="${Q_RANGE.min}" max="${Q_RANGE.max}" step="${Q_RANGE.step}" value="${state.exactQ ?? Q_RANGE.initial}"></label>
       <label class="recompute-param">A₀ × <input type="number" data-exact="a0Factor" min="${A0_FACTOR_RANGE.min}" max="${A0_FACTOR_RANGE.max}" step="${A0_FACTOR_RANGE.step}" value="${state.exactA0 ?? A0_FACTOR_RANGE.initial}"></label>
       <label class="recompute-param">Referencia <select data-exact="reference"><option value="stable"${state.exactReference === 'daily' ? '' : ' selected'}>estable (la de las dosis)</option><option value="daily"${state.exactReference === 'daily' ? ' selected' : ''}>diaria (sensibilidad)</option></select></label>
       <button type="button" class="btn" data-action="exact-recompute">Recalcular desde las tramas</button>
-      <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). El cálculo tarda alrededor de 1 segundo por cada jornada de 6 h: con 100 jornadas, cerca de 2 minutos. Por eso corre solo al tocar el botón.</p>
+      <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). El cálculo tarda alrededor de 1 segundo por cada jornada de 6 h: con 100 jornadas, cerca de 2 minutos. Por eso corre solo al tocar el botón. El modelo MODEL_DK_v1.0 fija q = 2 y A₀ sin factor (decisión 3 del protocolo): otros valores son exploración para la versión siguiente y no cambian las dosis ni los paneles de arriba.</p>
       <div data-exact-body></div></fieldset>`;
   return panel('Recálculo desde la serie por segundo', `${controls}<div data-recompute-body>${recomputeBody(workdays, state)}</div>${exact}`, 'span-2');
 }

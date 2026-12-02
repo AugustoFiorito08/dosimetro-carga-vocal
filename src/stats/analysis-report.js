@@ -77,7 +77,7 @@ export function analysisReport(workdays, { dose, outcome, threshold, generatedAt
     format: 'vd-analytics-report/1',
     generatedAt,
     app: { version: APP_VERSION },
-    model: { id: MODEL.id, status: MODEL.status, q: MODEL.q, params: { ...MODEL.params }, fingerprint: modelFingerprint() },
+    model: { id: MODEL.id, status: MODEL.status, q: MODEL.q, comparator: 'none', params: { ...MODEL.params }, fingerprint: modelFingerprint() },
     dataset: {
       fingerprint: datasetFingerprint(list),
       persons: perPerson.size,

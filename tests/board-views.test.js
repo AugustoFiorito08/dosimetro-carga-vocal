@@ -105,6 +105,17 @@ describe('dashboard views', () => {
     assert.match(row, /,-28,-31,3$/);
   });
 
+  it('protocol decisions 3, 4 and 10 are visible in Analítica', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    assert.match(html, /Exploración fuera de MODEL_DK_v1\.0/, 'decision 3: q and A0 are exploration');
+    assert.match(html, /<optgroup label="Primario"><option value="deltaF"/, 'decision 4: ΔF primary');
+    assert.match(html, /<optgroup label="Secundarios">.*value="deltaE".*value="deltaCpps"/s);
+    assert.match(html, /D0 \(comparador\)/, 'decision 10: D0 is the comparator');
+    const report = JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text);
+    assert.equal(report.model.comparator, 'none');
+    for (const outcome of ['deltaE', 'deltaCpps']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);
