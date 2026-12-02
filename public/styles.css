@@ -88,7 +88,7 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(260px, 300px) 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 16px 20px 24px;
   max-width: 1440px;
@@ -104,10 +104,36 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
   padding: 16px;
 }
 .panel > h2 { margin-bottom: 12px; }
-.setup { display: grid; gap: 16px; align-content: start; align-self: start; min-width: 0; }
-/* Single shrinkable track: intrinsic widths of <select>/<input type=range> must not widen the panel. */
-.setup, .field, .steps, .step { grid-template-columns: minmax(0, 1fr); }
-.setup > h2 { margin-bottom: 0; }
+/* Single shrinkable track: intrinsic widths of <select>/<input type=range> must not widen a card. */
+.field, .steps, .step { grid-template-columns: minmax(0, 1fr); }
+
+/* Preparation and closing as boards: numbered cards in a grid; a card is marked when done. */
+.session-status { display: grid; gap: 6px; }
+.session-status .message:empty { display: none; }
+.prep-lead { margin: 0; font-size: 13px; color: var(--muted); }
+.steps.prep-grid, .steps.close-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.prep-grid .step, .close-grid .step { padding: 16px; background: var(--panel); align-content: start; }
+.step-n {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px;
+  border-radius: 50%; border: 1px solid var(--line); font-family: var(--font-data); font-size: 12px; color: var(--muted);
+}
+.step[data-done='true'] .step-n { background: var(--accent); border-color: var(--accent); color: var(--bg); font-size: 0; }
+.step[data-done='true'] .step-n::after { content: '✓'; font-size: 13px; }
+.step-optional { border-style: dashed; }
+/* PRE and POST: full width, the voice tests on the left and the scales on the right. */
+#step-pre, #step-post, #step-results { grid-column: 1 / -1; }
+#step-pre .assessment, #step-post .assessment { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; align-items: start; }
+.va-tests, .va-scales { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.step-tag { font-weight: 400; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.step-save { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.prep-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.prep-extras > details.sync { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.prep-extras > details.sync summary { font-size: 13px; font-weight: 600; }
+.live-events { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; }
+.live-events-head h2 { margin: 0 0 2px; }
+.live-events .row { flex-wrap: wrap; align-items: center; }
+.live-events .row select { flex: 0 0 auto; width: auto; min-width: 13em; }
+.live-events #jr-events { grid-column: 1 / -1; }
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 12px; color: var(--muted); }
@@ -469,6 +495,9 @@ select, input[type='number'] {
 
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
+  .steps.prep-grid, .steps.close-grid, .prep-extras { grid-template-columns: minmax(0, 1fr); }
+  #step-pre .assessment, #step-post .assessment { grid-template-columns: minmax(0, 1fr); }
+  .live-events { grid-template-columns: minmax(0, 1fr); }
   .topbar { padding: 12px 16px; flex-wrap: wrap; }
   .status-kpi { grid-column: 1 / -1; }
   /* Every tab in view on a phone: they wrap instead of hiding past the edge. */
