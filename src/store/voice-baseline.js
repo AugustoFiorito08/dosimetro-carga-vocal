@@ -78,8 +78,26 @@ const looksValid = (b) => b && typeof b === 'object' && Number.isFinite(b.a0Rms)
   && typeof b.participantId === 'string' && typeof b.deviceId === 'string' && typeof b.microphone === 'string'
   && typeof b.createdAt === 'string' && Array.isArray(b.readings) && b.readings.length === BASELINE_READINGS;
 
-/** The stable references kept on the phone, by teacher code (several: one per installation and microphone). */
-export function createBaselineStore({ storage = globalThis.localStorage } = {}) {
+const row = (b) => ({
+  participant_id: b.participantId,
+  device_id: b.deviceId,
+  microphone: b.microphone,
+  created_at: b.createdAt,
+  a0_rms: b.a0Rms,
+  level_dbfs: b.levelDbfs,
+  cv_pct: b.cvPct,
+  spread_db: b.spreadDb,
+  readings: b.readings,
+});
+
+/**
+ * The stable references kept on the phone, by teacher code (several: one per installation and
+ * microphone). When the teacher of that code is signed in, each one also goes to
+ * public.voice_baselines, insert-only (RLS: hers, with her current consent); one that could not go
+ * up stays marked and goes up on the next flush.
+ * @param {{ storage?: Storage, auth?: { rest: Function } | null, signedInAs?: () => string | null }} [deps]
+ */
+export function createBaselineStore({ storage = globalThis.localStorage, auth = null, signedInAs = () => null } = {}) {
   const readAll = () => {
     try {
       const all = JSON.parse(storage?.getItem(BASELINES_KEY) ?? '{}');
@@ -88,23 +106,68 @@ export function createBaselineStore({ storage = globalThis.localStorage } = {}) 
       return {};
     }
   };
+  const writeAll = (all) => {
+    try {
+      storage?.setItem(BASELINES_KEY, JSON.stringify(all));
+    } catch {
+      // storage blocked: the baseline lives only in this session
+    }
+  };
+  const same = (a, b) => a?.createdAt === b.createdAt && a.deviceId === b.deviceId && a.microphone === b.microphone;
+  const keep = (baseline, pending) => {
+    const all = readAll();
+    const list = Array.isArray(all[baseline.participantId]) ? all[baseline.participantId] : [];
+    all[baseline.participantId] = [...list.filter((b) => !same(b, baseline)), { ...baseline, ...(pending ? { pending: true } : {}) }];
+    writeAll(all);
+  };
+  const mine = (participantId) => Boolean(auth) && signedInAs() === participantId;
+  const upload = (b) => auth.rest('voice_baselines?on_conflict=participant_id,device_id,microphone,created_at', {
+    method: 'POST',
+    headers: { prefer: 'resolution=ignore-duplicates' },
+    body: row(b),
+  });
+  const strip = ({ pending, ...b }) => b;
+
   return {
     /** The latest valid baseline of that code for this installation and microphone (its label), or null. */
     current(where) {
       const list = readAll()[where.participantId];
       if (!Array.isArray(list)) return null;
-      return list.filter((b) => looksValid(b) && baselineMatches(b, where)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0] ?? null;
+      const found = list.filter((b) => looksValid(b) && baselineMatches(b, where)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+      return found ? strip(found) : null;
     },
-    save(baseline) {
-      const all = readAll();
-      const list = Array.isArray(all[baseline.participantId]) ? all[baseline.participantId] : [];
-      const same = (b) => b?.createdAt === baseline.createdAt && b.deviceId === baseline.deviceId && b.microphone === baseline.microphone;
-      all[baseline.participantId] = [...list.filter((b) => !same(b)), baseline];
-      try {
-        storage?.setItem(BASELINES_KEY, JSON.stringify(all));
-      } catch {
-        // storage blocked: the baseline lives only in this session
+
+    /** Keeps it on the phone and sends it when it is the signed-in teacher's; resolves to { remote: 'saved' | 'pending' | 'local' }. */
+    async save(baseline) {
+      if (!mine(baseline.participantId)) {
+        keep(baseline, false);
+        return { remote: 'local' };
       }
+      keep(baseline, true);
+      try {
+        await upload(baseline);
+        keep(baseline, false);
+        return { remote: 'saved' };
+      } catch {
+        return { remote: 'pending' };
+      }
+    },
+
+    /** Sends the ones of that code still waiting; resolves to how many went up. */
+    async flush(participantId) {
+      if (!mine(participantId)) return 0;
+      const waiting = (readAll()[participantId] ?? []).filter((b) => b?.pending && looksValid(b));
+      let sent = 0;
+      for (const b of waiting) {
+        try {
+          await upload(strip(b));
+        } catch {
+          break; // offline or without consent: try again next time
+        }
+        keep(strip(b), false);
+        sent++;
+      }
+      return sent;
     },
   };
 }

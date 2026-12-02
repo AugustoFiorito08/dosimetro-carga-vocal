@@ -96,6 +96,10 @@ create table if not exists public.workdays (
   received_at       timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
+-- Summary of the stable own-voice reference the doses used (odd/tasks/linea-base-a0.md, T3);
+-- added after the first release, so existing projects get it here.
+alter table public.workdays add column if not exists own_voice_baseline jsonb
+  check (own_voice_baseline is null or jsonb_typeof(own_voice_baseline) = 'object');
 create index if not exists workdays_participant on public.workdays (participant_id, work_date);
 create index if not exists workdays_school on public.workdays (school_id, work_date);
 
@@ -322,7 +326,7 @@ create policy recovery_update_own on public.recovery_points for update to authen
 
 -- Payload (vd-des-upload/2):
 --   { format, workday: { syncKey, workdayId, participantId, schoolId, classroom, date, startedAt,
---     durationS, deviceId?, appVersion, algorithmVersion, checkpointStatus?, ownVoiceRef?, capture? },
+--     durationS, deviceId?, appVersion, algorithmVersion, checkpointStatus?, ownVoiceRef?, ownVoiceBaseline?, capture? },
 --     selfReports: [{ timepoint, item, scale, value }], events: [{ tS, type, note? }],
 --     voiceTests: [{ timepoint, task, result }], recovery?: [{ slot, recordedAt, minutesAfterEnd, fatigue }] }
 -- Errors: PT401 not signed in; PT403 not this teacher's code or school, or no current consent;
@@ -342,7 +346,7 @@ declare
   my_school text;
   owner text;
   allowed constant text[] := array['syncKey', 'workdayId', 'participantId', 'schoolId', 'classroom', 'date',
-    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'capture'];
+    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'ownVoiceBaseline', 'capture'];
   bad_key text;
   el jsonb;
   n integer := 0;
@@ -388,11 +392,12 @@ begin
 
   insert into public.workdays as x (
     sync_key, workday_id, participant_id, school_id, classroom, work_date, started_at, duration_s,
-    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, capture
+    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, own_voice_baseline, capture
   ) values (
     key, w ->> 'workdayId', me, my_school, w ->> 'classroom', (w ->> 'date')::date,
     (w ->> 'startedAt')::timestamptz, (w ->> 'durationS')::double precision, w ->> 'deviceId',
-    w ->> 'appVersion', w ->> 'algorithmVersion', w ->> 'checkpointStatus', w -> 'ownVoiceRef', w -> 'capture'
+    w ->> 'appVersion', w ->> 'algorithmVersion', w ->> 'checkpointStatus', w -> 'ownVoiceRef',
+    w -> 'ownVoiceBaseline', w -> 'capture'
   )
   on conflict (sync_key) do update set
     workday_id = excluded.workday_id,
@@ -405,6 +410,7 @@ begin
     algorithm_version = excluded.algorithm_version,
     checkpoint_status = excluded.checkpoint_status,
     own_voice_ref = excluded.own_voice_ref,
+    own_voice_baseline = excluded.own_voice_baseline,
     capture = excluded.capture,
     updated_at = now()
   where x.participant_id = me; -- a concurrent claim of the same key by another teacher changes nothing
@@ -506,8 +512,8 @@ grant execute on function public.current_consent_version(), public.has_current_c
 
 -- ---------- withdrawal of consent ----------
 -- Deletes every workday of a participant code, with its frames, self-reports, recovery points,
--- activities and voice tests (cascade), and her weekly schedules, and marks her consents
--- withdrawn. Service role only.
+-- activities and voice tests (cascade), her weekly schedules and her stable voice references, and
+-- marks her consents withdrawn. Service role only.
 
 create or replace function public.withdraw_participant(participant text)
 returns integer
@@ -523,6 +529,7 @@ begin
   update public.consents set withdrawn_at = coalesce(withdrawn_at, now()) where participant_id = participant;
   -- Created later in this file (weekly schedule); resolved when the function runs.
   delete from public.schedules where participant_id = participant;
+  delete from public.voice_baselines where participant_id = participant;
   return removed;
 end;
 $$;
@@ -852,6 +859,44 @@ drop policy if exists schedules_delete_own on public.schedules;
 create policy schedules_delete_own on public.schedules for delete to authenticated
   using (participant_id = public.my_participant());
 
+-- ---------- stable own-voice reference ----------
+-- Three readings of the standard text at enrolment (odd/tasks/linea-base-a0.md, T3; protocol
+-- decision 2). The doses use its A0; it is valid for one installation of the app and one
+-- microphone, kept as a key of its label (never the label, which can carry a name). Level
+-- statistics only: no audio, no voice template. Written once by the teacher with her current
+-- consent, never edited; read by her and the analyst of her school; the director never.
+
+create table if not exists public.voice_baselines (
+  participant_id text not null references public.participants (participant_id) on delete cascade,
+  device_id      text not null check (device_id ~ '^[A-Za-z0-9_-]{8,64}$'),
+  microphone     text not null check (microphone ~ '^mic-[0-9a-f]{8}$'),
+  created_at     timestamptz not null,
+  a0_rms         double precision not null check (a0_rms > 0 and a0_rms <= 1),
+  level_dbfs     double precision not null check (level_dbfs between -200 and 0),
+  cv_pct         double precision not null check (cv_pct >= 0),
+  spread_db      double precision not null check (spread_db >= 0),
+  readings       jsonb not null check (jsonb_typeof(readings) = 'array' and jsonb_array_length(readings) = 3),
+  received_at    timestamptz not null default now(),
+  primary key (participant_id, device_id, microphone, created_at)
+);
+
+alter table public.voice_baselines enable row level security;
+revoke all on public.voice_baselines from anon, authenticated;
+grant select, insert, delete on public.voice_baselines to authenticated;
+
+drop policy if exists voice_baselines_read on public.voice_baselines;
+create policy voice_baselines_read on public.voice_baselines for select to authenticated
+  using (
+    participant_id = public.my_participant()
+    or exists (select 1 from public.participants p where p.participant_id = voice_baselines.participant_id and public.analyst_reads(p.school_id))
+  );
+drop policy if exists voice_baselines_write_own on public.voice_baselines;
+create policy voice_baselines_write_own on public.voice_baselines for insert to authenticated
+  with check (participant_id = public.my_participant() and public.has_current_consent());
+drop policy if exists voice_baselines_delete_own on public.voice_baselines;
+create policy voice_baselines_delete_own on public.voice_baselines for delete to authenticated
+  using (participant_id = public.my_participant());
+
 -- ---------- service role ----------
 -- Recent Supabase projects grant the service role (the secret key) nothing on new tables. It is
 -- used only from the study lead's own computer: setting up accounts and codes from the console,
@@ -861,6 +906,6 @@ grant usage on schema public to service_role;
 grant select, insert, update, delete on
   public.schools, public.participants, public.members, public.consents, public.workdays, public.frames,
   public.self_reports, public.recovery_points, public.workday_events, public.voice_tests,
-  public.workday_metrics, public.schedules
+  public.workday_metrics, public.schedules, public.voice_baselines
   to service_role;
 grant usage, select on all sequences in schema public to service_role;

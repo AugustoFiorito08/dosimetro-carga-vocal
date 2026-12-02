@@ -98,3 +98,55 @@ describe('installation id and the store on the phone', () => {
     assert.equal(none.current(where), null);
   });
 });
+
+describe('the stable reference in the database', () => {
+  const fakeAuth = () => {
+    const calls = [];
+    let fail = null;
+    return {
+      calls,
+      failWith: (e) => { fail = e; },
+      rest: async (path, init = {}) => {
+        calls.push({ path, method: init.method ?? 'GET', body: init.body, headers: init.headers });
+        if (fail) throw fail;
+        return [];
+      },
+    };
+  };
+  const baseline = () => buildBaseline({ ...where, readings: [reading(0.02), reading(0.04), reading(0.025)], createdAt: at });
+
+  it('the signed-in teacher sends her own once, insert-only, with level statistics and keys only', async () => {
+    const auth = fakeAuth();
+    const store = createBaselineStore({ storage: memory(), auth, signedInAs: () => 'P-0421' });
+    assert.deepEqual(await store.save(baseline()), { remote: 'saved' });
+    const [post] = auth.calls;
+    assert.equal(post.method, 'POST');
+    assert.equal(post.path, 'voice_baselines?on_conflict=participant_id,device_id,microphone,created_at');
+    assert.equal(post.headers.prefer, 'resolution=ignore-duplicates');
+    assert.deepEqual(Object.keys(post.body).sort(), ['a0_rms', 'created_at', 'cv_pct', 'device_id', 'level_dbfs', 'microphone', 'participant_id', 'readings', 'spread_db']);
+    assert.equal(post.body.microphone, microphoneKey(where.microphone));
+    assert.equal(post.body.a0_rms, 0.025);
+  });
+
+  it('offline it stays pending on the phone and goes up on the next flush', async () => {
+    const auth = fakeAuth();
+    const storage = memory();
+    const store = createBaselineStore({ storage, auth, signedInAs: () => 'P-0421' });
+    auth.failWith(Object.assign(new Error('offline'), { code: 'network' }));
+    assert.deepEqual(await store.save(baseline()), { remote: 'pending' });
+    assert.equal(store.current(where).a0Rms, 0.025, 'usable at once');
+    auth.failWith(null);
+    assert.equal(await store.flush('P-0421'), 1);
+    assert.equal(await store.flush('P-0421'), 0, 'sent once');
+    assert.equal(auth.calls.filter((c) => c.method === 'POST').length, 2);
+  });
+
+  it('another code, or nobody signed in, keeps it on the phone only', async () => {
+    const auth = fakeAuth();
+    const store = createBaselineStore({ storage: memory(), auth, signedInAs: () => 'P-9999' });
+    assert.deepEqual(await store.save(baseline()), { remote: 'local' });
+    assert.equal(await store.flush('P-0421'), 0);
+    assert.deepEqual(auth.calls, []);
+    assert.deepEqual(await createBaselineStore({ storage: memory() }).save(baseline()), { remote: 'local' });
+  });
+});

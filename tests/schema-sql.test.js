@@ -92,7 +92,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       assert.ok(!names.includes(banned), `no column ${banned}`);
     }
     assert.deepEqual([...new Set(all.map((c) => c.table_name))].sort(), [
-      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schedules', 'schools', 'self_reports', 'voice_tests', 'workday_events', 'workday_metrics', 'workdays',
+      'consents', 'frames', 'members', 'participants', 'recovery_points', 'schedules', 'schools', 'self_reports', 'voice_baselines', 'voice_tests', 'workday_events', 'workday_metrics', 'workdays',
     ]);
   });
 
@@ -107,6 +107,16 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     assert.equal(got.s.length, 3);
     assert.deepEqual(got.e.map((r) => [r.seq, r.type, r.note]), [[0, 'recreo', null], [1, 'explicacion', 'tema nuevo']]);
     assert.deepEqual(got.v, [{ timepoint: 'pre', task: 'vowel' }]);
+  });
+
+  it('the workday keeps the summary of the stable reference its doses used', async () => {
+    const baseline = { createdAt: '2026-12-01T12:00:00.000Z', levelDbfs: -31.1, cvPct: 4.2, spreadDb: 0.8 };
+    await as(db, USERS.t1, async (tx) => {
+      await submit(tx, workday('KB', 'P1', 'E1', { ownVoiceBaseline: baseline }));
+      assert.deepEqual((await rows(tx, `select own_voice_baseline from public.workdays where sync_key = 'KB'`))[0].own_voice_baseline, baseline);
+    });
+    await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday('KB2', 'P1', 'E1', { ownVoiceBaseline: 'x' }))), code('23514'), 'an object');
+    await db.query(`delete from public.workdays where sync_key = 'KB'`); // keep the counts of the later tests
   });
 
   it('a re-sent workday replaces its rows and keeps the recovery points', async () => {
@@ -249,8 +259,32 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     assert.deepEqual(await read(USERS.t3), []);
   });
 
+  it('the stable voice reference: the teacher keeps her own with consent, her analyst reads it, nobody changes it', async () => {
+    const readings = JSON.stringify([1, 2, 3].map(() => ({ method: 'connected_speech', p50Dbfs: -31 })));
+    const insert = (participant, extra = {}) => {
+      const b = { device: 'dev-12345678', mic: 'mic-0a1b2c3d', a0: 0.028, readings, ...extra };
+      return `insert into public.voice_baselines (participant_id, device_id, microphone, created_at, a0_rms, level_dbfs, cv_pct, spread_db, readings)
+        values ('${participant}', '${b.device}', '${b.mic}', '2026-12-02T12:00:00Z', ${b.a0}, -31.06, 4.2, 0.8, '${b.readings}'::jsonb)`;
+    };
+    await as(db, USERS.t1, (tx) => tx.query(insert('P1')));
+    await assert.rejects(as(db, USERS.t3, (tx) => tx.query(insert('P1', { device: 'dev-87654321' }))), code('42501'), 'another teacher');
+    await db.query(`update public.consents set withdrawn_at = now() where participant_id = 'P2' and withdrawn_at is null`);
+    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(insert('P2'))), code('42501'), 'without the current consent');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(insert('P1', { device: 'dev-2', readings: JSON.stringify([{}, {}]) }))), code('23514'), 'three readings');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(insert('P1', { device: 'dev-22222222', mic: 'AirPods de María' }))), code('23514'), 'a key, never the microphone label');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(insert('P1', { device: 'dev-33333333', a0: 0 }))), code('23514'), 'A0 > 0');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`update public.voice_baselines set a0_rms = 0.5`)), code('42501'), 'a reference is never edited');
+    const read = async (user) => (await as(db, user, (tx) => tx.query('select participant_id from public.voice_baselines'))).rows.map((r) => r.participant_id);
+    assert.deepEqual(await read(USERS.t1), ['P1']);
+    assert.deepEqual(await read(USERS.an1), ['P1']);
+    assert.deepEqual(await read(USERS.dir), [], 'the director reads none');
+    assert.deepEqual(await read(USERS.t3), []);
+  });
+
   it('withdrawal deletes everything of one code, and only the service role can run it', async () => {
     await db.query(`insert into public.schedules (participant_id, valid_from, days) values ('P3', '2026-11-30', '{"mon": null}'::jsonb)`);
+    await db.query(`insert into public.voice_baselines (participant_id, device_id, microphone, created_at, a0_rms, level_dbfs, cv_pct, spread_db, readings)
+      values ('P3', 'dev-12345678', 'mic-0a1b2c3d', now(), 0.02, -34, 3, 1, '[{}, {}, {}]'::jsonb)`);
     await assert.rejects(as(db, USERS.anAll, (tx) => tx.query(`select public.withdraw_participant('P3')`)), code('42501'));
     const removed = await db.transaction(async (tx) => {
       await tx.exec('set local role service_role');
@@ -262,6 +296,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     }
     assert.ok((await rows(db, `select withdrawn_at from public.consents where participant_id = 'P3'`))[0].withdrawn_at);
     assert.deepEqual(await rows(db, `select 1 from public.schedules where participant_id = 'P3'`), [], 'the schedule goes too');
+    assert.deepEqual(await rows(db, `select 1 from public.voice_baselines where participant_id = 'P3'`), [], 'and the stable voice reference');
     assert.equal((await rows(db, `select 1 from public.workdays where participant_id = 'P1'`)).length, 3, 'other codes untouched');
   });
 
