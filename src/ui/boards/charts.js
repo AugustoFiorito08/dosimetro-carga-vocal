@@ -130,7 +130,7 @@ export function rocChart({ curves, width = 300, height = 260, label = 'Curvas RO
   const y = scale(0, 1, height - M.bottom, M.top);
   const f = (v) => num(v, 1);
   const diag = `<line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" class="chance"/>`;
-  const lines = curves.map((c) => `<path d="M${c.points.map((p) => `${x(p.fpr)},${y(p.tpr)}`).join('L')}" fill="none" stroke="${c.color}" stroke-width="2"><title>${esc(c.name)}</title></path>`).join('');
+  const lines = curves.filter((c) => c.points.length).map((c) => `<path d="M${c.points.map((p) => `${x(p.fpr)},${y(p.tpr)}`).join('L')}" fill="none" stroke="${c.color}" stroke-width="2"><title>${esc(c.name)}</title></path>`).join('');
   return svg(width, height, frame({ width, height, xTicks: t, yTicks: t, x, y, xFormat: f, yFormat: f, xLabel: '1 − especificidad', yLabel: 'Sensibilidad' }) + diag + lines, label);
 }
 
