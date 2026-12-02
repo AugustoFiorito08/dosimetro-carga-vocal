@@ -18,11 +18,11 @@ Branch: `feat/linea-base-a0` (from main 5556d1f) · Delivery: ask-on-risk · Tes
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S3 | inline | done (RED→GREEN) | 09273e7 |
-| T2 | S4, S5, S7 | inline | done (RED→GREEN) | 6dc87a0 |
+| T2 | S4, S5, S7 | inline | done (RED→GREEN) | 023dc3a |
 | T3 | S2, S4, S7 | inline | done (RED→GREEN, PGlite) | 9df63d0 |
 | T4 | S1, S2, S5, S6 | inline | done (RED→GREEN; audio flow not run in a browser) | 68671db |
 | T5 | S2, S6 | inline | done (RED→GREEN) | 9568c95 |
-| T6 | S1-S7 | inline + verifier | spec done; verifier pending | spec commit after 9568c95 |
+| T6 | S1-S7 | inline + verifier | spec done; verifier pending | 76cee8e |
 
 - T1 Reference statistics with P25 and P75: capture, workday field, sync schema, CSV parameters, upload.
 - T2 Baseline model and device store (`src/store/voice-baseline.js`): build the stable reference from 3 readings, check it matches teacher, device and microphone, keep it per teacher code on the device.
