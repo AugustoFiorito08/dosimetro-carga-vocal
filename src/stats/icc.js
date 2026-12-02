@@ -20,15 +20,18 @@ export function sessionIcc(rows) {
     if (!groups.has(person)) groups.set(person, []);
     groups.get(person).push(value);
   }
-  const k = groups.size;
-  const n = [...groups.values()].reduce((s, g) => s + g.length, 0);
+  // Sum in a fixed order (persons and values sorted), so the result does not depend on the
+  // order of the rows down to the last bit (reproducible, document 09 AC-ICC-08).
+  const lists = [...groups.keys()].sort().map((p) => groups.get(p).sort((a, b) => a - b));
+  const k = lists.length;
+  const n = lists.reduce((s, g) => s + g.length, 0);
   const result = { persons: k, sessions: n, icc: null, ci: null, varBetween: null, varWithin: null, msBetween: null, msWithin: null, df1: k - 1, df2: n - k, n0: null };
   if (k < 2 || n - k < 1) return result;
 
-  const grand = [...groups.values()].flat().reduce((s, v) => s + v, 0) / n;
+  const grand = lists.flat().reduce((s, v) => s + v, 0) / n;
   let ssBetween = 0;
   let ssWithin = 0;
-  for (const g of groups.values()) {
+  for (const g of lists) {
     const mean = g.reduce((s, v) => s + v, 0) / g.length;
     ssBetween += g.length * (mean - grand) ** 2;
     for (const v of g) ssWithin += (v - mean) ** 2;
@@ -37,7 +40,7 @@ export function sessionIcc(rows) {
   const df2 = n - k;
   const msBetween = ssBetween / df1;
   const msWithin = ssWithin / df2;
-  const n0 = (n - [...groups.values()].reduce((s, g) => s + g.length ** 2, 0) / n) / df1;
+  const n0 = (n - lists.reduce((s, g) => s + g.length ** 2, 0) / n) / df1;
   const varWithin = msWithin;
   const varBetween = Math.max(0, (msBetween - msWithin) / n0);
   Object.assign(result, { msBetween, msWithin, n0, varWithin, varBetween });

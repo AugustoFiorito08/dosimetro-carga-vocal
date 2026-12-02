@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_MODEL_PARAMS } from '../src/math/dose-models.js';
 import { generateDemoWorkdays } from '../src/store/demo-data.js';
 import { directorSummary } from '../src/stats/director-summary.js';
-import { RECOMPUTE_GROUPS, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from '../src/ui/boards/views.js';
+import { RECOMPUTE_GROUPS, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, summariesCsv } from '../src/ui/boards/views.js';
+import { MODEL, datasetFingerprint, modelFingerprint } from '../src/stats/analysis-report.js';
 
 const days = generateDemoWorkdays({ seed: 3 });
 const render = (fn, data, state) => { const root = { innerHTML: '' }; fn(root, data, state); return root.innerHTML; };
@@ -49,6 +50,17 @@ describe('dashboard views', () => {
     assert.equal((table.match(/<tr class="icc-row">/g) ?? []).length, 4);
     for (const text of ['ΔF', 'T₉₀', 'AUC_F']) assert.ok(table.includes(text), text);
     assert.match(table, /\d,\d+ <span class="ci">\(\d,\d+–\d,\d+\)<\/span>/, 'an ICC with its interval');
+  });
+
+  it('Analítica names the model and the dataset of its results and exports them (FR-ICC-09/10)', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    for (const text of [MODEL.id, modelFingerprint(), datasetFingerprint(days), 'data-action="export-report"', 'Exportar informe (JSON)']) assert.ok(html.includes(text), text);
+    const file = reportFile(days, { dose: 'none', outcome: 'aucF', aucThreshold: 30 }, new Date('2026-12-02T12:00:00Z'));
+    const report = JSON.parse(file.text);
+    assert.deepEqual(report.analysis, { dose: 'none', outcome: 'aucF', threshold: 30 });
+    assert.equal(report.generatedAt, '2026-12-02T12:00:00.000Z');
+    assert.equal(file.name, `informe_analitica_${datasetFingerprint(days)}.json`);
+    assert.deepEqual(JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text).analysis, { dose: 'none', outcome: 'deltaF', threshold: 20 }, 'defaults as on screen');
   });
 
   it('empty datasets explain what to do', () => {

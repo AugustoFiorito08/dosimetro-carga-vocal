@@ -7,7 +7,7 @@ import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
-import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
+import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, summariesCsv } from './views.js';
 import { recomputeParams } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 
@@ -205,6 +205,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
         const permission = await reminders?.enable();
         if (permission === 'denied') say('El navegador bloqueó los avisos. Agregá los horarios al calendario.', 'error');
         return render(tab);
+      }
+      if (action === 'export-report') {
+        const file = reportFile(shown[tab] ?? [], state[tab]);
+        return download(file.text, file.name, 'application/json');
       }
       if (action !== 'export-csv') return;
       download(summariesCsv(await workdays()), `jornadas_${source}.csv`, 'text/csv;charset=utf-8');
