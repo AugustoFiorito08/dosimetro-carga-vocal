@@ -62,7 +62,7 @@ const summary = (values) => {
 };
 
 /** Cumulative value of every dose at the end of each elapsed minute. */
-function minuteTimeline(series) {
+export function minuteTimeline(series) {
   const from = series.startTime ?? 0;
   const end = series.endTime ?? 0;
   const minutes = Math.max(1, Math.ceil((end - from) / 60 - 1e-9));

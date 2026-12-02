@@ -4,17 +4,31 @@ import { generateDemoWorkdays } from '../../store/demo-data.js';
 import { addRecoveryPoint } from '../../store/recovery.js';
 import { recoveryCalendar } from '../../store/recovery-reminders.js';
 import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
+import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
-import { paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
+import { directorSummary } from '../../stats/director-summary.js';
+import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, summariesCsv } from './views.js';
+import { recomputeParams } from '../../stats/dose-recompute.js';
+import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 
 const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics: renderAnalytics };
 
 /**
  * @param {{ roots: Record<'teacher' | 'director' | 'analytics', HTMLElement>, bar: HTMLElement,
  *   repository: object, download: (text: string, name: string, type: string) => void, say: (text: string, tone?: string) => void,
- *   reminders?: { enable: () => Promise<string>, refresh: () => void } }} deps
+ *   reminders?: { enable: () => Promise<string>, refresh: () => void },
+ *   remote?: { list: () => Promise<object[]>, saveRecovery: (workday: object, point: object) => Promise<void> } | null,
+ *   onOpenScore?: (workday: object) => void,
+ *   director?: (() => { summary: (params: object) => Promise<object> } | null),
+ *   framesOf?: (workday: object) => Promise<{ header: object, frames: object } | null>,
+ *   exact?: (items: object[], options: object) => object[] }} deps
+ *   framesOf / exact: the exact recomputation of Analítica from the frames (T6).
+ *   director: Dirección computed in the database for a signed-in director or analyst (T5); without
+ *   it the summary is computed here from the workdays in view (the simulated data).
+ *   remote: the signed-in teacher's workdays in the database (odd/tasks/base-por-roles.md, T4),
+ *   shown with the ones on this phone; those already here are not repeated.
  */
-export function createBoards({ roots, bar, repository, download, say, reminders }) {
+export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null, framesOf = null, exact = null }) {
   const shared = { dose: 'none', caseThreshold: 20 };
   const state = { teacher: Object.create(shared), director: Object.create(shared), analytics: shared };
   let source = 'real';
@@ -23,10 +37,48 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
   let units = null; // null: the units of the most recent workday
   const shown = {}; // workdays on screen per tab, for the recomputation panel
 
-  const workdays = async () => (source === 'demo' ? (demo ??= generateDemoWorkdays()) : repository.list());
+  async function workdays() {
+    if (source === 'demo') return (demo ??= generateDemoWorkdays());
+    const local = await repository.list();
+    if (!remote) return local;
+    const here = new Set(local.map(syncKey));
+    let stored = [];
+    try {
+      stored = await remote.list({ except: here });
+      if (remote.skipped?.()) say(`${remote.skipped()} jornada(s) del estudio todavía no tienen todos sus datos por trama: aparecen cuando terminen de llegar.`);
+    } catch (error) {
+      say(`No se pudieron leer tus jornadas del estudio: ${error.code === 'network' ? 'sin conexión' : error.message}. Se muestran las de este celular.`, 'error');
+    }
+    return [...local, ...stored];
+  }
+  const shownWorkday = (tab) => shown[tab]?.find((w) => w.id === state[tab].workdayId) ?? null;
+
+  /** Dirección: a summary of aggregates, from the database when signed in, else from the data here. */
+  async function renderDirectorTab() {
+    const st = state.director;
+    const params = { school: st.school, week: st.week, units, dose: st.dose, caseThreshold: st.caseThreshold };
+    const remoteDirector = source === 'demo' ? null : director();
+    let summary;
+    try {
+      summary = remoteDirector
+        ? await remoteDirector.summary(params)
+        : directorSummary(source === 'demo' ? (demo ??= generateDemoWorkdays()) : await repository.list(), params);
+    } catch (error) {
+      say(`No se pudo leer el tablero de Dirección: ${error.code === 'network' ? 'sin conexión' : error.message}.`, 'error');
+      summary = null;
+    }
+    const available = summary?.available ?? [];
+    const select = bar.querySelector('[data-units]');
+    select.replaceChildren(...available.map(({ units: u, count }) => new Option(`${UNIT_LABELS[u] ?? u} (${count})`, u, false, u === summary.units)));
+    bar.querySelector('[data-units-wrap]').hidden = available.length < 2;
+    bar.querySelector('[data-count]').textContent = summary ? `${summary.workdays} jornadas esta semana` : '';
+    bar.querySelector('[data-demo-banner]').hidden = source !== 'demo';
+    renderDirector(roots.director, summary, st);
+  }
 
   async function render(tab = visible) {
     if (!tab) return;
+    if (tab === 'director') return renderDirectorTab();
     const all = await workdays();
     // Doses in different units are on different scales: one units value per view.
     const selection = selectByUnits(all, units);
@@ -44,9 +96,15 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
     if (source !== 'real') return;
     const value = Number(root.querySelector('[data-recovery-value]')?.value);
     try {
-      const workday = await repository.get(state[tab].workdayId);
-      if (!workday) throw new RangeError('workday not found');
-      await repository.save(addRecoveryPoint(workday, { slot, value, at: new Date() }));
+      const local = await repository.get(state[tab].workdayId);
+      const stored = local ? null : shownWorkday(tab);
+      if (!local && stored?.source !== 'remote') throw new RangeError('workday not found');
+      if (local) await repository.save(addRecoveryPoint(local, { slot, value, at: new Date() }));
+      else {
+        // Only in the database: the point is written there directly (RLS lets her write her own).
+        const point = addRecoveryPoint({ ...stored, source: 'live' }, { slot, value, at: new Date() }).fatigue.recovery.find((p) => p.slot === slot);
+        await remote.saveRecovery(stored, point);
+      }
       say(`Fatiga de recuperación registrada: ${value}/100.`);
       reminders?.refresh();
     } catch (error) {
@@ -55,9 +113,43 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
     render(tab);
   }
 
+  /** Exact recomputation of the workdays in view from their frames, on request (T6). */
+  async function runExact(tab, root, button) {
+    const body = root.querySelector('[data-exact-body]');
+    if (!framesOf || !exact || !body) return;
+    const q = Number(root.querySelector('[data-exact="q"]').value);
+    const a0Factor = Number(root.querySelector('[data-exact="a0Factor"]').value);
+    Object.assign(state[tab], { exactQ: q, exactA0: a0Factor });
+    if (!(q >= Q_RANGE.min && q <= Q_RANGE.max) || !(a0Factor >= A0_FACTOR_RANGE.min && a0Factor <= A0_FACTOR_RANGE.max)) {
+      body.innerHTML = `<p class="board-empty">q va de ${Q_RANGE.min} a ${Q_RANGE.max} y el factor de A₀ de ${A0_FACTOR_RANGE.min} a ${A0_FACTOR_RANGE.max}.</p>`;
+      return;
+    }
+    button.disabled = true;
+    body.innerHTML = '<p class="hint">Calculando desde las tramas…</p>';
+    try {
+      const params = recomputeParams(recomputeState(state[tab]));
+      const entries = [];
+      let skipped = 0;
+      for (const w of shown[tab] ?? []) {
+        const got = await framesOf(w).catch(() => null);
+        if (!got) {
+          skipped += 1;
+          continue;
+        }
+        entries.push(...exact([{ workday: w, ...got }], { params, q, a0Factor }));
+        await new Promise((resolve) => { setTimeout(resolve, 0); }); // keep the page responsive
+      }
+      body.innerHTML = exactBody({ entries, skipped, q, a0Factor }, state[tab]);
+    } catch (error) {
+      body.innerHTML = `<p class="board-empty">No se pudo recalcular: ${error.message}</p>`;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function downloadCalendar(tab) {
     try {
-      const workday = await repository.get(state[tab].workdayId);
+      const workday = (await repository.get(state[tab].workdayId)) ?? shownWorkday(tab);
       download(recoveryCalendar(workday), 'recuperacion-vocal.ics', 'text/calendar;charset=utf-8');
       say('Abrí el archivo descargado para agregar los horarios a tu calendario.');
     } catch (error) {
@@ -104,6 +196,11 @@ export function createBoards({ roots, bar, repository, download, say, reminders 
       }
       if (action === 'recovery-save') return saveRecovery(tab, root, event.target.dataset.slot);
       if (action === 'recovery-ics') return downloadCalendar(tab);
+      if (action === 'exact-recompute') return runExact(tab, root, event.target);
+      if (action === 'score-open') {
+        const w = shownWorkday(tab);
+        return w ? onOpenScore?.(w) : undefined;
+      }
       if (action === 'recovery-notify') {
         const permission = await reminders?.enable();
         if (permission === 'denied') say('El navegador bloqueó los avisos. Agregá los horarios al calendario.', 'error');

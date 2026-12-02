@@ -16,7 +16,7 @@ const PREP_STEPS = [
 ];
 /** VAS of the protocol with the words of each end of the line (response sheet). */
 const VAS_ITEMS = {
-  fatigue: { label: 'Cansancio de la voz', low: 'Voz completamente descansada', high: 'Máximo cansancio vocal imaginable' },
+  fatigue: { label: 'Fatiga vocal', low: 'Sin fatiga vocal', high: 'Máxima fatiga vocal imaginable' },
   dryness: { label: 'Sequedad de la garganta', low: 'Garganta nada seca / bien hidratada', high: 'Máxima sequedad imaginable' },
   discomfort: { label: 'Molestia o irritación en la garganta', low: 'Ninguna molestia / Nada en absoluto', high: 'Máxima molestia imaginable' },
 };
@@ -227,7 +227,7 @@ export function createTeacherApp(deps) {
     pre: () => {
       if (!familiarized() && !ui.familiarized) return toast('Leé los tres ejemplos de esfuerzo y tocá «Entendido».', 'error');
       if (!effortSet('pre')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
-      if (!fatigueSet('pre')) return toast('Marcá al menos el cansancio de la voz antes de empezar.', 'error');
+      if (!fatigueSet('pre')) return toast('Marcá al menos la fatiga vocal antes de empezar.', 'error');
       if (!deps.samplesDone('PRE')) return toast('Grabá la vocal /a/ y la lectura del texto antes de empezar.', 'error');
       ui.preConfirmed = true;
     },
@@ -246,7 +246,7 @@ export function createTeacherApp(deps) {
     },
     save: () => {
       if (!effortSet('post')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
-      if (!fatigueSet('post')) return toast('Marcá al menos el cansancio de la voz para guardar la jornada.', 'error');
+      if (!fatigueSet('post')) return toast('Marcá al menos la fatiga vocal para guardar la jornada.', 'error');
       if (!deps.samplesDone('POST')) return toast('Grabá la vocal /a/ y la lectura del texto para guardar la jornada.', 'error');
       return run(async () => {
         const workday = await actions.saveWorkday();
@@ -552,6 +552,8 @@ export function createTeacherApp(deps) {
 
   return {
     setView,
+    /** Opens a tab of the teacher view ('score' shows the score loaded from Mi jornada). */
+    showTab: selectTab,
     render,
     toast,
     get view() { return ui.view; },

@@ -13,7 +13,7 @@ import { createIndexedDbRepository } from '../store/workday-repository.js';
 import { createIndexedDbOutbox } from '../store/outbox.js';
 import { createSyncingRepository, enqueueFrames } from '../store/sync-service.js';
 import { syncKey } from '../store/workday-sync.js';
-import { createOptInRepository } from '../store/sync-settings.js';
+import { createOptInRepository, forgetLegacySyncSettings } from '../store/sync-settings.js';
 import { bindAutosaveTriggers, createWorkdayAutosaver, recoverCheckpoints } from '../store/workday-autosave.js';
 import { createBoards } from './boards/boards.js';
 import { preserveRecovery } from '../store/recovery.js';
@@ -30,6 +30,14 @@ import { createIndexedDbFrameStore, withFrameDeletion } from '../store/frame-sto
 import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
 import { createTeacherApp, initialView } from './teacher/teacher-app.js';
+import { createAccountPanel } from './account-panel.js';
+import { createAuthClient } from '../auth/supabase-auth.js';
+import { allowedBoards } from '../auth/access.js';
+import { APP_CONFIG } from '../app-config.js';
+import { createRemoteSource } from '../store/remote-workdays.js';
+import { replayFrames } from '../stats/frame-recompute.js';
+import { exactRecompute } from '../stats/exact-recompute.js';
+import { decodeFrames } from '../store/frame-record.js';
 
 const CATEGORY_LABELS = {
   fonacion_atribuida: 'Fonación atribuida',
@@ -123,6 +131,8 @@ const chart = createLoadChart($('load-chart'), { beta: DEFAULT_MODEL_PARAMS.beta
 let progress = null;
 let busy = false;
 let sessionStartedAt = null;
+/** Random id of the session: the upload key, so it never carries the teacher code (spec §14). */
+let sessionUuid = null;
 let microphoneLabel = '';
 let teacher = null; // teacher view (src/ui/teacher), created once every action exists
 
@@ -212,6 +222,28 @@ function recordScoreFrame({ analysis: a, load, timestamp }) {
   score.invalidate();
 }
 
+/**
+ * Loads a past workday into the score (Partitura), replayed from its frames on this phone or in the
+ * database. Not while a session is running or unsaved, so its live score is never lost.
+ */
+async function openPastScore(w) {
+  if (manager.session && manager.session.mode !== MODES.IDLE) return say('Terminá la sesión en curso para ver la partitura de otra jornada.', 'error');
+  if (hasUnsavedWork({ session: manager.session, workdaySaved })) return say('Guardá la jornada de esta sesión antes de ver la partitura de otra.', 'error');
+  try {
+    const got = await framesOfWorkday(w);
+    if (!got) return say('Esta jornada no tiene datos por trama: no se puede dibujar su partitura.', 'error');
+    resetScore({ distanceDose: null, units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
+    replayFrames(got.header, got.frames, { series: scoreSeries });
+    $('score-empty').hidden = scoreSeries.length > 0;
+    score.invalidate();
+    if (teacher?.view === 'teacher') teacher.showTab('score');
+    else selectTab(1);
+    say(`Partitura de la jornada del ${new Date(w.startedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}.`);
+  } catch (error) {
+    say(`No se pudo cargar la partitura: ${error.code === 'network' ? 'sin conexión' : error.message}`, 'error');
+  }
+}
+
 // ---------- dashboards (Mi jornada, Dirección, Analítica) ----------
 function downloadText(text, fileName, type) {
   const href = URL.createObjectURL(new Blob([text], { type }));
@@ -229,7 +261,27 @@ const outbox = createIndexedDbOutbox();
 // Primary frames of each saved workday (vd-des-frames/1): deleted with their workday, sent
 // after it while the sync is enabled.
 const frameStore = createIndexedDbFrameStore();
-const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, frames: frameStore, onPurged: () => boards.refresh() });
+// Signed-in account (odd/tasks/base-por-roles.md, T2-T3): roles and, for a teacher, the upload.
+const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG.supabaseAnonKey });
+// The 0.9.0 settings kept the school's upload token on the device: it is no longer used.
+forgetLegacySyncSettings();
+/** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
+let currentAccess = null;
+// Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
+// An analyst also reads the workdays of her schools, for Mi jornada and Analítica (T6); RLS decides.
+const remoteWorkdays = createRemoteSource({
+  auth,
+  frames: frameStore,
+  canRead: () => Boolean(currentAccess?.teacher || currentAccess?.analyst),
+  myParticipant: () => currentAccess?.teacher?.participantId ?? null,
+});
+/** Header and decoded frames of a workday: kept on this phone, or downloaded once from the database. */
+async function framesOfWorkday(w) {
+  const kept = await frameStore.get(w.id);
+  if (kept) return { header: kept.header, frames: decodeFrames(kept.header, kept.bytes) };
+  return w.source === 'remote' ? remoteWorkdays.loadFrames(w) : null;
+}
+const syncPanel = createSyncPanel({ $, outbox, repository: localWorkdays, auth, frames: frameStore, onPurged: () => boards.refresh() });
 // A rebuilt record of a saved workday keeps the recovery points recorded after it (hito 10).
 const workdayRepository = withFrameDeletion(preserveRecovery(createOptInRepository({
   repository: localWorkdays,
@@ -237,7 +289,7 @@ const workdayRepository = withFrameDeletion(preserveRecovery(createOptInReposito
     onEnqueued: () => syncPanel.flush(),
     onError: (error) => say(`La jornada quedó guardada en este equipo, pero no se pudo encolar su envío: ${error.message}`, 'error'),
   }),
-  isEnabled: syncPanel.isEnabled,
+  isEnabled: syncPanel.isQueueing,
 })), frameStore);
 // Recovery reminders (hito 10): a notification while the app is open, the in-app message
 // otherwise; the calendar file covers the app being closed.
@@ -266,6 +318,14 @@ const boards = createBoards({
   repository: workdayRepository,
   download: downloadText,
   say,
+  remote: remoteWorkdays,
+  onOpenScore: (w) => openPastScore(w),
+  framesOf: framesOfWorkday,
+  exact: exactRecompute,
+  // Dirección from the database for a signed-in director or analyst (T5): aggregates only.
+  director: () => (currentAccess?.directorSchools.length || currentAccess?.analyst
+    ? { summary: (p) => auth.rest('rpc/director_summary', { method: 'POST', body: { p_school: p.school ?? null, p_week: p.week ?? null, p_units: p.units ?? null, p_dose: p.dose, p_case_threshold: p.caseThreshold } }) }
+    : null),
   reminders: {
     async enable() {
       if (!globalThis.Notification) return 'unsupported';
@@ -278,12 +338,19 @@ const boards = createBoards({
 });
 
 const tabs = [
-  { button: $('tab-btn-live'), panel: $('tab-live') },
-  { button: $('tab-btn-score'), panel: $('tab-score') },
-  { button: $('tab-btn-teacher'), panel: $('tab-teacher'), board: 'teacher' },
-  { button: $('tab-btn-director'), panel: $('tab-director'), board: 'director' },
-  { button: $('tab-btn-analytics'), panel: $('tab-analytics'), board: 'analytics' },
+  { key: 'live', button: $('tab-btn-live'), panel: $('tab-live') },
+  { key: 'score', button: $('tab-btn-score'), panel: $('tab-score') },
+  { key: 'teacher', button: $('tab-btn-teacher'), panel: $('tab-teacher'), board: 'teacher' },
+  { key: 'director', button: $('tab-btn-director'), panel: $('tab-director'), board: 'director' },
+  { key: 'analytics', button: $('tab-btn-analytics'), panel: $('tab-analytics'), board: 'analytics' },
 ];
+/** Tabs the signed-in role may open (src/auth/access.js); signed out: measuring and Mi jornada. */
+let allowed = allowedBoards(null);
+function applyAccess(access) {
+  allowed = allowedBoards(access);
+  tabs.forEach(({ key, button }) => { button.hidden = !allowed.has(key); });
+  if (!allowed.has(tabs[currentTab].key)) selectTab(0);
+}
 let currentTab = 0;
 function selectTab(index) {
   currentTab = index;
@@ -355,7 +422,7 @@ function currentWorkday({ lenient = false } = {}) {
     events: [...workdayEvents, ...detectEvents(scoreSeries)].sort((a, b) => a.t - b.t),
     assessment: assessment.forWorkday(),
   };
-  return buildWorkday({ meta, load: manager.session.load, series: scoreSeries, seconds: secondSeries, startedAt: sessionStartedAt, algorithmVersion: ALGORITHM_VERSION, source: 'live' });
+  return buildWorkday({ meta, load: manager.session.load, series: scoreSeries, seconds: secondSeries, startedAt: sessionStartedAt, sessionUuid: sessionUuid ?? undefined, algorithmVersion: ALGORITHM_VERSION, source: 'live' });
 }
 /** Frame log of a session: how its P_k is built (calibration or own-voice A_0), P_0 and units. */
 function newFrameLog(session, load) {
@@ -378,7 +445,7 @@ async function saveFrames(workday) {
   if (!encoded) return;
   try {
     await frameStore.put({ workdayId: workday.id, ...encoded });
-    if (syncPanel.isEnabled()) {
+    if (syncPanel.isQueueing()) {
       await enqueueFrames(outbox, { workdayId: workday.id, syncKey: syncKey(workday) });
       syncPanel.flush();
     }
@@ -426,7 +493,9 @@ tabs.forEach(({ button }, i) => {
   button.addEventListener('click', () => selectTab(i));
   button.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    const next = (i + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    let next = (i + step) % tabs.length;
+    while (!allowed.has(tabs[next].key)) next = (next + step) % tabs.length;
     selectTab(next);
     tabs[next].button.focus();
   });
@@ -610,7 +679,16 @@ let autosaveWarned = false;
 function startAutosave() {
   autosaveWarned = false;
   autosave = createWorkdayAutosaver({
-    repository: workdayRepository,
+    // A checkpoint also keeps the frames so far, so a session closed without saving keeps them.
+    repository: {
+      ...workdayRepository,
+      async save(workday) {
+        const saved = await workdayRepository.save(workday);
+        const encoded = workday.checkpoint?.status === 'in_progress' ? frameLog?.encode() : null;
+        if (encoded) await frameStore.put({ workdayId: workday.id, ...encoded }).catch(() => {});
+        return saved;
+      },
+    },
     snapshot: () => currentWorkday({ lenient: true }),
     onError(error) {
       if (autosaveWarned) return;
@@ -623,9 +701,16 @@ function startAutosave() {
   });
   autosave.start();
 }
-recoverCheckpoints(workdayRepository)
-  .then((lost) => {
+/** Recovered sessions are re-saved as 'recovered'; once the account is known, so they are queued when it uploads. */
+const recoverLostSessions = () => recoverCheckpoints(workdayRepository)
+  .then(async (lost) => {
     if (lost.length === 0) return;
+    if (syncPanel.isQueueing()) {
+      for (const w of lost) {
+        if (await frameStore.get(w.id)) await enqueueFrames(outbox, { workdayId: w.id, syncKey: syncKey(w) });
+      }
+      syncPanel.flush();
+    }
     const at = (w) => new Date(w.checkpoint.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     say(`Se recuperó${lost.length > 1 ? 'n' : ''} ${lost.map((w) => `${w.id} (autoguardada ${at(w)})`).join(', ')}: la sesión se cerró sin guardar. Ya aparece en los tableros.`);
     boards.refresh();
@@ -656,6 +741,7 @@ async function startSession() {
     frameLog = newFrameLog(manager.session, load);
     chart.reset({ beta: load.params.beta });
     sessionStartedAt = new Date();
+    sessionUuid = globalThis.crypto?.randomUUID?.();
     resetScore(load, sessionStartedAt);
     workdayEvents = [];
     openGap = null;
@@ -883,13 +969,38 @@ teacher = createTeacherApp({
   boards,
   repository: workdayRepository,
   outbox,
-  isSyncEnabled: syncPanel.isEnabled,
+  isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
   onScoreShown: () => score.refresh(),
   getEvents: () => workdayEvents,
   getStartedAt: () => sessionStartedAt,
 });
 $('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
+
+// ---------- account and role (odd/tasks/base-por-roles.md, T2) ----------
+applyAccess(null);
+const account = createAccountPanel({
+  auth,
+  $,
+  buttons: [$('account-btn'), $('t-account-btn')],
+  onAccess: (access) => {
+    currentAccess = access;
+    applyAccess(access);
+    boards.refresh();
+    return syncPanel.setAccess(access);
+  },
+  onSignOut: async () => {
+    await remoteWorkdays.forget(); // frames of the database do not stay on a device after sign-out
+    await syncPanel.signedOut();
+  },
+});
+// Lost sessions are recovered once the account is known (so they are queued when she uploads),
+// or after 10 s if the start hangs, never later.
+const ACCOUNT_WAIT_MS = 10 * 1000;
+Promise.race([
+  account.start().catch((error) => say(error.message, 'error')),
+  new Promise((resolve) => { setTimeout(resolve, ACCOUNT_WAIT_MS); }),
+]).finally(recoverLostSessions);
 teacher.setView(initialView());
 
 populateDevices().catch((error) => say(error.message, 'error'));

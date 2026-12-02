@@ -2,8 +2,8 @@
 
 **Documento de especificaciones del sistema**  
 **Versión del sistema:** 0.9.0  
-**Versión del documento:** 1.1  
-**Fecha:** 2026-11-27 (primera versión: 2026-11-04, sistema 0.3; el nombre del archivo conserva ese origen)  
+**Versión del documento:** 1.2  
+**Fecha:** 2026-11-28 (primera versión: 2026-11-04, sistema 0.3; el nombre del archivo conserva ese origen)  
 **Estado:** Prototipo experimental sujeto a identificación paramétrica y validación experimental
 
 ## 1. Descripción general
@@ -574,9 +574,21 @@ Las jornadas se exportan e importan como JSON (`vd-des-workdays/1`) para reunir 
 
 Vista del docente para una jornada elegida: fonación, tiempo observado, porcentaje de fonación, dosis de la jornada frente a su propia mediana, EVA pre y post, dosis acumulada y tasa por minuto con los eventos marcados, la recuperación después de la jornada (registro de la EVA en cada horario fijo, R(t), T₅₀, T₉₀ y AUC_F; §24) y la lista de eventos.
 
+Con una cuenta de docente (sus jornadas) o de analista (las de sus escuelas, solo para leer), la lista junta las jornadas del celular con las de la base que no están en él (de otro celular o anteriores a un borrado). Las de la base se rearman al leerlas: las dosis, H, la carga por minuto, F0, el nivel y los avisos automáticos se recalculan desde sus tramas con las reglas del motor, y las encuestas, la recuperación y las actividades se leen de sus tablas. Las tramas se bajan una sola vez y quedan en el celular; una jornada cuyas tramas todavía no llegaron completas se cuenta en un aviso y aparece cuando llegan. La recuperación de una jornada que está solo en la base se escribe directamente en ella. «Ver partitura» dibuja en la partitura una jornada pasada, reproducida trama por trama; no se puede durante una sesión ni antes de guardarla.
+
 ### 12.4 Dirección
 
-Vista preventiva por escuela y semana. Los docentes aparecen solo por código, y **cualquier grupo de menos de 3 docentes se oculta** (aulas en el mapa y en la tabla, y la vista completa si la escuela tiene menos de 3 docentes esa semana). Incluye: KPI con variación respecto de la semana anterior; mapa de calor aula × día con la dosis media (rampa azul de un solo tono y el valor en cada celda); docentes con EVA pre media ≥ 30; carga por aula con su estado frente a los niveles de acción; distribución de la EVA pre y post; percentiles 10, 50 y 90 de la EVA pre por día; y la jornada de un docente con sus eventos, sujeta a autorización.
+Vista preventiva por escuela y semana, **solo con agregados**: nunca muestra el código de un docente ni un dato de menos de 3 docentes que tengan ese valor. La calcula la base (`public.director_summary`, §14.1) y la directora recibe solo el resumen, nunca filas de jornadas. Incluye:
+
+- cantidad de docentes y de jornadas de la semana; si son menos de 3 docentes, solo eso, con un aviso de privacidad;
+- dosis media y fatiga post media, con la variación respecto de la semana anterior (cada promedio exige 3 docentes con ese dato, también el de la semana anterior);
+- cantidad de docentes con EVA pre media ≥ 30, sin nombres;
+- mapa de calor aula × día con la dosis media: el aula necesita 3 docentes en la semana y cada celda 3 docentes con dosis ese día;
+- carga por aula con su zona (baja, media o alta) frente a los niveles de acción provisionales. Los niveles no se muestran ni salen de la base, porque cada corte es la dosis de alguna jornada;
+- distribución de la EVA pre y post;
+- percentiles 10, 50 y 90 de la EVA pre por día, solo los días con 5 docentes o más con ese dato (con 3 valores, los tres percentiles devuelven los valores).
+
+La misma cuenta está escrita en JavaScript (`src/stats/director-summary.js`) para los datos simulados, y un test exige que las dos den el mismo resultado.
 
 ### 12.5 Analítica
 
@@ -591,6 +603,10 @@ Vista de investigación sobre todas las jornadas disponibles. El **desenlace** s
 - niveles de acción provisionales: C1 = corte de Youden y C2 = menor corte con especificidad ≥ 0,90, con zonas baja, media y alta, siempre con ícono y texto;
 - recálculo desde la serie por segundo (ver abajo);
 - exportación de los resúmenes en CSV.
+
+**Jornadas de la base.** Con la cuenta de analista, Analítica suma a las jornadas del navegador las de las escuelas que tiene asignadas, rearmadas desde sus tramas como en Mi jornada (§12.3). La serie por segundo ya no se envía: se rearma desde las tramas al leerlas.
+
+**Recálculo exacto desde las tramas.** Un botón recorre trama por trama cada jornada a la vista con los parámetros de los deslizadores, el exponente q de I = (P/P₀)^q (1 a 4) y la referencia A₀ de la voz propia multiplicada por un factor (0,5 a 2); las jornadas calibradas o en unidades relativas conservan su escala. Da la misma tabla de ρ, AUC y diferencia con D₀. Tarda alrededor de un segundo por jornada de 6 h, por eso corre a pedido y no con los deslizadores.
 
 **Recálculo desde la serie por segundo.** Las jornadas que tienen `perSecond` (§14.1) se recalculan en el navegador con un deslizador por parámetro, agrupados por familia. Los rangos son los de búsqueda del documento de parámetros de f(H) (§2 y §16), ampliados para incluir los valores del motor; cada deslizador empieza en el valor con el que el motor midió las jornadas (§11.6, `DEFAULT_MODEL_PARAMS`), así que de entrada el recálculo reproduce las dosis guardadas:
 
@@ -622,7 +638,7 @@ Las AUC son aparentes (misma muestra); la validación agrupada por docente, los 
 
 La docente usa una vista propia, pensada para el celular, con el mismo motor de medición que la vista técnica. Se abre sola en pantallas de hasta 760 px de ancho; el botón «Vista técnica» / «Vista docente» cambia de una a otra y la elección queda guardada en el navegador. La vista técnica conserva la calibración acústica, la dosis de distancia, el umbral de similitud, la exportación del CSV y los tableros de Dirección y Analítica.
 
-**Recorrido guiado**, una pantalla por vez, con el avance marcado arriba: datos (códigos seudónimos, que se recuerdan), micrófono (diadema a 2–3 cm de la boca), silencio del ambiente (5 s), reconocimiento de la voz (15 s: primero voz normal y, desde la mitad, voz de clase; si la app reconoce menos del 60 % de la voz de prueba, se ofrece repetir o seguir), voz habitual (lectura del texto estándar, 30 s; no hace falta si la sesión está calibrada), y cómo está la voz antes de empezar, en el orden del protocolo de §23.1: primero las pruebas acústicas, obligatorias porque son el dato objetivo de la voz (/a/ sostenida y lectura del texto estándar, que se muestra en la misma pantalla); después el esfuerzo (Borg CR10, eligiendo una de las diez frases; obligatorio), el cansancio de la voz (EVA, obligatoria) y la sequedad y la molestia (EVA), cada una con su consigna y los textos de los extremos de la hoja de respuesta. La primera vez, antes de todo, se muestran los tres ejemplos de referencia del esfuerzo. Después viene el inicio.
+**Recorrido guiado**, una pantalla por vez, con el avance marcado arriba: datos (códigos seudónimos, que se recuerdan), micrófono (diadema a 2–3 cm de la boca), silencio del ambiente (5 s), reconocimiento de la voz (15 s: primero voz normal y, desde la mitad, voz de clase; si la app reconoce menos del 60 % de la voz de prueba, se ofrece repetir o seguir), voz habitual (lectura del texto estándar, 30 s; no hace falta si la sesión está calibrada), y cómo está la voz antes de empezar, en el orden del protocolo de §23.1: primero las pruebas acústicas, obligatorias porque son el dato objetivo de la voz (/a/ sostenida y lectura del texto estándar, que se muestra en la misma pantalla); después el esfuerzo (Borg CR10, eligiendo una de las diez frases; obligatorio), la fatiga vocal (EVA, obligatoria) y la sequedad y la molestia (EVA), cada una con su consigna y los textos de los extremos de la hoja de respuesta. La primera vez, antes de todo, se muestran los tres ejemplos de referencia del esfuerzo. Después viene el inicio.
 
 **Durante la jornada**: tiempo transcurrido; estado de la medición (micrófono, señal y voz reconocida en los últimos 10 s); tiempo y porcentaje hablado; pausa actual; F0 actual y su mediana del día; volumen en dB respecto de la voz habitual (dB SPL si la sesión está calibrada); carga acumulada (`D_0`, en vibraciones ponderadas por el volumen) y su comparación con la propia historia; «Marcar qué estoy haciendo» (explicando, llamando la atención, actividad grupal, recreo u otra), pausa y fin.
 
@@ -630,7 +646,7 @@ La docente usa una vista propia, pensada para el celular, con el mismo motor de 
 
 **La actividad la marca la docente.** La app no la detecta: los eventos automáticos (§12.2) describen el patrón acústico, no la actividad.
 
-**Al terminar**: el mismo orden que al empezar, sin los ejemplos de referencia: las dos pruebas acústicas con el texto a la vista (obligatorias), el esfuerzo (Borg CR10, obligatorio), el cansancio de la voz (EVA, obligatoria), la sequedad y la molestia, y guardado. Una muestra rechazada por calidad no cuenta: hay que repetirla; una guardada con advertencia sí cuenta. En la vista técnica las pruebas acústicas y el esfuerzo no son obligatorios: si faltan, al iniciar o al guardar la jornada se avisa y se puede seguir. El resumen muestra duración, tiempo hablado, F0 mediana, cambio de fatiga, la comparación de la jornada, lo que marcó y el estado del envío, dicho como es: «guardada solo en este celular» si el envío no está activado; si lo está, «pendiente de envío» (se manda sola cuando hay conexión, por HTTPS, el resumen y los datos por trama, sin audio), «enviada» o «la base del estudio no la aceptó».
+**Al terminar**: el mismo orden que al empezar, sin los ejemplos de referencia: las dos pruebas acústicas con el texto a la vista (obligatorias), el esfuerzo (Borg CR10, obligatorio), la fatiga vocal (EVA, obligatoria), la sequedad y la molestia, y guardado. Una muestra rechazada por calidad no cuenta: hay que repetirla; una guardada con advertencia sí cuenta. En la vista técnica las pruebas acústicas y el esfuerzo no son obligatorios: si faltan, al iniciar o al guardar la jornada se avisa y se puede seguir. El resumen muestra duración, tiempo hablado, F0 mediana, cambio de fatiga, la comparación de la jornada, lo que marcó y el estado del envío, dicho como es: «guardada solo en este celular» si el envío no está activado; si lo está, «pendiente de envío» (se manda sola cuando hay conexión, por HTTPS, el resumen y los datos por trama, sin audio), «enviada» o «la base del estudio no la aceptó».
 
 **Partitura** simplificada: cuándo habló, volumen de la voz y carga acumulada, con explicaciones en lenguaje llano, más la lista de lo que marcó. **Mi jornada** muestra la jornada elegida (carga acumulada, recuperación con avisos y calendario de §24, y eventos) y la lista de jornadas guardadas en el celular con su estado de envío.
 
@@ -685,111 +701,34 @@ La conservación de scores continuos permite recalcular decisiones con nuevos um
 - La plantilla debe considerarse un dato sensible.
 - Para investigación con personas se requiere consentimiento informado y revisión ética.
 - La base analítica debe utilizar identificadores codificados.
-- Las jornadas guardadas contienen solo resúmenes y códigos, quedan en el navegador del equipo y se pueden exportar o borrar desde la barra de datos.
-- Los tableros nunca muestran nombres y ocultan los grupos de menos de 3 docentes.
+- Las jornadas guardadas contienen códigos, resúmenes y sus datos por trama (sin audio); quedan en el navegador del equipo y se pueden exportar o borrar desde la barra de datos. Las tramas bajadas de la base se borran del equipo al cerrar la sesión.
+- Los tableros nunca muestran nombres, y Dirección no muestra ningún dato de menos de 3 docentes con ese valor (§12.4).
 
-### 14.1 Envío opcional a una base analítica
+### 14.1 Base del estudio por roles
 
-El envío de resúmenes a una base de datos que alimente un tablero analítico es **optativo y está desactivado por defecto**. Se activa en cada equipo (*opt-in*), solo con consentimiento informado y con la aprobación ética del protocolo que lo prevea. Sin esa activación, nada sale del navegador.
+Diseño completo y decisiones: `odd/tasks/base-por-roles.md`. Esquema: `supabase/schema.sql`.
 
-**Consentimiento en la app.** El panel de envío muestra la sección de datos del consentimiento: qué se mide, qué se registra, qué no se registra nunca, qué se envía, para qué se usa, conservación, acceso y retiro. La casilla «Leí esta sección y acepto…» es la que activa el envío: sin ella no se puede activar. Se guarda en el navegador, con la configuración, la versión aceptada (`vd-consent-datos-v2`, `CONSENT_VERSION` en `src/store/sync-settings.js`) y la fecha. Destildarla y guardar retira el consentimiento: el envío se detiene y la aceptación se borra. Una configuración guardada antes del consentimiento, o con una versión anterior, se carga desactivada hasta que se acepte la versión vigente. Cambiar lo que la app registra o envía exige una versión nueva del texto. Conservación: mientras dure el proyecto y hasta 10 años después de su finalización, para reanalizar las jornadas con nuevos modelos; después se borran. Contacto: el equipo entrega por escrito el nombre, el correo y el teléfono del responsable del estudio (la v1 tenía ambos campos por completar).
+**Qué guarda la base.** Solo lo que se mide o se declara en cada jornada, identificado con códigos: la jornada (docente, escuela, aula, fecha, inicio, duración, equipo, versión, referencia A₀ y estado del micrófono), las **tramas primarias** (`vd-des-frames/1`, ver abajo), las encuestas PRE y POST (`self_reports`), la recuperación (`recovery_points`), las actividades que marca la docente (`workday_events`) y los resultados de las pruebas de voz (`voice_tests`; su audio se borra en el celular y no se pueden recalcular). Nunca audio ni la plantilla de la voz. Las dosis, H, la carga por minuto y los avisos automáticos no se guardan: cada tablero los calcula al leer, desde las tramas. La única excepción es `workday_metrics`, una caché de los resultados de cada jornada para Dirección (§12.4), que se puede borrar y regenerar desde las tramas; Analítica no la usa.
 
-**Qué se envía.** El resumen de la jornada (`vd-des-workday/1`) y, después de él, sus datos primarios por trama (`vd-des-frames/1`, ver abajo). El contrato del resumen es una lista cerrada de campos (`SYNC_FIELDS`, `src/store/workday-sync.js`):
+**Roles.** Cada persona entra con su correo y un enlace que le llega, sin contraseña. El responsable del estudio da de alta las cuentas, los códigos y los roles desde la consola de Supabase; los registros abiertos están desactivados. Las reglas de la base (RLS) deciden qué lee cada rol, aunque alguien la consulte por fuera de la app:
 
-- identificación: `schema`, `id` y, si existen, `sessionUuid` y `deviceId`;
-- códigos seudónimos: `participantId`, `schoolId`, `classroom`;
-- jornada: `date`, `startedAt`, `durationS`, `phonationS`, `validRatio`;
-- carga: `doses`, `hMax`, percentiles de `f0` y `level`, `units`, `ownVoiceRefDbfs`, `ownVoiceRef`, `capture`, `timeline` (dosis por minuto), `perSecond` (serie por segundo, ver abajo);
-- contexto: `events` (incluidas las interrupciones de captura), `fatigue` (con `recovery` si se registró), `assessment` (EVA y medidas PRE–POST, sin audio);
-- procedencia: `algorithmVersion`, `source` y, si corresponde, `checkpoint`.
+| Rol | Lee | Escribe |
+|---|---|---|
+| Docente | sus jornadas y todo lo que cuelga de ellas | sus jornadas, tramas y recuperación, solo con el consentimiento vigente; su aceptación o retiro del consentimiento |
+| Directora | ninguna fila de jornadas: solo el resumen agregado de Dirección (y su propio rol y escuela) | nada |
+| Analista | las jornadas de sus escuelas (o de todas) | nada |
 
-Todo campo fuera de la lista se descarta al armar el envío y se rechaza al recibirlo.
+Las pantallas siguen al rol: medir, la partitura y Mi jornada para todos; Dirección para directoras y analistas; Analítica solo para analistas. La URL de Supabase y la clave pública están en `src/app-config.js`; la clave secreta nunca va a la app.
 
-**Qué no se envía nunca.**
+**Envío.** Lo hace la docente con su cuenta, a `public.submit_workday` (formato `vd-des-upload/2`, `src/store/upload-contract.js`) y después las tramas en partes a `public.submit_frames`. Va por la cola de envío del celular, con reintentos: los errores de red, de sesión vencida o del servidor se reintentan; un rechazo de la base se marca como rechazado. Cada sesión usa una clave de envío al azar (`sessionUuid`), que no contiene el código de la docente. La jornada queda también en el celular. Las sesiones cerradas sin guardar conservan sus tramas en el autoguardado y se envían cuando se sabe quién es la cuenta.
 
-- Audio, ni crudo ni filtrado.
-- El CSV por trama completo (§13): solo se exporta a mano. De cada trama se envían únicamente los datos primarios de `vd-des-frames/1`.
-- La plantilla del hablante (prototipos, distancias, rango de F0 del enrolamiento).
-- Nombres ni datos de contacto.
+**Consentimiento.** El panel de envío muestra la sección de datos del consentimiento (versión `vd-consent-datos-v3`, `CONSENT_VERSION`). Tildar la casilla registra la aceptación en la base y activa el envío; destildarla lo retira y lo detiene. La base exige un consentimiento vigente de la misma versión para cada escritura de la docente. El celular recuerda el último consentimiento confirmado, para seguir poniendo en la cola lo que se guarda sin conexión; lo olvida al retirarlo, al cerrar la sesión o si la base dice que no hay. Cambiar lo que la app registra o envía exige una versión nueva del texto.
 
-Como resguardo, el contrato rechaza cualquier arreglo de más de 100 valores numéricos fuera de la línea de tiempo por minuto, que tiene como máximo 1440 valores, y de la serie por segundo, que tiene como máximo 86 400.
+**Retiro.** `public.withdraw_participant(código)`, solo con la clave de servicio, borra todas las jornadas de ese código y lo que cuelga de ellas, y marca sus consentimientos como retirados.
 
-**Serie por segundo (`perSecond`).** Campo optativo; las jornadas anteriores no lo tienen y siguen siendo válidas. Por cada segundo de tiempo medido guarda dos números:
+**Datos primarios por trama (`vd-des-frames/1`).** Por cada trama: nivel de la RMS (20·log10, pasos de 0,005 dB), F0 (pasos de 0,1 Hz), las marcas V, W, Q y Φ, la categoría y el SNR; 6 bytes por trama. Por sesión: duración de trama, frecuencia de muestreo, pausas, escala de presión (coeficiente de calibración o A₀ de la voz propia), P₀, unidades y versión del algoritmo. Se comprimen con gzip y viajan en partes de menos de 2 MB. `src/stats/frame-recompute.js` las reproduce con las reglas del motor: con los parámetros de la grabación da las dosis guardadas; con otros, otra A₀ u otro q, lo que el motor hubiera dado.
 
-- `phonation[k]`: segundos fonados en ese segundo (Φ·Δt), entre 0 y 1;
-- `f0I[k]`: F0·I medio durante esa fonación (0 si no hubo), con la misma I_k del motor.
-
-`phonation[k] × f0I[k]` es la dosis sin memoria D₀ de ese segundo, así que con la serie se pueden recalcular las dosis con otros parámetros sin volver a grabar. Los segundos cuentan tiempo medido: las pausas de la sesión no agregan segundos, igual que en el motor, donde H no evoluciona mientras la sesión está en pausa. A 1 Hz la serie no puede contener audio. Una jornada de 8 h ocupa unos 0,4 MB; el servidor acepta como máximo 86 400 segundos por serie, con los dos arreglos del mismo largo.
-
-**Qué jornadas se envían.** Solo las guardadas y las recuperadas tras un cierre inesperado; estas llegan marcadas con `checkpoint.status = recovered`. Una sesión en curso (`in_progress`) nunca se envía.
-
-**Identidad y duplicados.**
-
-- `sessionUuid` es un UUID aleatorio de la sesión y es la clave de idempotencia: reenviar la misma jornada la reemplaza, no la duplica. Si falta, se usa `id`.
-- `deviceId` es un identificador aleatorio de la instalación, nunca un identificador del hardware.
-- Ambos campos son optativos y no cambian la versión del esquema: los registros anteriores siguen siendo válidos.
-
-**Formato.** El envío usa el mismo sobre que la exportación JSON (`vd-des-workdays/1`: `format`, `exportedAt`, `workdays`), así que un archivo exportado a mano y un envío se cargan igual. Para el servidor se publica un JSON Schema del registro (`WORKDAY_SYNC_JSON_SCHEMA`). La referencia es el validador `validateSyncRecord`, que además aplica el resguardo contra contenido de audio.
-
-**En la base analítica.**
-
-- Se usan solo códigos.
-- Los tableros mantienen la supresión de grupos de menos de 3 docentes.
-- Se debe poder borrar todo lo asociado a un código si la persona retira su consentimiento.
-- El transporte (HTTP, autenticación) y el proveedor quedan fuera de este contrato.
-
-**Cola de envío y reintentos.** La versión 2 de la base local agregó el almacén `outbox` (la versión 3 agrega `frames`, ver «Datos primarios por trama»). La migración desde la versión 1 solo crea ese almacén y conserva intactas las jornadas guardadas. Si otra pestaña tiene abierta la versión anterior, se pide cerrarla y recargar.
-
-- Al guardar una jornada final medida en el equipo (`source = live`), ya sea con «Guardar jornada» o al cerrar el autoguardado, se encola su registro de envío.
-- También se encolan las jornadas recuperadas.
-- No se encolan los autoguardados en curso ni las jornadas importadas o de demostración.
-- Si falla el encolado, el guardado local sigue siendo válido: se avisa y la jornada queda en el equipo.
-- El servicio de envío (`src/store/sync-service.js`) toma de a una las jornadas pendientes cuyo turno llegó, solo con conexión, y nunca hace dos rondas a la vez.
-- Ante un error transitorio reintenta con espera exponencial: base × 2^(intento − 1), con un máximo; por defecto, 30 s y 1 h. Le suma una variación aleatoria entre la mitad y el total, para que los equipos no reintenten todos juntos.
-- Si el servidor rechaza el registro de forma definitiva, deja de reintentar y lo marca como rechazado.
-- Al recibir un registro nuevo de la misma sesión, el anterior se reemplaza y los reintentos vuelven a cero.
-- Borrar una jornada local, o todas desde la barra de datos, cancela también sus envíos pendientes: lo que se borra no se sube.
-- Cada comprobación sobre la cola o sobre el resumen local se hace en el mismo paso que la escritura (una sola transacción), así que un guardado de la misma sesión durante un envío nunca se pierde ni se borra.
-
-**Borrado local tras el envío.** El resumen local se borra solo cuando el servidor confirma el envío, y solo si sigue siendo exactamente el registro enviado. Si cambió mientras se enviaba, se conserva y se envía la versión nueva. Con el envío pendiente, fallido o rechazado, el resumen y su lugar en la cola se conservan. Las jornadas enviadas y borradas dejan de verse en los tableros locales: desde ese momento se consultan en el tablero de la base analítica. El borrado se puede desactivar (`purgeAfterSync: false`).
-
-**Transporte a Supabase.** El backend de referencia es Supabase (Postgres). Se accede con `fetch` directo, sin SDK (`src/store/supabase-transport.js`).
-
-- **Envío:** cada jornada se envía con un `POST` a la función `upsert_workdays(payload jsonb)`, con el sobre `vd-des-workdays/1`. El encabezado lleva la clave pública *anon* del proyecto y un **token de subida** (`x-upload-token`).
-- **Errores sin reintento:** 400, 401, 403, 404, 409, 413 y 422 marcan el error como permanente, y la jornada queda en estado `rejected` en la cola.
-- **Errores con reintento:** 408, 425, 429, los 5xx, la falta de conexión y el tiempo agotado (15 s por defecto) se reintentan con la espera del servicio de envío.
-- **Mensajes de error:** nunca incluyen el token ni la clave.
-- **Sin configuración, no hay envío:** el transporte no tiene dirección ni credenciales por defecto. Las credenciales nunca se guardan en el repositorio; se cargan en cada equipo al activar el envío (F3).
-
-**Base de datos de referencia (`supabase/workday_sync.sql`).**
-
-- **Tabla:** `workday_sync` tiene una fila por clave de sincronización (`sessionUuid`, o `id` si falta), columnas para filtrar (escuela, docente, aula, fecha, unidades, versión) y el resumen completo en `record`.
-- **Idempotencia:** la función hace *upsert* por esa clave, así que un reintento o una versión nueva de la misma sesión reemplaza la fila y no la duplica.
-- **Controles de la función:**
-  - valida el token contra su hash SHA-256 en `upload_tokens`;
-  - solo acepta jornadas de la escuela del token;
-  - aplica la misma lista cerrada de campos que el cliente;
-  - rechaza las sesiones en curso;
-  - nunca sobrescribe la fila de otra escuela.
-- **Acceso:** los roles `anon` y `authenticated` no tienen permisos directos sobre las tablas. Quienes analizan leen por RLS, limitados a su escuela (`analysts`).
-- **Retiro del consentimiento:** la función `delete_participant_workdays` borra todo lo de un código, también sus datos por trama (se borran en cascada con su jornada). Solo puede usarla el rol de servicio.
-
-**Datos primarios por trama (`vd-des-frames/1`).** Para poder recalcular las dosis con otros parámetros, otra A₀ u otro exponente q sin volver a medir (documento «05 - Recalibración de los parámetros»), cada jornada guarda, además del resumen, los datos primarios de cada trama analizada (unas 23 por segundo):
-
-| Dato | Resolución |
-|---|---|
-| Nivel: 20·log10 de la RMS digital | 0,005 dB |
-| F0 | 0,1 Hz (0 si no hay) |
-| Decisiones V, W, Q y Φ | 0 o 1 |
-| Categoría de la trama | una de las cinco categorías de clasificación |
-| SNR | 1 dB |
-
-Por sesión se guardan la duración de trama, la frecuencia de muestreo, el tamaño de trama, las pausas (índice de trama y segundos), cómo se pasa de la RMS a la presión (coeficiente de calibración, o la RMS A₀ de la voz habitual), P₀, las unidades y la versión del algoritmo. No hay audio, espectro, plantilla del hablante ni el nombre del micrófono (puede contener nombres de personas). Son 6 bytes por trama: unos 4 MB por 8 h antes de comprimir y, en el peor caso, unos 3,3 MB comprimidos y en base64.
-
-- **En el celular:** al guardar la jornada, sus tramas quedan en el almacén `frames` de IndexedDB (esquema v3). Se borran con la jornada y con «Borrar jornadas». Las jornadas autoguardadas y recuperadas tras un cierre inesperado no tienen tramas: solo se guardan al guardar la jornada.
-- **Envío:** solo con el envío activado. Las tramas salen después de su jornada, en partes de menos de 2 MB (`vd-des-frames-part/1`) a la función `upload_workday_frames`, que valida el mismo token y que la jornada ya esté recibida y sea de la escuela del token. Se guardan en `workday_frames`, una fila por parte, con clave (clave de envío, parte): reenviar reemplaza, no duplica. Si falla una parte, el reintento sigue desde esa parte. Confirmado el envío, se borran del celular. Si el servidor rechaza la jornada, sus tramas quedan rechazadas con ella (el panel las cuenta aparte) y no se intentan enviar; siguen en el celular, y volver a guardar la jornada encola las dos de nuevo.
-- **Recálculo:** `src/stats/frame-recompute.js` recorre las tramas con las mismas reglas del motor. Con los parámetros de la grabación reproduce las dosis guardadas: la diferencia sale solo del redondeo del nivel, como mucho 0,06 % por trama y del orden de 1e-6 en una jornada con niveles variados. Permite cambiar los parámetros de f(H), A₀ y q (I = (P/P₀)^q).
-- **Consentimiento:** el texto del consentimiento debe decir que, además del resumen, se envían el nivel y la F0 de cada trama, sin audio.
+**Migración desde 0.9.0.** `supabase/schema.sql` crea todo con nombres nuevos, así que convive con los objetos de 0.9.0. Cuando la app nueva esté publicada, `supabase/drop_v1.sql` (a mano) borra el envío viejo por token de escuela. La app borra del celular la configuración de 0.9.0, con su token.
 
 ## 15. Instalación y ejecución
 
@@ -917,6 +856,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 | 2026-11-25 | Referencia vocal estandarizada (§10.1): paso propio de 30 s de lectura del texto estándar en voz habitual, obligatorio sin calibración; `A_ref` = mediana de la fonación aceptada, con P10 y P90; `ownVoiceRef` y `capture` (estado del control automático de ganancia, supresión de ruido y cancelación de eco) en la jornada, los parámetros del CSV y el contrato de envío (§14.1). Hay que volver a ejecutar `supabase/workday_sync.sql` antes de enviar jornadas 0.9.0 |
 | 0.9.0 (sin cambio de número) | 2026-11-25 | Recuperación después de la jornada (§24) con avisos; vista docente para el celular (§12.6) |
 | 0.9.0 (sin cambio de número) | 2026-11-27 | Pruebas de voz obligatorias; esfuerzo con Borg CR10 (§23.1); serie por segundo `perSecond` y recálculo en Analítica con valores iniciales del motor (§12.5); datos primarios por trama `vd-des-frames/1` y su envío (§14.1); consentimiento de datos en la app (`vd-consent-datos-v2`). Documento 1.1 |
+| 0.9.0 (sin cambio de número) | 2026-11-28 | Base del estudio por roles (§14.1): inicio de sesión con enlace por correo; docente, directora y analista con reglas en la base; envío con la cuenta de la docente (`vd-des-upload/2`) sin valores calculados, salvo la caché de Dirección; consentimiento `vd-consent-datos-v3` en la base; Mi jornada y Partitura desde la base (§12.3); Dirección solo con agregados de 3 docentes o más con dato (§12.4); Analítica desde la base con recálculo exacto desde las tramas, A₀ y q (§12.5). Documento 1.2 |
 
 ## 23. Evaluación acústica PRE–POST
 
@@ -937,10 +877,10 @@ En PRE y en POST se repite exactamente lo mismo: las mismas preguntas, la misma 
 1. Vocal /a/ sostenida, cómoda, a tono y volumen habituales: toma de 5 s.
 2. Lectura del texto estándar en voz de clase: toma de 25 s. El texto lleva unos 20 s y el silencio final se descarta como pausa.
 3. Esfuerzo para producir la voz: escala Borg CR10 adaptada (abajo).
-4. Cansancio de la voz: EVA 0–100, de «Voz completamente descansada» a «Máximo cansancio vocal imaginable».
+4. Fatiga vocal: EVA 0–100, de «Sin fatiga vocal» a «Máxima fatiga vocal imaginable» (el protocolo decía «Cansancio de la voz», de «Voz completamente descansada» a «Máximo cansancio vocal imaginable»; cambiado el 2026-11-29 para usar el mismo término en la app, la hoja impresa y el análisis).
 5. Sequedad de la garganta (EVA 0–100, de «Garganta nada seca / bien hidratada» a «Máxima sequedad imaginable») y molestia o irritación en la garganta (EVA 0–100, de «Ninguna molestia / Nada en absoluto» a «Máxima molestia imaginable»).
 
-Las preguntas siguen el protocolo del proyecto (guion del evaluador y hoja de respuesta): se responden una vez por momento, después de las dos tareas, en ese orden y con su consigna en pantalla cada vez. La consigna del esfuerzo dice que se califica cuánto cuesta emitir el sonido, no qué tan fuerte suena la voz ni el cansancio general; la de la fatiga pide dejar de lado el esfuerzo recién calificado. Como en la app la docente responde sola, la consigna del esfuerzo dice «elegí la frase» donde el guion del evaluador dice «señalame o decime la frase».
+Las preguntas siguen el protocolo del proyecto (guion del evaluador y hoja de respuesta): se responden una vez por momento, después de las dos tareas, en ese orden y con su consigna en pantalla cada vez. La consigna del esfuerzo dice que se califica cuánto cuesta emitir el sonido, no qué tan fuerte suena la voz ni la fatiga general; la de la fatiga pide dejar de lado el esfuerzo recién calificado. Como en la app la docente responde sola, la consigna del esfuerzo dice «elegí la frase» donde el guion del evaluador dice «señalame o decime la frase».
 
 **Esfuerzo (Borg CR10 adaptada).** La persona elige una de diez frases, sin ver números, y la app guarda el valor de la clave del protocolo:
 
