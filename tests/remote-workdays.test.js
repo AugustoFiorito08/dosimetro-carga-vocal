@@ -88,6 +88,9 @@ describe('workdays read from the database', () => {
     assert.equal(w.source, 'remote');
     assert.equal(w.units, 'normalized');
     near(w.ownVoiceRefDbfs, 20 * Math.log10(0.04));
+    assert.equal('ownVoiceBaseline' in w, false, 'workdays before the stable reference have none');
+    const withBaseline = remoteRecord({ ...entry, row: { ...entry.row, own_voice_baseline: { levelDbfs: -28, cvPct: 3 } } }, header, replayFrames(header, frames));
+    assert.deepEqual(withBaseline.ownVoiceBaseline, { levelDbfs: -28, cvPct: 3 });
     near(w.durationS, 3000 * DT);
     near(w.phonationS, 2000 * DT);
     assert.ok(w.doses.none > 0 && w.doses.linear > w.doses.none);

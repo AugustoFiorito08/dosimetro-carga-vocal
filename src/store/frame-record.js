@@ -128,8 +128,10 @@ export function validateFramesHeader(h) {
   const p = h.pressureScale;
   const scaleOk = p && PRESSURE_MODES.includes(p.mode)
     && (p.mode === 'calibrated' ? positive(p.coefficient) : p.mode === 'own_voice' ? positive(p.a0Rms) : true)
-    && Object.keys(p).every((k) => ['mode', 'coefficient', 'a0Rms'].includes(k));
-  if (!scaleOk) throw new RangeError('pressureScale must be { mode: calibrated, coefficient } | { mode: own_voice, a0Rms } | { mode: relative }');
+    // a0DailyRms (decision 2): the daily reading, when the doses use the stable a0Rms of the enrolment
+    && (p.a0DailyRms === undefined || (p.mode === 'own_voice' && positive(p.a0DailyRms)))
+    && Object.keys(p).every((k) => ['mode', 'coefficient', 'a0Rms', 'a0DailyRms'].includes(k));
+  if (!scaleOk) throw new RangeError('pressureScale must be { mode: calibrated, coefficient } | { mode: own_voice, a0Rms, a0DailyRms? } | { mode: relative }');
   if (!positive(h.referencePressure)) throw new RangeError('referencePressure must be positive');
   if (!['calibrated', 'normalized', 'relative'].includes(h.units)) throw new RangeError(`unknown units ${h.units}`);
   if (typeof h.algorithmVersion !== 'string' || h.algorithmVersion.length > 32) throw new RangeError('algorithmVersion must be a short string');

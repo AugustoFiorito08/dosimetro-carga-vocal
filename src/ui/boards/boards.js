@@ -119,7 +119,8 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     if (!framesOf || !exact || !body) return;
     const q = Number(root.querySelector('[data-exact="q"]').value);
     const a0Factor = Number(root.querySelector('[data-exact="a0Factor"]').value);
-    Object.assign(state[tab], { exactQ: q, exactA0: a0Factor });
+    const reference = root.querySelector('[data-exact="reference"]')?.value === 'daily' ? 'daily' : 'stable';
+    Object.assign(state[tab], { exactQ: q, exactA0: a0Factor, exactReference: reference });
     if (!(q >= Q_RANGE.min && q <= Q_RANGE.max) || !(a0Factor >= A0_FACTOR_RANGE.min && a0Factor <= A0_FACTOR_RANGE.max)) {
       body.innerHTML = `<p class="board-empty">q va de ${Q_RANGE.min} a ${Q_RANGE.max} y el factor de A₀ de ${A0_FACTOR_RANGE.min} a ${A0_FACTOR_RANGE.max}.</p>`;
       return;
@@ -136,10 +137,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
           skipped += 1;
           continue;
         }
-        entries.push(...exact([{ workday: w, ...got }], { params, q, a0Factor }));
+        entries.push(...exact([{ workday: w, ...got }], { params, q, a0Factor, reference }));
         await new Promise((resolve) => { setTimeout(resolve, 0); }); // keep the page responsive
       }
-      body.innerHTML = exactBody({ entries, skipped, q, a0Factor }, state[tab]);
+      body.innerHTML = exactBody({ entries, skipped, q, a0Factor, reference }, state[tab]);
     } catch (error) {
       body.innerHTML = `<p class="board-empty">No se pudo recalcular: ${error.message}</p>`;
     } finally {

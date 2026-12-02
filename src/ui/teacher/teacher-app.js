@@ -218,7 +218,9 @@ export function createTeacherApp(deps) {
     ambient: () => run(actions.calibrateAmbient, 'Listo: silencio medido.'),
     enrol: () => run(actions.enrollSpeaker, enrolResult),
     'enrol-accept': () => { ui.enrolAccepted = true; },
-    reference: () => run(actions.takeReference, 'Listo: tu voz habitual quedó registrada.'),
+    reference: () => run(actions.takeReference, (r) => (r.done
+      ? 'Listo: tu voz habitual quedó registrada.'
+      : `Lectura ${r.taken} de ${r.needed} lista. Descansá unos segundos y leé de nuevo.`)),
     familiarized: () => {
       ui.familiarized = true;
       try { globalThis.localStorage?.setItem(FAMILIARIZED_KEY, '1'); } catch { /* storage unavailable */ }
@@ -345,7 +347,8 @@ export function createTeacherApp(deps) {
       connected: Boolean(session),
       ambientDone: session?.noiseFloorRms != null,
       enrolled: Boolean(session?.profile) && (!lowProfile(session) || ui.enrolAccepted),
-      referenceDone: Boolean(session?.voiceReference),
+      // With the stable reference of decision 2: the day's reading and, on this phone and headset, the three enrolment readings.
+      referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
       calibrated: Boolean(session?.acousticCalibration),
       preDone: ui.preConfirmed && effortSet('pre') && fatigueSet('pre') && deps.samplesDone('PRE'),
       mode: session?.mode ?? null,
@@ -390,6 +393,10 @@ export function createTeacherApp(deps) {
     const retry = lowProfile(session) && !ui.enrolAccepted;
     q('[data-action="enrol-accept"]').hidden = !retry;
     setText(q('[data-action="enrol"]'), retry ? 'Repetir (15 s)' : 'Empezar a hablar (15 s)');
+    const reading = deps.referenceStatus?.() ?? { needed: 1, taken: 0 };
+    const first = reading.needed > 1;
+    setText(q('[data-action="reference"]'), first ? `Lectura ${reading.taken + 1} de ${reading.needed} (30 s)` : 'Empezar la lectura (30 s)');
+    q('[data-reference-first]').hidden = !first;
     q('[data-action="start"]').disabled = ui.busy || !idle;
     q('[data-action="save"]').disabled = ui.busy || deps.isSaved();
   }

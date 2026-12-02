@@ -29,7 +29,9 @@ export const SESSION_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Optional `ownVoiceRef` (spec §10.1): how A_0 was taken and how steady it was. */
-export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs', 'p50Dbfs', 'p90Dbfs', 'durationS', 'validS']);
+export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs', 'p25Dbfs', 'p50Dbfs', 'p75Dbfs', 'p90Dbfs', 'durationS', 'validS']);
+/** Optional `ownVoiceBaseline` (decision 2): the stable reference the doses used, when it was taken and how steady. */
+export const OWN_VOICE_BASELINE_FIELDS = Object.freeze(['createdAt', 'levelDbfs', 'cvPct', 'spreadDb']);
 /** Optional `capture`: browser processing of the microphone track, true / false or null when unknown. */
 export const CAPTURE_FIELDS = Object.freeze(['autoGainControl', 'noiseSuppression', 'echoCancellation']);
 
@@ -117,6 +119,7 @@ export function buildWorkday({ meta, load, series, startedAt, algorithmVersion, 
     ...(sessionUuid === undefined ? {} : { sessionUuid }),
     ...(deviceId === undefined ? {} : { deviceId }),
     ...(load.ownVoiceReference ? { ownVoiceRef: { ...load.ownVoiceReference } } : {}),
+    ...(load.ownVoiceBaseline ? { ownVoiceBaseline: { ...load.ownVoiceBaseline } } : {}),
     ...(load.capture ? { capture: { ...load.capture } } : {}),
     ...(perSecond ? { perSecond } : {}),
   };
@@ -146,6 +149,16 @@ function validateOwnVoiceRef(r) {
     const text = key === 'method' || key === 'textId';
     const ok = value === null || (text ? typeof value === 'string' && value.length <= 64 : Number.isFinite(value));
     if (!ok) throw new RangeError(`ownVoiceRef.${key} must be ${text ? 'a short string' : 'a finite number'} or null, got ${value}`);
+  }
+}
+
+function validateOwnVoiceBaseline(b) {
+  if (typeof b !== 'object' || b === null) throw new RangeError('ownVoiceBaseline must be an object');
+  for (const [key, value] of Object.entries(b)) {
+    if (!OWN_VOICE_BASELINE_FIELDS.includes(key)) throw new RangeError(`unknown field ownVoiceBaseline.${key}`);
+    const text = key === 'createdAt';
+    const ok = value === null || (text ? typeof value === 'string' && value.length <= 40 : Number.isFinite(value));
+    if (!ok) throw new RangeError(`ownVoiceBaseline.${key} must be ${text ? 'a date' : 'a finite number'} or null, got ${value}`);
   }
 }
 
@@ -195,6 +208,7 @@ export function validateWorkday(w) {
   if (!WORKDAY_SOURCES.includes(w.source)) throw new RangeError(`source must be one of ${WORKDAY_SOURCES.join(', ')}`);
   if (w.checkpoint !== undefined && w.checkpoint !== null) validateCheckpoint(w.checkpoint);
   if (w.ownVoiceRef !== undefined) validateOwnVoiceRef(w.ownVoiceRef);
+  if (w.ownVoiceBaseline !== undefined) validateOwnVoiceBaseline(w.ownVoiceBaseline);
   if (w.capture !== undefined) validateCapture(w.capture);
   if (w.perSecond !== undefined) validateSecondSeries(w.perSecond);
   if (w.sessionUuid !== undefined && !(typeof w.sessionUuid === 'string' && SESSION_UUID_PATTERN.test(w.sessionUuid))) {

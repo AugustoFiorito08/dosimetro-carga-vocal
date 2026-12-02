@@ -48,3 +48,23 @@ describe('exact recomputation from the frames', () => {
     assert.throws(() => exactRecompute([own], { params, q: 2, a0Factor: 0 }), RangeError);
   });
 });
+
+describe('sensitivity to the reference: stable or daily (decision 2)', () => {
+  const both = item('S', { mode: 'own_voice', a0Rms: 0.04, a0DailyRms: 0.08 }, 'normalized');
+  const legacy = item('L', { mode: 'own_voice', a0Rms: 0.04 }, 'normalized');
+  const params = recomputeParams({ beta: 0.01 });
+
+  it('the stable reference by default; the daily one on request, here 6 dB above, so I is 4 times lower', () => {
+    const [stable] = exactRecompute([both], { params, q: 2, a0Factor: 1 });
+    const [daily] = exactRecompute([both], { params, q: 2, a0Factor: 1, reference: 'daily' });
+    near(stable.doses.none, recomputeFromFrames(both.header, both.frames, { params }).doses.none);
+    near(daily.doses.none, stable.doses.none / 4, 1e-6);
+  });
+
+  it('a workday with one reference only (before decision 2) gives the same doses either way', () => {
+    const [a] = exactRecompute([legacy], { params, q: 2, a0Factor: 1 });
+    const [b] = exactRecompute([legacy], { params, q: 2, a0Factor: 1, reference: 'daily' });
+    near(b.doses.none, a.doses.none);
+    assert.throws(() => exactRecompute([both], { params, q: 2, a0Factor: 1, reference: 'other' }), /reference/);
+  });
+});

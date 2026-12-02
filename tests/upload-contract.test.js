@@ -41,6 +41,12 @@ describe('upload contract vd-des-upload/2', () => {
     });
   });
 
+  it('sends the summary of the stable reference with the workday (decision 2)', () => {
+    const baseline = { createdAt: '2026-12-01T12:00:00.000Z', levelDbfs: -33.4, cvPct: 4.1, spreadDb: 0.7 };
+    assert.deepEqual(toUploadPayload({ ...record(), ownVoiceBaseline: baseline }).workday.ownVoiceBaseline, baseline);
+    assert.equal('ownVoiceBaseline' in toUploadPayload(record()).workday, false);
+  });
+
   it('sends computed results only in the Dirección cache: no H, levels, timeline or per-second series anywhere', () => {
     const { metrics, ...rest } = toUploadPayload(record());
     assert.deepEqual(metrics, { algorithmVersion: '0.9.0', units: 'normalized', doses: { none: 123 }, phonationS: 3600, validRatio: 0.9 });

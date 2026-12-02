@@ -65,6 +65,7 @@ export function toUploadPayload(w) {
       algorithmVersion: w.algorithmVersion ?? APP_VERSION,
       ...(w.checkpoint?.status === 'recovered' ? { checkpointStatus: 'recovered' } : {}),
       ...(w.ownVoiceRef ? { ownVoiceRef: structuredClone(w.ownVoiceRef) } : {}),
+      ...(w.ownVoiceBaseline ? { ownVoiceBaseline: structuredClone(w.ownVoiceBaseline) } : {}),
       ...(w.capture ? { capture: structuredClone(w.capture) } : {}),
     },
     selfReports: selfReports(w),
