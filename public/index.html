@@ -278,22 +278,124 @@
     </div>
 
     <main class="layout">
-      <aside class="panel setup" aria-labelledby="setup-title">
-        <h2 id="setup-title">Preparación</h2>
+      <section class="main-column">
+        <div class="panel controls" role="group" aria-label="Control de sesión">
+          <button id="start" type="button" class="btn primary" disabled>Iniciar</button>
+          <button id="pause" type="button" class="btn" disabled>Pausar</button>
+          <button id="resume" type="button" class="btn" disabled>Continuar</button>
+          <button id="finish" type="button" class="btn" disabled>Finalizar sesión</button>
+          <span class="spacer"></span>
+          <label class="inline" for="export-gzip"><input id="export-gzip" type="checkbox" /> Comprimir (.csv.gz)</label>
+          <button id="export" type="button" class="btn" disabled>Exportar CSV</button>
+        </div>
+        <div class="session-status">
+        <div class="progress" id="progress" hidden>
+          <div class="progress-label"><span id="progress-label"></span><span id="progress-value"></span></div>
+          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
 
-        <div class="field">
-          <label for="device">Micrófono</label>
+        <p class="message" id="message" role="status"></p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Vistas">
+          <button type="button" role="tab" class="tab" id="tab-btn-prep" aria-controls="tab-prep" aria-selected="true">Preparación</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-live" aria-controls="tab-live" aria-selected="false" tabindex="-1">Panel en vivo</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-close" aria-controls="tab-close" aria-selected="false" tabindex="-1">Cierre</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-score" aria-controls="tab-score" aria-selected="false" tabindex="-1">Partitura vocal</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-teacher" aria-controls="tab-teacher" aria-selected="false" tabindex="-1">Mi jornada</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-director" aria-controls="tab-director" aria-selected="false" tabindex="-1">Dirección</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-analytics" aria-controls="tab-analytics" aria-selected="false" tabindex="-1">Analítica</button>
+        </div>
+
+        <!-- Preparation (before the session): the steps in order, as cards. -->
+        <div class="tab-panel prep" id="tab-prep" role="tabpanel" aria-labelledby="tab-btn-prep">
+          <p class="prep-lead">Seguí los pasos en orden. Cada tarjeta se marca al completarse; con los pasos 1 a 6 listos, «Iniciar» se habilita arriba.</p>
+          <ol class="steps prep-grid">
+            <li class="step" id="step-mic">
+              <div class="step-head">
+                <span class="step-title"><span class="step-n">1</span>Micrófono</span>
+              </div>
+          <label class="visually-hidden" for="device">Micrófono</label>
           <div class="row">
             <select id="device"><option value="">Predeterminado del sistema</option></select>
             <button id="connect" type="button" class="btn">Conectar</button>
           </div>
           <p class="hint" id="device-info">Conectá el micrófono externo antes de empezar.</p>
-        </div>
-
-        <ol class="steps">
-          <li class="step" id="step-acoustic">
+            </li>
+          <li class="step" id="step-calibrate">
             <div class="step-head">
-              <span class="step-title">Calibración acústica</span>
+              <span class="step-title"><span class="step-n">2</span>Ambiente</span>
+              <span class="step-value" id="noise-floor">Sin medir</span>
+            </div>
+            <button id="calibrate" type="button" class="btn" disabled>Calibrar ambiente (5 s)</button>
+            <p class="hint">Silencio total durante la medición.</p>
+          </li>
+          <li class="step" id="step-enroll">
+            <div class="step-head">
+              <span class="step-title"><span class="step-n">3</span>Hablante</span>
+              <span class="step-value" id="enrolment">Sin perfil</span>
+            </div>
+            <button id="enroll" type="button" class="btn" disabled>Enrolar voz (15 s)</button>
+            <p class="hint">Sirve para reconocer tu voz, no para medir la intensidad. Habla clara y continua, con variedad de vocales: la primera mitad con tu voz normal y la segunda en voz alta, como al dar clase.</p>
+          </li>
+          <li class="step" id="step-reference">
+            <div class="step-head">
+              <span class="step-title"><span class="step-n">4</span>Referencia vocal</span>
+              <span class="step-value" id="reference-status">Sin tomar</span>
+            </div>
+            <button id="reference" type="button" class="btn" disabled>Tomar referencia (30 s)</button>
+            <p class="hint">Leé el texto hablando con tu voz habitual, cómoda, como en una conversación: ni fuerte ni de clase. Si terminás antes de los 30 s, volvé a empezar. Es la referencia de intensidad (I = 1) de la jornada.</p>
+            <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
+          </li>
+            <li class="step" id="step-workday">
+              <div class="step-head">
+                <span class="step-title"><span class="step-n">5</span>Códigos de la jornada</span>
+                <span class="step-value" id="jr-status">Sin guardar</span>
+              </div>
+            <div class="code-grid">
+              <label>Docente<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Escuela<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Aula<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+            </div>
+            <p class="hint">Usá códigos, nunca nombres: el registro es seudónimo.</p>
+            </li>
+            <li class="step" id="step-pre">
+              <div class="step-head">
+                <span class="step-title"><span class="step-n">6</span>Cómo está la voz antes</span>
+              </div>
+            <p class="hint">Evaluación vocal: mismo celular, misma distancia a la boca y misma postura en PRE y POST. Cada muestra empieza con 1 s de silencio. Se analiza en el momento y el audio se borra: no se guarda ninguna grabación.</p>
+            <fieldset class="assessment" id="va-pre">
+              <legend>Evaluación vocal PRE (antes de la jornada)</legend>
+              <div class="va-tests">
+                <div class="row">
+                  <button id="va-pre-vowel" type="button" class="btn" disabled>/a/ sostenida (5 s)</button>
+                  <button id="va-pre-speech" type="button" class="btn" disabled>Texto (25 s)</button>
+                </div>
+                <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
+                <p class="hint" id="va-pre-status">Sin muestras.</p>
+              </div>
+              <div class="va-scales">
+                <label class="borg">Esfuerzo (Borg CR10)<select id="va-pre-borg" data-borg-select></select></label>
+                <div class="vas-grid">
+                  <label class="vas">Fatiga<input id="jr-pre" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                  <label class="vas">Sequedad<input id="va-pre-dryness" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                  <label class="vas">Molestia<input id="va-pre-discomfort" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                </div>
+                <p class="hint">Después de las pruebas de voz: esfuerzo (frase de la escala Borg CR10 del protocolo) y EVA 0-100 de fatiga (sin fatiga vocal → máxima fatiga vocal imaginable), sequedad (hidratada → máxima sequedad) y molestia (ninguna → máxima).</p>
+              </div>
+            </fieldset>
+            </li>
+            <li class="step step-optional">
+              <div class="step-head">
+                <label class="step-title" for="threshold">Umbral de similitud <span class="step-tag">ajuste</span></label>
+                <output class="step-value" id="threshold-value" for="threshold">0.65</output>
+              </div>
+              <input id="threshold" type="range" min="0.50" max="0.99" step="0.01" value="0.65" />
+              <p class="hint">Más alto: rechaza más voces ajenas, pero también más de tu propia voz. Se aplica al iniciar la sesión.</p>
+            </li>
+          <li class="step step-optional" id="step-acoustic">
+            <div class="step-head">
+              <span class="step-title">Calibración acústica <span class="step-tag">opcional</span></span>
               <span class="step-value" id="cal-status">Sin calibrar</span>
             </div>
             <div class="row">
@@ -329,106 +431,8 @@
             <p class="hint">Titze, Švec y Popolo (2003). Requiere calibración acústica. La diferencia medida (vocal sostenida con un sonómetro a 50 cm) es más exacta que la estimación por distancia.</p>
             <p class="hint">Aclaración: aquí F0 es la del estimador del proyecto (YIN sobre el micrófono, por trama) y el SPL es el del micrófono calibrado, referido a 50 cm. En el trabajo original, F0 y la sonoridad salían del electroglotógrafo, ciclo a ciclo. Los valores son comparables en orden de magnitud, no idénticos.</p>
           </li>
-          <li class="step" id="step-calibrate">
-            <div class="step-head">
-              <span class="step-title">Ambiente</span>
-              <span class="step-value" id="noise-floor">Sin medir</span>
-            </div>
-            <button id="calibrate" type="button" class="btn" disabled>Calibrar ambiente (5 s)</button>
-            <p class="hint">Silencio total durante la medición.</p>
-          </li>
-          <li class="step" id="step-enroll">
-            <div class="step-head">
-              <span class="step-title">Hablante</span>
-              <span class="step-value" id="enrolment">Sin perfil</span>
-            </div>
-            <button id="enroll" type="button" class="btn" disabled>Enrolar voz (15 s)</button>
-            <p class="hint">Sirve para reconocer tu voz, no para medir la intensidad. Habla clara y continua, con variedad de vocales: la primera mitad con tu voz normal y la segunda en voz alta, como al dar clase.</p>
-          </li>
-          <li class="step" id="step-reference">
-            <div class="step-head">
-              <span class="step-title">Referencia vocal</span>
-              <span class="step-value" id="reference-status">Sin tomar</span>
-            </div>
-            <button id="reference" type="button" class="btn" disabled>Tomar referencia (30 s)</button>
-            <p class="hint">Leé el texto hablando con tu voz habitual, cómoda, como en una conversación: ni fuerte ni de clase. Si terminás antes de los 30 s, volvé a empezar. Es la referencia de intensidad (I = 1) de la jornada.</p>
-            <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
-          </li>
-          <li class="step">
-            <div class="step-head">
-              <label class="step-title" for="threshold">Umbral de similitud</label>
-              <output class="step-value" id="threshold-value" for="threshold">0.65</output>
-            </div>
-            <input id="threshold" type="range" min="0.50" max="0.99" step="0.01" value="0.65" />
-            <p class="hint">Más alto: rechaza más voces ajenas, pero también más de tu propia voz. Se aplica al iniciar la sesión.</p>
-          </li>
-          <li class="step" id="step-workday">
-            <div class="step-head">
-              <span class="step-title">Jornada (tableros)</span>
-              <span class="step-value" id="jr-status">Sin guardar</span>
-            </div>
-            <div class="code-grid">
-              <label>Docente<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Escuela<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Aula<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-            </div>
-            <p class="hint">Usá códigos, nunca nombres: el registro es seudónimo.</p>
-            <p class="hint">Evaluación vocal: mismo celular, misma distancia a la boca y misma postura en PRE y POST. Cada muestra empieza con 1 s de silencio. Se analiza en el momento y el audio se borra: no se guarda ninguna grabación.</p>
-            <fieldset class="assessment" id="va-pre">
-              <legend>Evaluación vocal PRE (antes de la jornada)</legend>
-              <div class="row">
-                <button id="va-pre-vowel" type="button" class="btn" disabled>/a/ sostenida (5 s)</button>
-                <button id="va-pre-speech" type="button" class="btn" disabled>Texto (25 s)</button>
-              </div>
-              <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
-              <p class="hint" id="va-pre-status">Sin muestras.</p>
-              <label class="borg">Esfuerzo (Borg CR10)<select id="va-pre-borg" data-borg-select></select></label>
-              <div class="vas-grid">
-                <label class="vas">Fatiga<input id="jr-pre" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-                <label class="vas">Sequedad<input id="va-pre-dryness" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-                <label class="vas">Molestia<input id="va-pre-discomfort" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-              </div>
-              <p class="hint">Después de las pruebas de voz: esfuerzo (frase de la escala Borg CR10 del protocolo) y EVA 0-100 de fatiga (sin fatiga vocal → máxima fatiga vocal imaginable), sequedad (hidratada → máxima sequedad) y molestia (ninguna → máxima).</p>
-            </fieldset>
-            <div class="row">
-              <label class="visually-hidden" for="jr-event-type">Tipo de evento</label>
-              <select id="jr-event-type" disabled>
-                <option value="llamado_atencion">Llamado de atención</option>
-                <option value="explicacion">Explicación</option>
-                <option value="actividad_grupal">Actividad grupal</option>
-                <option value="recreo">Recreo</option>
-                <option value="otro">Otro</option>
-              </select>
-              <button id="jr-event-add" type="button" class="btn" disabled>Marcar evento</button>
-            </div>
-            <p class="hint" id="jr-events">Sin eventos marcados.</p>
-            <fieldset class="assessment" id="va-post">
-              <legend>Evaluación vocal POST (al terminar)</legend>
-              <div class="row">
-                <button id="va-post-vowel" type="button" class="btn" disabled>/a/ sostenida (5 s)</button>
-                <button id="va-post-speech" type="button" class="btn" disabled>Texto (25 s)</button>
-              </div>
-              <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
-              <p class="hint" id="va-post-status">Sin muestras.</p>
-              <label class="borg">Esfuerzo (Borg CR10)<select id="va-post-borg" data-borg-select></select></label>
-              <div class="vas-grid">
-                <label class="vas">Fatiga<input id="jr-post" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-                <label class="vas">Sequedad<input id="va-post-dryness" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-                <label class="vas">Molestia<input id="va-post-discomfort" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
-              </div>
-              <p class="hint">Después de las pruebas de voz: esfuerzo (frase de la escala Borg CR10 del protocolo) y EVA 0-100 de fatiga (sin fatiga vocal → máxima fatiga vocal imaginable), sequedad (hidratada → máxima sequedad) y molestia (ninguna → máxima).</p>
-            </fieldset>
-            <div class="va-results">
-              <h3 class="va-results-title">Cambio acústico PRE–POST</h3>
-              <table id="va-results" class="va-table"></table>
-              <p class="hint">Valores descriptivos de este método (v. del algoritmo en el CSV); no son diagnósticos ni equivalen a Praat o ANAGRAF. Un cambio acústico no es lo mismo que fatiga.</p>
-              <button id="va-export" type="button" class="btn">Exportar evaluación (CSV)</button>
-            </div>
-            <button id="jr-save" type="button" class="btn primary" disabled>Guardar jornada</button>
-            <p class="hint">Se guarda solo un resumen en este navegador (sin audio).</p>
-          </li>
-        </ol>
-
+          </ol>
+          <div class="prep-extras">
         <!-- Weekly schedule (odd/tasks/horario-semanal.md): start, end and breaks, drawn above the score. -->
         <details class="sync schedule" id="schedule-panel">
           <summary>Horario semanal</summary>
@@ -491,35 +495,28 @@
             <p class="message" id="sync-status" role="status" aria-live="polite"></p>
           </div>
         </details>
-
-        <div class="progress" id="progress" hidden>
-          <div class="progress-label"><span id="progress-label"></span><span id="progress-value"></span></div>
-          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+          </div>
         </div>
 
-        <p class="message" id="message" role="status"></p>
-      </aside>
-
-      <section class="main-column">
-        <div class="panel controls" role="group" aria-label="Control de sesión">
-          <button id="start" type="button" class="btn primary" disabled>Iniciar</button>
-          <button id="pause" type="button" class="btn" disabled>Pausar</button>
-          <button id="resume" type="button" class="btn" disabled>Continuar</button>
-          <button id="finish" type="button" class="btn" disabled>Finalizar sesión</button>
-          <span class="spacer"></span>
-          <label class="inline" for="export-gzip"><input id="export-gzip" type="checkbox" /> Comprimir (.csv.gz)</label>
-          <button id="export" type="button" class="btn" disabled>Exportar CSV</button>
-        </div>
-
-        <div class="tabs" role="tablist" aria-label="Vistas">
-          <button type="button" role="tab" class="tab" id="tab-btn-live" aria-controls="tab-live" aria-selected="true">Panel en vivo</button>
-          <button type="button" role="tab" class="tab" id="tab-btn-score" aria-controls="tab-score" aria-selected="false" tabindex="-1">Partitura vocal</button>
-          <button type="button" role="tab" class="tab" id="tab-btn-teacher" aria-controls="tab-teacher" aria-selected="false" tabindex="-1">Mi jornada</button>
-          <button type="button" role="tab" class="tab" id="tab-btn-director" aria-controls="tab-director" aria-selected="false" tabindex="-1">Dirección</button>
-          <button type="button" role="tab" class="tab" id="tab-btn-analytics" aria-controls="tab-analytics" aria-selected="false" tabindex="-1">Analítica</button>
-        </div>
-
-        <div class="tab-panel" id="tab-live" role="tabpanel" aria-labelledby="tab-btn-live">
+        <div class="tab-panel" id="tab-live" role="tabpanel" aria-labelledby="tab-btn-live" hidden>
+          <div class="panel live-events">
+            <div class="live-events-head">
+              <h2>Actividad en curso</h2>
+              <p class="hint">Marcá lo que estás haciendo: queda en la partitura y en la jornada.</p>
+            </div>
+            <div class="row">
+              <label class="visually-hidden" for="jr-event-type">Tipo de evento</label>
+              <select id="jr-event-type" disabled>
+                <option value="llamado_atencion">Llamado de atención</option>
+                <option value="explicacion">Explicación</option>
+                <option value="actividad_grupal">Actividad grupal</option>
+                <option value="recreo">Recreo</option>
+                <option value="otro">Otro</option>
+              </select>
+              <button id="jr-event-add" type="button" class="btn" disabled>Marcar evento</button>
+            </div>
+            <p class="hint" id="jr-events">Sin eventos marcados.</p>
+          </div>
         <section class="kpis" aria-label="Indicadores en vivo">
           <article class="kpi status-kpi" data-category="none" id="status-card">
             <h3>Estado de fonación</h3>
@@ -578,6 +575,51 @@
 
         </div>
 
+        <!-- Closing (after the session): POST, PRE-POST change and saving the workday. -->
+        <div class="tab-panel close" id="tab-close" role="tabpanel" aria-labelledby="tab-btn-close" hidden>
+          <ol class="steps close-grid">
+            <li class="step" id="step-post">
+              <div class="step-head">
+                <span class="step-title"><span class="step-n">1</span>Cómo está la voz después</span>
+              </div>
+            <fieldset class="assessment" id="va-post">
+              <legend>Evaluación vocal POST (al terminar)</legend>
+              <div class="va-tests">
+                <div class="row">
+                  <button id="va-post-vowel" type="button" class="btn" disabled>/a/ sostenida (5 s)</button>
+                  <button id="va-post-speech" type="button" class="btn" disabled>Texto (25 s)</button>
+                </div>
+                <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
+                <p class="hint" id="va-post-status">Sin muestras.</p>
+              </div>
+              <div class="va-scales">
+                <label class="borg">Esfuerzo (Borg CR10)<select id="va-post-borg" data-borg-select></select></label>
+                <div class="vas-grid">
+                  <label class="vas">Fatiga<input id="jr-post" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                  <label class="vas">Sequedad<input id="va-post-dryness" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                  <label class="vas">Molestia<input id="va-post-discomfort" type="number" min="0" max="100" step="1" inputmode="numeric" /></label>
+                </div>
+                <p class="hint">Después de las pruebas de voz: esfuerzo (frase de la escala Borg CR10 del protocolo) y EVA 0-100 de fatiga (sin fatiga vocal → máxima fatiga vocal imaginable), sequedad (hidratada → máxima sequedad) y molestia (ninguna → máxima).</p>
+              </div>
+            </fieldset>
+            </li>
+            <li class="step" id="step-results">
+            <div class="va-results">
+              <h3 class="va-results-title">Cambio acústico PRE–POST</h3>
+              <table id="va-results" class="va-table"></table>
+              <p class="hint">Valores descriptivos de este método (v. del algoritmo en el CSV); no son diagnósticos ni equivalen a Praat o ANAGRAF. Un cambio acústico no es lo mismo que fatiga.</p>
+              <button id="va-export" type="button" class="btn">Exportar evaluación (CSV)</button>
+            </div>
+            </li>
+            <li class="step step-save">
+              <div class="step-head">
+                <span class="step-title"><span class="step-n">2</span>Guardar la jornada</span>
+              </div>
+            <button id="jr-save" type="button" class="btn primary" disabled>Guardar jornada</button>
+            <p class="hint">Se guarda solo un resumen en este navegador (sin audio).</p>
+            </li>
+          </ol>
+        </div>
         <section class="panel score" id="tab-score" role="tabpanel" aria-labelledby="tab-btn-score" hidden>
           <div class="score-head">
             <div>

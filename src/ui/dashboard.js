@@ -244,7 +244,7 @@ async function openPastScore(w) {
     $('score-empty').hidden = scoreSeries.length > 0;
     score.invalidate();
     if (teacher?.view === 'teacher') teacher.showTab('score');
-    else selectTab(1);
+    else selectTab(tabIndex('score'));
     say(`Partitura de la jornada del ${new Date(w.startedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}.`);
   } catch (error) {
     say(`No se pudo cargar la partitura: ${error.code === 'network' ? 'sin conexión' : error.message}`, 'error');
@@ -421,19 +421,23 @@ const boards = createBoards({
 });
 
 const tabs = [
+  { key: 'prep', button: $('tab-btn-prep'), panel: $('tab-prep') },
   { key: 'live', button: $('tab-btn-live'), panel: $('tab-live') },
+  { key: 'close', button: $('tab-btn-close'), panel: $('tab-close') },
   { key: 'score', button: $('tab-btn-score'), panel: $('tab-score') },
   { key: 'teacher', button: $('tab-btn-teacher'), panel: $('tab-teacher'), board: 'teacher' },
   { key: 'director', button: $('tab-btn-director'), panel: $('tab-director'), board: 'director' },
   { key: 'analytics', button: $('tab-btn-analytics'), panel: $('tab-analytics'), board: 'analytics' },
 ];
-/** Tabs the signed-in role may open (src/auth/access.js); signed out: measuring and Mi jornada. */
-let allowed = allowedBoards(null);
+/** Tabs the signed-in role may open (src/auth/access.js); preparing and closing a workday, always. */
+const withSession = (boards) => new Set([...boards, 'prep', 'close']);
+let allowed = withSession(allowedBoards(null));
 function applyAccess(access) {
-  allowed = allowedBoards(access);
+  allowed = withSession(allowedBoards(access));
   tabs.forEach(({ key, button }) => { button.hidden = !allowed.has(key); });
   if (!allowed.has(tabs[currentTab].key)) selectTab(0);
 }
+const tabIndex = (key) => tabs.findIndex((t) => t.key === key);
 let currentTab = 0;
 function selectTab(index) {
   currentTab = index;
@@ -443,7 +447,7 @@ function selectTab(index) {
     button.tabIndex = selected ? 0 : -1;
     panel.hidden = !selected;
   });
-  if (index === 1) score.refresh();
+  if (tabs[index].key === 'score') score.refresh();
   boards.show(tabs[index].board ?? null);
 }
 
@@ -869,6 +873,7 @@ async function startSession() {
     startAutosave();
     renderWorkdayEvents();
     setText($('jr-status'), 'Midiendo…');
+    selectTab(tabIndex('live')); // preparation done: the live panel
     setText(el['dose-units'], DOSE_UNITS_TEXT[load.units](load));
     say('Sesión en curso.');
     return true;
@@ -902,7 +907,8 @@ function finishSession() {
   manager.keepAwake(false);
   autosave?.stop();
   autosave?.checkpoint(); // kept until the manual save replaces it or the session is discarded
-  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas. Exportá el CSV para conservarlas.`);
+  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas. Completá el cierre y guardá la jornada.`);
+  selectTab(tabIndex('close')); // POST, the PRE-POST change and saving
 }
 el.finish.addEventListener('click', finishSession);
 // Optional .csv.gz: the plain .csv stays the default; without CompressionStream the option is off.
@@ -976,6 +982,7 @@ function renderControls(session) {
     setAttr(el['step-distance'], 'data-done', String(ddOn && cal !== null));
     setText(el['noise-floor'], session.noiseFloorRms === null ? 'Sin medir' : `${fixed(toDb(session.noiseFloorRms), 1)} dBFS`);
     setAttr(el['step-calibrate'], 'data-done', String(session.noiseFloorRms !== null));
+    setAttr($('step-mic'), 'data-done', 'true');
     const quality = session.profileQuality;
     setText(el.enrolment, !session.profile ? 'Sin perfil' : quality === null ? `${session.profile.prototypes.length} prototipos` : `Reconoce ${percent(quality)} de tu voz`);
     setAttr(el['step-enroll'], 'data-done', String(session.profile !== null));
