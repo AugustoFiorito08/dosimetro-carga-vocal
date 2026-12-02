@@ -107,7 +107,7 @@ export function lineChart({ xs, series, width = 520, height = 200, xFormat = (v)
 export function scatterChart({ points, fit, color, width = 460, height = 240, xLabel = '', yLabel = '', label = 'Dispersión' }) {
   const xsv = points.map(([a]) => a);
   const ysv = points.map(([, b]) => b);
-  const xt = ticks(0, Math.max(1, ...xsv));
+  const xt = ticks(Math.min(0, ...xsv), Math.max(1, ...xsv));
   const yt = ticks(Math.min(0, ...ysv), Math.max(1, ...ysv));
   const x = scale(xt[0], xt.at(-1), M.left, width - M.right);
   const y = scale(yt[0], yt.at(-1), height - M.bottom, M.top);

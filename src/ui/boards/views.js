@@ -3,6 +3,7 @@
 import { describe } from '../../stats/descriptive.js';
 import { APP_VERSION } from '../../app-config.js';
 import { sessionIcc } from '../../stats/icc.js';
+import { daySequence, weekGroup, weeklyProfile, withinBetween } from '../../stats/longitudinal.js';
 import { MODEL, analysisReport, datasetFingerprint, modelFingerprint } from '../../stats/analysis-report.js';
 import { caseLabels, confusionAt, histogram, linearRegression, rocCurve, spearman, youden } from '../../stats/inference.js';
 import {
@@ -285,6 +286,8 @@ export function renderAnalytics(root, workdays, state) {
         <tr><th scope="row">VPP</th><td>${ci(perf.ppv)}</td></tr><tr><th scope="row">VPN</th><td>${ci(perf.npv)}</td></tr>
         <tr><th scope="row">Índice de Youden</th><td>${fmt(best.j, 2)}</td></tr></tbody></table>` : '<p class="board-empty">Hacen falta casos y controles con el desenlace elegido.</p>')}
       ${iccPanel(workdays, dose, unit)}
+      ${weeklyPanel(workdays, dose, unit, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday')}
+      ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
       ${recomputePanel(workdays, state)}
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
@@ -299,7 +302,84 @@ export function reportFile(workdays, state, now = new Date()) {
   const outcome = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
   const threshold = state[OUTCOMES[outcome].thresholdKey] ?? OUTCOMES[outcome].defaultThreshold;
   const report = analysisReport(workdays, { dose: state.dose, outcome, threshold, generatedAt: now.toISOString() });
+  const weekly = weeklyData(workdays, state.dose, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday');
+  report.results.weeklyProfile = { by: weekly.by, groups: weekly.groups, sessions: weekly.sessions, indicators: weekly.indicators };
+  report.results.withinBetween = withinBetweenData(workdays, state.dose, outcome);
+  report.methods.weeklyProfile = 'Por día de la semana (o por día medido de cada semana): n, media y media de la diferencia con el promedio propio de cada persona, con IC 95 % t.';
+  report.methods.withinBetween = 'Pendiente dentro de persona: OLS de (y − ȳᵢ) sobre (x − x̄ᵢ) con n − N − 1 gl; entre personas: OLS de ȳᵢ sobre x̄ᵢ con N − 2 gl (Wang y Maxwell, 2015). No es el modelo mixto completo.';
   return { text: JSON.stringify(report, null, 2), name: `informe_analitica_${report.dataset.fingerprint}.json` };
+}
+
+const WEEKDAY_NAMES = Object.freeze({ mon: 'Lunes', tue: 'Martes', wed: 'Miércoles', thu: 'Jueves', fri: 'Viernes' });
+
+/** Indicators of the longitudinal panels: the chosen dose, PRE fatigue, ΔF, T90 and AUC_F. */
+function weeklyIndicators(dose, unit) {
+  return [
+    { key: 'dk', label: 'Dₖ', unit, value: (w) => w.doses[dose], format: compact },
+    { key: 'pre', label: 'PRE', unit: 'pts', value: (w) => w.fatigue?.pre ?? NaN, format: (v) => fmt(v, 1) },
+    { key: 'deltaF', label: 'ΔF', unit: 'pts', value: (w) => outcomeValue(w, 'deltaF'), format: (v) => fmt(v, 1) },
+    { key: 't90', label: 'T₉₀', unit: 'min', value: (w) => outcomeValue(w, 't90'), format: (v) => fmt(v, 0) },
+    { key: 'aucF', label: 'AUC_F', unit: 'EVA·h', value: (w) => outcomeValue(w, 'aucF'), format: (v) => fmt(v, 1) },
+  ];
+}
+
+/** Weekly profile of each indicator, by weekday or by day sequence (document 09, FR-ICC-05). */
+export function weeklyData(workdays, dose, by) {
+  const sequences = by === 'sequence' ? daySequence(workdays) : null;
+  const groups = by === 'sequence' ? Array.from({ length: Math.min(7, Math.max(0, ...sequences.values())) }, (_, i) => i + 1) : Object.keys(WEEKDAY_NAMES);
+  const groupOf = new Map(workdays.map((w) => [w.id, weekGroup(w, by, sequences)]));
+  const indicators = Object.fromEntries(weeklyIndicators(dose, '').map((ind) => [ind.key, weeklyProfile(workdays.map((w) => ({ person: w.participantId, group: groupOf.get(w.id), value: ind.value(w) })), groups)]));
+  const sessions = groups.map((g) => workdays.filter((w) => groupOf.get(w.id) === g).length);
+  return { by, groups, sessions, indicators };
+}
+
+function weeklyPanel(workdays, dose, unit, by) {
+  const data = weeklyData(workdays, dose, by);
+  const indicators = weeklyIndicators(dose, unit);
+  const name = (g) => (by === 'sequence' ? `${g}.º día` : WEEKDAY_NAMES[g]);
+  const signed = (ind, v) => {
+    const text = ind.format(Math.abs(v));
+    return /^[0,.]+$/.test(text) ? '0' : `${v > 0 ? '+' : '−'}${text}`;
+  };
+  const cell = (ind, row) => (row.mean === null ? '—' : `${ind.format(row.mean)} <span class="ci">(intra ${signed(ind, row.within)})</span>`);
+  const rows = data.groups.map((g, i) => `<tr class="week-row"><th scope="row">${name(g)}</th><td class="num">${fmt(data.sessions[i], 0)}</td>${indicators.map((ind) => `<td class="num">${cell(ind, data.indicators[ind.key][i])}</td>`).join('')}</tr>`).join('');
+  const select = `<label>Agrupar por <select data-filter="weeklyBy"><option value="weekday"${by === 'weekday' ? ' selected' : ''}>día de la semana</option><option value="sequence"${by === 'sequence' ? ' selected' : ''}>día medido de cada semana (1.º, 2.º…)</option></select></label>`;
+  return panel('Perfil semanal', `<div class="board-filters">${select}</div><div class="table-scroll"><table class="board-table"><thead><tr><th>${by === 'sequence' ? 'Día medido' : 'Día'}</th><th>n</th>${indicators.map((ind) => `<th>${esc(ind.label)} (${esc(ind.unit)})</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">Media de las jornadas de cada día y, entre paréntesis, «intra»: cuánto se aparta ese día, en promedio, del propio promedio de cada persona. La media puede cambiar solo porque ese día midieron otras personas; «intra» no. PRE muestra si la fatiga de inicio se acumula a lo largo de la semana. ${by === 'sequence' ? 'El 1.º día es el primero medido de cada persona en cada semana.' : 'Sábados y domingos no entran.'}</p>`, 'span-2');
+}
+
+/** Dose-response split into within-person and between-person slopes (document 09, FR-ICC-04). */
+export function withinBetweenData(workdays, dose, outcome) {
+  return withinBetween(workdays.map((w) => ({ person: w.participantId, x: w.doses[dose], y: outcomeValue(w, outcome) })));
+}
+
+function withinBetweenPanel(workdays, dose, unit, outcomeKey) {
+  const outcome = OUTCOMES[outcomeKey];
+  const r = withinBetweenData(workdays, dose, outcomeKey);
+  const doses = workdays.map((w) => w.doses[dose]).filter(Number.isFinite);
+  const sd = describe(doses).sd;
+  const step = Number.isFinite(sd) && sd > 0 ? 10 ** Math.floor(Math.log10(sd)) : 1;
+  const per = `por cada ${compact(step)} ${unit} de dosis`;
+  const line = (label, question, e, count) => `<tr><th scope="row">${label}</th><td>${e === null ? '—' : `${fmt(e.slope * step, 2)} ${esc(outcome.unit)} <span class="ci">(${e.ci ? `${fmt(e.ci[0] * step, 2)}–${fmt(e.ci[1] * step, 2)}` : 'sin IC'})</span>`}</td><td>${count}</td><td>${question}</td></tr>`;
+  const table = `<table class="board-table"><thead><tr><th>Efecto</th><th>Pendiente ${esc(per)} (IC 95 %)</th><th>Datos</th><th>Pregunta</th></tr></thead><tbody>
+    ${line('Dentro de cada persona', 'Los días con más dosis que su propio promedio, ¿traen más respuesta que su propio promedio?', r.within, r.within ? `${fmt(r.within.sessions, 0)} jornadas de ${fmt(r.within.persons, 0)} personas` : '—')}
+    ${line('Entre personas', 'Las personas más expuestas en promedio, ¿responden más en promedio?', r.between, r.between ? `${fmt(r.between.persons, 0)} personas (sus promedios)` : '—')}</tbody></table>`;
+  const own = new Map();
+  for (const w of workdays) {
+    const x = w.doses[dose];
+    const y = outcomeValue(w, outcomeKey);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (!own.has(w.participantId)) own.set(w.participantId, []);
+    own.get(w.participantId).push([x, y]);
+  }
+  const points = [...own.values()].flatMap((g) => {
+    const mx = g.reduce((s, p) => s + p[0], 0) / g.length;
+    const my = g.reduce((s, p) => s + p[1], 0) / g.length;
+    return g.map(([x, y]) => [x - mx, y - my]);
+  });
+  const chart = scatterChart({ points, fit: linearRegression(points.map((p) => p[0]), points.map((p) => p[1])), color: MODEL_COLORS[dose], xLabel: `Dosis − su promedio (${unit})`, yLabel: `${outcome.short} − su promedio`, label: 'Dosis y respuesta dentro de cada persona' });
+  return panel('Dentro de cada persona y entre personas', `<div class="table-scroll">${table}</div>${chart}
+    <p class="hint">${esc(outcome.short)} sobre ${esc(DOSE_LABELS[dose].split(' ·')[0])}. Cada jornada se separa en el promedio de su persona y su diferencia con ese promedio. Dentro: pendiente de las diferencias juntando a todas las personas (grados de libertad n − N − 1). Entre: pendiente de los promedios por persona (N − 2). Las dos pueden diferir, y la de arriba (OLS sobre todas las jornadas) las mezcla. El gráfico muestra las diferencias de cada jornada con el promedio de su persona. Estimadores directos, no el modelo mixto completo; describen asociación, no causa.</p>`, 'span-2');
 }
 
 /** ICC of Dk (the chosen dose), ΔF, T90 and AUC_F: where the variability lies (document 09). */
