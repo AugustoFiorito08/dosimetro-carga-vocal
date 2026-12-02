@@ -11,18 +11,18 @@ Branch: `feat/linea-base-a0` (from main 5556d1f) · Delivery: ask-on-risk · Tes
 - **S4** Assumption (not stated by the team; the document offered "2 o 3 lecturas"): the enrolment baseline is 3 readings of 30 s; the stable A₀ is the median of the three readings' A₀; the baseline keeps each reading and its CV. On the enrolment day the last reading is also that day's daily reference, so the teacher reads three times, not four.
 - **S5** Assumption: "same phone and headset" is the installation id of the app (`deviceId`) plus the microphone label the browser reports; with either different, or with no baseline for that teacher code, the session asks for the 3 readings again.
 - **S6** Nothing changes for calibrated sessions (Pa, no reference). Workdays saved before this change keep their doses: their only reference is the daily one, used as before.
-- **S7** No audio and no voice template are stored: the baseline holds only level statistics (dBFS) and the A₀ value.
+- **S7** No audio and no voice template are stored: the baseline holds only level statistics (dBFS) and the A₀ value. The microphone is kept as a short key of its label, never the label (a browser label can carry the owner's name).
 
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S3 | inline | pending | |
-| T2 | S4, S5, S7 | inline | pending | |
-| T3 | S2, S4, S7 | inline | pending | |
-| T4 | S1, S2, S5, S6 | inline | pending | |
-| T5 | S2, S6 | inline | pending | |
-| T6 | S1-S7 | inline + verifier | pending | |
+| T1 | S3 | inline | done (RED→GREEN) | 09273e7 |
+| T2 | S4, S5, S7 | inline | done (RED→GREEN) | 6dc87a0 |
+| T3 | S2, S4, S7 | inline | done (RED→GREEN, PGlite) | 9df63d0 |
+| T4 | S1, S2, S5, S6 | inline | done (RED→GREEN; audio flow not run in a browser) | 68671db |
+| T5 | S2, S6 | inline | done (RED→GREEN) | 9568c95 |
+| T6 | S1-S7 | inline + verifier | spec done; verifier pending | spec commit after 9568c95 |
 
 - T1 Reference statistics with P25 and P75: capture, workday field, sync schema, CSV parameters, upload.
 - T2 Baseline model and device store (`src/store/voice-baseline.js`): build the stable reference from 3 readings, check it matches teacher, device and microphone, keep it per teacher code on the device.
@@ -36,3 +36,4 @@ Branch: `feat/linea-base-a0` (from main 5556d1f) · Delivery: ask-on-risk · Tes
 - **L1** (user, 2026-12-02) "Sí, arrancá" (start with decision 2 after reading the team's decisions document).
 - **L2** Map (explorer): frames store raw 20·log10(rms) (`src/store/frame-record.js`), so doses can be recomputed with any A₀; the A₀ used by remote replay comes only from the frames header `pressureScale.a0Rms`; voice profile and reference live only in session memory; P10/P50/P90 are computed only in `captureVoiceReference`.
 - **L3** Before coding, the parent flagged that a fixed stable reference loses the daily compensation of headset placement (spec §10.1: 1 dB → ×1.26). (user, 2026-12-02) "Sí, las dos": store both, stable as main, daily as sensitivity (S2).
+- **L4** T1-T5 done inline. Found while coding: live sessions never set `deviceId`, so the installation id is new (`dosimetro.installation-id`, random UUID); microphone labels can carry a name, so only a FNV key (`mic-xxxxxxxx`) is kept, also in the database (check constraint). Enrolment readings are one tap each (a pause between them); the third is also the day's reading. Without a stable reference an uncalibrated session refuses to start (`stable_reference_required`). Daily-reference sensitivity lives in the exact recomputation (on request), not in every read, to avoid doubling the analyst's first render. Full suite 718/718. Browser: page loads without console errors; the three-reading flow needs a microphone and was not run. Risk: items 1 and 2 (new stored data and row security) -> independent verifier.
