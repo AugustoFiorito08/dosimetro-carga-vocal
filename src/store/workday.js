@@ -29,7 +29,7 @@ export const SESSION_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Optional `ownVoiceRef` (spec §10.1): how A_0 was taken and how steady it was. */
-export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs', 'p50Dbfs', 'p90Dbfs', 'durationS', 'validS']);
+export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs', 'p25Dbfs', 'p50Dbfs', 'p75Dbfs', 'p90Dbfs', 'durationS', 'validS']);
 /** Optional `capture`: browser processing of the microphone track, true / false or null when unknown. */
 export const CAPTURE_FIELDS = Object.freeze(['autoGainControl', 'noiseSuppression', 'echoCancellation']);
 

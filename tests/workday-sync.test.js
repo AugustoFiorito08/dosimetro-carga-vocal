@@ -187,7 +187,7 @@ describe('JSON Schema of the sync record (for the backend)', () => {
 describe('own-voice reference and capture settings in the sync contract', () => {
   const reference = {
     method: 'connected_speech', textId: 'viento-norte-sol-v1',
-    p10Dbfs: -36.4, p50Dbfs: -31.2, p90Dbfs: -28.9, durationS: 30, validS: 17.6,
+    p10Dbfs: -36.4, p25Dbfs: -33.8, p50Dbfs: -31.2, p75Dbfs: -30.1, p90Dbfs: -28.9, durationS: 30, validS: 17.6,
   };
   const capture = { autoGainControl: false, noiseSuppression: null, echoCancellation: false };
 

@@ -141,7 +141,7 @@ describe('JSON export / import', () => {
 describe('own-voice reference and capture settings in the workday (spec §10.1)', () => {
   const reference = {
     method: 'connected_speech', textId: 'viento-norte-sol-v1',
-    p10Dbfs: -36.4, p50Dbfs: -31.2, p90Dbfs: -28.9, durationS: 30, validS: 17.6,
+    p10Dbfs: -36.4, p25Dbfs: -33.8, p50Dbfs: -31.2, p75Dbfs: -30.1, p90Dbfs: -28.9, durationS: 30, validS: 17.6,
   };
   const capture = { autoGainControl: false, noiseSuppression: false, echoCancellation: null };
   const build = (load) => buildWorkday({ meta, load, series: sessionFixture().series, startedAt, algorithmVersion: '0.9.0', source: 'live' });
