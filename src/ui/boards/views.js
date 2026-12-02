@@ -335,7 +335,7 @@ function recomputePanel(workdays, state) {
       <label class="recompute-param">q <input type="number" data-exact="q" min="${Q_RANGE.min}" max="${Q_RANGE.max}" step="${Q_RANGE.step}" value="${state.exactQ ?? Q_RANGE.initial}"></label>
       <label class="recompute-param">A₀ × <input type="number" data-exact="a0Factor" min="${A0_FACTOR_RANGE.min}" max="${A0_FACTOR_RANGE.max}" step="${A0_FACTOR_RANGE.step}" value="${state.exactA0 ?? A0_FACTOR_RANGE.initial}"></label>
       <button type="button" class="btn" data-action="exact-recompute">Recalcular desde las tramas</button>
-      <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). Tarda alrededor de un segundo por jornada de 6 h.</p>
+      <p class="hint">Recorre trama por trama cada jornada con los parámetros de arriba, el exponente q de I = (P/P₀)^q y la referencia A₀ de la voz propia multiplicada por el factor (las jornadas calibradas conservan su calibración). El cálculo tarda alrededor de 1 segundo por cada jornada de 6 h: con 100 jornadas, cerca de 2 minutos. Por eso corre solo al tocar el botón.</p>
       <div data-exact-body></div></fieldset>`;
   return panel('Recálculo desde la serie por segundo', `${controls}<div data-recompute-body>${recomputeBody(workdays, state)}</div>${exact}`, 'span-2');
 }

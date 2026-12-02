@@ -545,6 +545,8 @@ La solapa **Partitura vocal** muestra la evolución temporal de toda la sesión 
 - La solapa incluye la analogía musical (altura → `F0`, duración → fonación, dinámica → nivel, silencios → pausas, secuencia → historia de exposición `H`) y la advertencia "Modelo conceptual · validación pendiente".
 - Las comparaciones entre jornadas y entre docentes están en las pestañas de tableros (§12.2-§12.5).
 
+**Barra de la jornada (horario semanal).** Arriba de las pistas, la fila 0 dibuja la jornada declarada por la docente para ese día (§12.7): cada tramo de clase en color con una «C» y cada recreo en claro con una «R», centradas; las horas se leen en el eje. Líneas verticales a cada hora en punto y media hora del reloj (:00 y :30) cruzan la barra y las seis pistas, para leer la jornada y la voz a la misma hora. Si el horario se superpone con la medición, el eje de tiempo se estira para cubrirlo entero aunque la medición empiece después o termine antes; una sesión fuera del horario declarado conserva su propio eje. Se dibuja en la sesión en vivo y en una jornada pasada («Ver partitura»). Antes de iniciar una sesión, la fila muestra como vista previa el horario de hoy o, si hoy no hay clases, el del próximo día con clases dentro de la semana, aclarado en la fila («Vista previa: lunes 30/11»). Sin horario para ese día, la fila no aparece.
+
 ### 12.2 Registro de jornadas
 
 El paso **Jornada (tableros)** guarda un resumen de cada sesión (`vd-des-workday/1`) en el navegador (IndexedDB). El resumen no contiene audio ni tramas; incluye:
@@ -606,7 +608,7 @@ Vista de investigación sobre todas las jornadas disponibles. El **desenlace** s
 
 **Jornadas de la base.** Con la cuenta de analista, Analítica suma a las jornadas del navegador las de las escuelas que tiene asignadas, rearmadas desde sus tramas como en Mi jornada (§12.3). La serie por segundo ya no se envía: se rearma desde las tramas al leerlas.
 
-**Recálculo exacto desde las tramas.** Un botón recorre trama por trama cada jornada a la vista con los parámetros de los deslizadores, el exponente q de I = (P/P₀)^q (1 a 4) y la referencia A₀ de la voz propia multiplicada por un factor (0,5 a 2); las jornadas calibradas o en unidades relativas conservan su escala. Da la misma tabla de ρ, AUC y diferencia con D₀. Tarda alrededor de un segundo por jornada de 6 h, por eso corre a pedido y no con los deslizadores.
+**Recálculo exacto desde las tramas.** Un botón recorre trama por trama cada jornada a la vista con los parámetros de los deslizadores, el exponente q de I = (P/P₀)^q (1 a 4) y la referencia A₀ de la voz propia multiplicada por un factor (0,5 a 2); las jornadas calibradas o en unidades relativas conservan su escala. Da la misma tabla de ρ, AUC y diferencia con D₀. El cálculo tarda alrededor de 1 segundo por cada jornada de 6 h (con 100 jornadas, cerca de 2 minutos), por eso corre a pedido y no con los deslizadores.
 
 **Recálculo desde la serie por segundo.** Las jornadas que tienen `perSecond` (§14.1) se recalculan en el navegador con un deslizador por parámetro, agrupados por familia. Los rangos son los de búsqueda del documento de parámetros de f(H) (§2 y §16), ampliados para incluir los valores del motor; cada deslizador empieza en el valor con el que el motor midió las jornadas (§11.6, `DEFAULT_MODEL_PARAMS`), así que de entrada el recálculo reproduce las dosis guardadas:
 
@@ -651,6 +653,12 @@ La docente usa una vista propia, pensada para el celular, con el mismo motor de 
 **Partitura** simplificada: cuándo habló, volumen de la voz y carga acumulada, con explicaciones en lenguaje llano, más la lista de lo que marcó. **Mi jornada** muestra la jornada elegida (carga acumulada, recuperación con avisos y calendario de §24, y eventos) y la lista de jornadas guardadas en el celular con su estado de envío.
 
 Las EVA y los códigos de la vista docente se escriben en los mismos campos que usa la vista técnica, así que ambas muestran siempre lo mismo.
+
+### 12.7 Horario semanal
+
+La docente carga su horario una sola vez (decisión del 2026-11-29): de lunes a viernes, la hora de inicio y de fin de la jornada y el inicio y el fin de cada recreo (hasta 8 por día), o «sin clases» para un día. La casilla «Todos los días iguales» usa el mismo horario para los cinco días; sin ella, se carga cada día. Cada horario tiene una fecha «vigente desde»: uno nuevo vale desde su fecha y las jornadas anteriores conservan el anterior. Cada jornada usa el horario de su día de la semana.
+
+Se valida al guardar: horas HH:MM, cada jornada y cada recreo terminan después de empezar, y los recreos quedan dentro de la jornada, en orden y sin superponerse. Se guarda en el celular por código de docente (funciona sin conexión) y, con la cuenta de esa docente, en la base (`schedules`, §14.1): ella lo escribe con su consentimiento vigente, el analista de su escuela lo lee (y ve la barra en las partituras, sin guardarlo en su equipo) y la directora no. Si no se pudo enviar, se envía en la próxima lectura; un horario borrado en la base deja de mostrarse también desde el celular. Está en la vista técnica («Horario semanal») y en la vista docente (Mi jornada → «Mi horario»). Código: `src/store/schedule.js`, `src/store/schedule-store.js`, `src/ui/schedule-panel.js`.
 
 ## 13. Exportación de datos
 
@@ -708,7 +716,7 @@ La conservación de scores continuos permite recalcular decisiones con nuevos um
 
 Diseño completo y decisiones: `odd/tasks/base-por-roles.md`. Esquema: `supabase/schema.sql`.
 
-**Qué guarda la base.** Solo lo que se mide o se declara en cada jornada, identificado con códigos: la jornada (docente, escuela, aula, fecha, inicio, duración, equipo, versión, referencia A₀ y estado del micrófono), las **tramas primarias** (`vd-des-frames/1`, ver abajo), las encuestas PRE y POST (`self_reports`), la recuperación (`recovery_points`), las actividades que marca la docente (`workday_events`) y los resultados de las pruebas de voz (`voice_tests`; su audio se borra en el celular y no se pueden recalcular). Nunca audio ni la plantilla de la voz. Las dosis, H, la carga por minuto y los avisos automáticos no se guardan: cada tablero los calcula al leer, desde las tramas. La única excepción es `workday_metrics`, una caché de los resultados de cada jornada para Dirección (§12.4), que se puede borrar y regenerar desde las tramas; Analítica no la usa.
+**Qué guarda la base.** Solo lo que se mide o se declara en cada jornada, identificado con códigos: la jornada (docente, escuela, aula, fecha, inicio, duración, equipo, versión, referencia A₀ y estado del micrófono), las **tramas primarias** (`vd-des-frames/1`, ver abajo), las encuestas PRE y POST (`self_reports`), la recuperación (`recovery_points`), las actividades que marca la docente (`workday_events`), los resultados de las pruebas de voz (`voice_tests`; su audio se borra en el celular y no se pueden recalcular) y su horario semanal (`schedules`, §12.7). Nunca audio ni la plantilla de la voz. Las dosis, H, la carga por minuto y los avisos automáticos no se guardan: cada tablero los calcula al leer, desde las tramas. La única excepción es `workday_metrics`, una caché de los resultados de cada jornada para Dirección (§12.4), que se puede borrar y regenerar desde las tramas; Analítica no la usa.
 
 **Roles.** Cada persona entra con su correo y un enlace que le llega, sin contraseña. El responsable del estudio da de alta las cuentas, los códigos y los roles desde la consola de Supabase; los registros abiertos están desactivados. Las reglas de la base (RLS) deciden qué lee cada rol, aunque alguien la consulte por fuera de la app:
 
@@ -724,7 +732,7 @@ Las pantallas siguen al rol: medir, la partitura y Mi jornada para todos; Direcc
 
 **Consentimiento.** El panel de envío muestra la sección de datos del consentimiento (versión `vd-consent-datos-v3`, `CONSENT_VERSION`). Tildar la casilla registra la aceptación en la base y activa el envío; destildarla lo retira y lo detiene. La base exige un consentimiento vigente de la misma versión para cada escritura de la docente. El celular recuerda el último consentimiento confirmado, para seguir poniendo en la cola lo que se guarda sin conexión; lo olvida al retirarlo, al cerrar la sesión o si la base dice que no hay. Cambiar lo que la app registra o envía exige una versión nueva del texto.
 
-**Retiro.** `public.withdraw_participant(código)`, solo con la clave de servicio, borra todas las jornadas de ese código y lo que cuelga de ellas, y marca sus consentimientos como retirados.
+**Retiro.** `public.withdraw_participant(código)`, solo con la clave de servicio, borra todas las jornadas de ese código y lo que cuelga de ellas y sus horarios, y marca sus consentimientos como retirados.
 
 **Datos primarios por trama (`vd-des-frames/1`).** Por cada trama: nivel de la RMS (20·log10, pasos de 0,005 dB), F0 (pasos de 0,1 Hz), las marcas V, W, Q y Φ, la categoría y el SNR; 6 bytes por trama. Por sesión: duración de trama, frecuencia de muestreo, pausas, escala de presión (coeficiente de calibración o A₀ de la voz propia), P₀, unidades y versión del algoritmo. Se comprimen con gzip y viajan en partes de menos de 2 MB. `src/stats/frame-recompute.js` las reproduce con las reglas del motor: con los parámetros de la grabación da las dosis guardadas; con otros, otra A₀ u otro q, lo que el motor hubiera dado.
 

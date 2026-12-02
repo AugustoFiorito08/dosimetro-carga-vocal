@@ -506,7 +506,8 @@ grant execute on function public.current_consent_version(), public.has_current_c
 
 -- ---------- withdrawal of consent ----------
 -- Deletes every workday of a participant code, with its frames, self-reports, recovery points,
--- activities and voice tests (cascade), and marks her consents withdrawn. Service role only.
+-- activities and voice tests (cascade), and her weekly schedules, and marks her consents
+-- withdrawn. Service role only.
 
 create or replace function public.withdraw_participant(participant text)
 returns integer
@@ -520,6 +521,8 @@ begin
   with gone as (delete from public.workdays where participant_id = participant returning 1)
   select count(*)::integer into removed from gone;
   update public.consents set withdrawn_at = coalesce(withdrawn_at, now()) where participant_id = participant;
+  -- Created later in this file (weekly schedule); resolved when the function runs.
+  delete from public.schedules where participant_id = participant;
   return removed;
 end;
 $$;
@@ -777,3 +780,74 @@ $$;
 revoke all on function public.director_summary(text, date, text, text, double precision) from public, anon;
 grant execute on function public.director_summary(text, date, text, text, double precision) to authenticated;
 revoke all on function public.director_histogram(double precision[]), public.director_levels(double precision) from public, anon, authenticated;
+
+-- ---------- weekly schedule (odd/tasks/horario-semanal.md, T2) ----------
+-- Declared by the teacher: for each weekday (mon..fri) the start and end of the workday and its
+-- breaks in local time HH:MM, or null for a day without classes; valid from a date. The full rules
+-- (breaks inside the day, in order and apart) live in src/store/schedule.js; the database checks
+-- the shape and that each day and break ends after it starts.
+
+create or replace function public.valid_schedule_days(days jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  k text;
+  d jsonb;
+  b jsonb;
+  hhmm constant text := '^([01][0-9]|2[0-3]):[0-5][0-9]$';
+begin
+  if jsonb_typeof(days) <> 'object' then
+    return false;
+  end if;
+  for k, d in select key, value from jsonb_each(days) loop
+    if k <> all (array['mon', 'tue', 'wed', 'thu', 'fri']) then
+      return false;
+    end if;
+    continue when jsonb_typeof(d) = 'null';
+    if jsonb_typeof(d) <> 'object' or coalesce(d ->> 'start', '') !~ hhmm or coalesce(d ->> 'end', '') !~ hhmm
+       or (d ->> 'end') <= (d ->> 'start') or jsonb_typeof(coalesce(d -> 'breaks', '[]'::jsonb)) <> 'array'
+       or jsonb_array_length(coalesce(d -> 'breaks', '[]'::jsonb)) > 8 then
+      return false;
+    end if;
+    for b in select value from jsonb_array_elements(coalesce(d -> 'breaks', '[]'::jsonb)) loop
+      if coalesce(b ->> 'start', '') !~ hhmm or coalesce(b ->> 'end', '') !~ hhmm or (b ->> 'end') <= (b ->> 'start')
+         or (b ->> 'start') < (d ->> 'start') or (b ->> 'end') > (d ->> 'end') then
+        return false;
+      end if;
+    end loop;
+  end loop;
+  return true;
+end;
+$$;
+
+create table if not exists public.schedules (
+  participant_id text not null references public.participants (participant_id) on delete cascade,
+  valid_from     date not null,
+  days           jsonb not null check (public.valid_schedule_days(days)),
+  updated_at     timestamptz not null default now(),
+  primary key (participant_id, valid_from)
+);
+
+alter table public.schedules enable row level security;
+revoke all on public.schedules from anon, authenticated;
+grant select, insert, update, delete on public.schedules to authenticated;
+
+drop policy if exists schedules_read on public.schedules;
+create policy schedules_read on public.schedules for select to authenticated
+  using (
+    participant_id = public.my_participant()
+    or exists (select 1 from public.participants p where p.participant_id = schedules.participant_id and public.analyst_reads(p.school_id))
+  );
+drop policy if exists schedules_write_own on public.schedules;
+create policy schedules_write_own on public.schedules for insert to authenticated
+  with check (participant_id = public.my_participant() and public.has_current_consent());
+drop policy if exists schedules_update_own on public.schedules;
+create policy schedules_update_own on public.schedules for update to authenticated
+  using (participant_id = public.my_participant())
+  with check (participant_id = public.my_participant() and public.has_current_consent());
+drop policy if exists schedules_delete_own on public.schedules;
+create policy schedules_delete_own on public.schedules for delete to authenticated
+  using (participant_id = public.my_participant());
