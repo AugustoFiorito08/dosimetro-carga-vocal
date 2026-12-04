@@ -116,6 +116,14 @@ describe('dashboard views', () => {
     for (const outcome of ['deltaE', 'deltaCpps']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
   });
 
+  it('the dose-response shows the share of persons with a case by dose band', () => {
+    const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    const panel = html.match(/<h2>Curva dosis-respuesta[\s\S]*?<\/section>/)[0];
+    assert.match(panel, /% de personas/);
+    assert.match(panel, /<circle /);
+    assert.match(panel, /R² = /, 'the continuous fit stays as a line of text');
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);

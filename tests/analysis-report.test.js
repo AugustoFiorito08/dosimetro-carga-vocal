@@ -70,6 +70,9 @@ describe('analysis report', () => {
     assert.ok(roc.none.auc > 0 && roc.none.ci.length === 2);
     assert.equal('points' in roc.none, false, 'the curve points stay out of the report');
     assert.ok(youden === null || Number.isFinite(youden.threshold));
+    const curve = analysisReport(days, options).results.personCaseCurve;
+    assert.equal(curve.length, 5);
+    assert.ok(curve.every((b) => b.persons >= b.casePersons && b.pct >= 0 && b.pct <= 1));
   });
 
   it('the same dataset and model reproduce the same results, in any order (AC-ICC-08)', () => {
