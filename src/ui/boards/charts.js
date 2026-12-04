@@ -125,18 +125,25 @@ export function scatterChart({ points, fit, color, width = 460, height = 240, xL
 
 /**
  * Shares (0-1) along x with their intervals: a dot per point, sized by `size` (area ∝ size), a
- * whisker from `lo` to `hi`, and a line joining the dots. The y axis goes from 0 to 100 %.
+ * whisker from `lo` to `hi`. With `fit` (band(x) -> { fit, lo, hi } in 0-1) it draws the fitted
+ * curve and its band; without it, a line joins the dots. The y axis goes from 0 to 100 %.
  * points: [{ x, y, lo, hi, size, title? }]
  */
-export function proportionChart({ points, color = 'var(--accent)', width = 460, height = 240, xLabel = '', yLabel = '% de personas', label = 'Proporción por tramo' }) {
+export function proportionChart({ points, fit = null, color = 'var(--accent)', width = 460, height = 240, xLabel = '', yLabel = '% de casos', label = 'Proporción a lo largo de la dosis', xMax = null }) {
   const ok = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-  const xt = ticks(0, Math.max(1, ...ok.map((p) => p.x)));
+  const xt = ticks(0, Math.max(1, xMax ?? 0, ...ok.map((p) => p.x)));
   const yt = [0, 0.25, 0.5, 0.75, 1];
   const x = scale(xt[0], xt.at(-1), M.left, width - M.right);
   const y = scale(0, 1, height - M.bottom, M.top);
   const biggest = Math.max(1, ...ok.map((p) => p.size ?? 1));
   const r = (s) => 3 + 7 * Math.sqrt((s ?? 1) / biggest);
-  const line = ok.length > 1 ? `<path d="M${ok.map((p) => `${x(p.x)},${y(p.y)}`).join('L')}" fill="none" stroke="${color}" stroke-width="2"/>` : '';
+  let line = ok.length > 1 && !fit ? `<path d="M${ok.map((p) => `${x(p.x)},${y(p.y)}`).join('L')}" fill="none" stroke="${color}" stroke-width="2"/>` : '';
+  if (fit) {
+    const grid = Array.from({ length: 60 }, (_, i) => xt[0] + ((xt.at(-1) - xt[0]) * i) / 59);
+    const b = grid.map((g) => fit.band(g));
+    line = `<path d="M${grid.map((g, i) => `${x(g)},${y(b[i].hi)}`).join('L')}L${grid.map((g, i) => `${x(g)},${y(b[i].lo)}`).reverse().join('L')}Z" class="band"/>`
+      + `<path d="M${grid.map((g, i) => `${x(g)},${y(b[i].fit)}`).join('L')}" class="fit"/>`;
+  }
   const marks = ok.map((p) => `<line x1="${x(p.x)}" x2="${x(p.x)}" y1="${y(Number.isFinite(p.lo) ? p.lo : p.y)}" y2="${y(Number.isFinite(p.hi) ? p.hi : p.y)}" stroke="${color}" stroke-width="1.5"/>`
     + `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="${r(p.size)}" fill="${color}" fill-opacity="0.55" stroke="${color}"><title>${esc(p.title ?? `${num(100 * p.y, 0)} %`)}</title></circle>`).join('');
   return svg(width, height, frame({ width, height, xTicks: xt, yTicks: yt, x, y, yFormat: (v) => `${Math.round(100 * v)} %`, xLabel, yLabel }) + line + marks, label);

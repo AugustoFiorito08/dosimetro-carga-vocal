@@ -41,6 +41,9 @@ describe('chart helpers', () => {
     assert.match(share, />100 %</, 'the axis goes to 100 %');
     assert.ok(!/NaN/.test(share));
     assert.ok(!/<circle /.test(proportionChart({ points: [] })), 'no data, no points');
+    const curve = proportionChart({ points: [{ x: 10, y: 0.2, size: 5 }], fit: { band: (v) => ({ fit: v / 100, lo: v / 200, hi: Math.min(1, v / 50) }) }, xLabel: 'D0' });
+    assert.match(curve, /class="band"/, 'the 95 % band of the fitted curve');
+    assert.match(curve, /class="fit"/);
     assert.ok(!/d="M"/.test(rocChart({ curves: [{ name: 'D0', points: [], color: 'red' }] })), 'an empty curve draws no path');
     const negative = scatterChart({ points: [[-2, 1], [3, -1]], color: 'red' });
     assert.ok(!/NaN/.test(negative));

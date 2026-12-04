@@ -5,7 +5,7 @@
 import { APP_VERSION } from '../app-config.js';
 import { DEFAULT_MODEL_PARAMS } from '../math/dose-models.js';
 import { quantile } from './descriptive.js';
-import { personCaseCurve } from './case-curve.js';
+import { caseCurve } from './case-curve.js';
 import { sessionIcc } from './icc.js';
 import { linearRegression, rocCurve, spearman, youden } from './inference.js';
 import { outcomeCase, outcomeValue } from './outcomes.js';
@@ -104,12 +104,12 @@ export function analysisReport(workdays, { dose, outcome, threshold, generatedAt
       },
       doseResponse: { n: fit.n, slope: num(fit.slope), intercept: num(fit.intercept), r2: num(fit.r2), spearman: num(spearman(doses, changes)) },
       roc: Object.fromEntries(models.map((m) => [m, { auc: num(rocs[m].auc), ci: numbers(rocs[m].ci), positives: rocs[m].positives, negatives: rocs[m].negatives }])),
-      personCaseCurve: personCaseCurve(list, { dose, outcome, threshold }),
+      caseCurve: (({ fit, bins }) => ({ intercept: fit?.intercept ?? null, slope: fit?.slope ?? null, n: fit?.n ?? 0, cases: fit?.cases ?? 0, bins }))(caseCurve(list, { dose, outcome, threshold })),
       youden: best ? { threshold: best.threshold, j: best.j, sensitivity: best.sensitivity, specificity: best.specificity } : null,
     },
     methods: {
       icc: 'Intercepto aleatorio por persona, Y = μ + bᵢ + eᵢⱼ, por ANOVA de un factor; σ²entre = máx(0, (MS entre − MS intra)/n₀), ICC = σ²entre/(σ²entre + σ²intra); IC 95 % de Searle con F(N − 1, n − N), acotado a [0, 1].',
-      personCaseCurve: 'Jornadas en 5 tramos de igual cantidad según la dosis; en cada tramo, personas con al menos una jornada caso sobre las personas con jornadas en el tramo, con IC 95 % de Wilson.',
+      caseCurve: 'Regresión logística del caso (0/1 por jornada) sobre la dosis (Newton-Raphson), banda de Wald al 95 % sobre el logit; % de jornadas caso en 10 tramos de igual cantidad según la dosis, con IC 95 % de Wilson. Jornadas tratadas como independientes.',
       doseResponse: 'Regresión lineal (OLS) del desenlace sobre la dosis y rho de Spearman, con jornadas tratadas como independientes.',
       roc: 'AUC de Mann-Whitney con IC 95 % de Hanley-McNeil; corte de Youden con empates a la mayor sensibilidad.',
     },

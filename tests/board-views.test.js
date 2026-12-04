@@ -116,11 +116,14 @@ describe('dashboard views', () => {
     for (const outcome of ['deltaE', 'deltaCpps']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
   });
 
-  it('the dose-response shows the share of persons with a case by dose band', () => {
+  it('the dose-response shows the % of cases along the dose: logistic curve, band and observed bands', () => {
     const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
     const panel = html.match(/<h2>Curva dosis-respuesta[\s\S]*?<\/section>/)[0];
-    assert.match(panel, /% de personas/);
-    assert.match(panel, /<circle /);
+    assert.match(panel, /% de casos/);
+    assert.match(panel, /class="band"/);
+    assert.match(panel, /class="fit"/);
+    assert.equal((panel.match(/<circle /g) ?? []).length, 10, 'ten bands of observed %');
+    assert.match(panel, /regresión logística/);
     assert.match(panel, /R² = /, 'the continuous fit stays as a line of text');
   });
 
