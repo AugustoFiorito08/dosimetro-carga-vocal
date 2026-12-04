@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SEQUENTIAL, barChart, compact, heatmapTable, histogramChart, rocChart, scatterChart, ticks } from '../src/ui/boards/charts.js';
+import { SEQUENTIAL, barChart, compact, heatmapTable, histogramChart, proportionChart, rocChart, scatterChart, ticks } from '../src/ui/boards/charts.js';
 import { linearRegression } from '../src/stats/inference.js';
 
 describe('chart helpers', () => {
@@ -36,6 +36,11 @@ describe('chart helpers', () => {
   it('scatter draws the OLS band when a fit is given; ROC draws the chance line', () => {
     const fit = linearRegression([1, 2, 3, 4, 5], [2, 4, 5, 4, 5]);
     assert.match(scatterChart({ points: [[1, 2], [2, 4]], fit, color: 'red' }), /class="band"/);
+    const share = proportionChart({ points: [{ x: 10, y: 0.25, lo: 0.1, hi: 0.5, size: 4 }, { x: 40, y: 0.75, lo: 0.4, hi: 0.9, size: 9 }], xLabel: 'D0' });
+    assert.equal((share.match(/<circle /g) ?? []).length, 2);
+    assert.match(share, />100 %</, 'the axis goes to 100 %');
+    assert.ok(!/NaN/.test(share));
+    assert.ok(!/<circle /.test(proportionChart({ points: [] })), 'no data, no points');
     assert.ok(!/d="M"/.test(rocChart({ curves: [{ name: 'D0', points: [], color: 'red' }] })), 'an empty curve draws no path');
     const negative = scatterChart({ points: [[-2, 1], [3, -1]], color: 'red' });
     assert.ok(!/NaN/.test(negative));

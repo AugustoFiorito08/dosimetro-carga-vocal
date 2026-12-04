@@ -123,6 +123,25 @@ export function scatterChart({ points, fit, color, width = 460, height = 240, xL
   return svg(width, height, frame({ width, height, xTicks: xt, yTicks: yt, x, y, xLabel, yLabel }) + dots + band, label);
 }
 
+/**
+ * Shares (0-1) along x with their intervals: a dot per point, sized by `size` (area ∝ size), a
+ * whisker from `lo` to `hi`, and a line joining the dots. The y axis goes from 0 to 100 %.
+ * points: [{ x, y, lo, hi, size, title? }]
+ */
+export function proportionChart({ points, color = 'var(--accent)', width = 460, height = 240, xLabel = '', yLabel = '% de personas', label = 'Proporción por tramo' }) {
+  const ok = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  const xt = ticks(0, Math.max(1, ...ok.map((p) => p.x)));
+  const yt = [0, 0.25, 0.5, 0.75, 1];
+  const x = scale(xt[0], xt.at(-1), M.left, width - M.right);
+  const y = scale(0, 1, height - M.bottom, M.top);
+  const biggest = Math.max(1, ...ok.map((p) => p.size ?? 1));
+  const r = (s) => 3 + 7 * Math.sqrt((s ?? 1) / biggest);
+  const line = ok.length > 1 ? `<path d="M${ok.map((p) => `${x(p.x)},${y(p.y)}`).join('L')}" fill="none" stroke="${color}" stroke-width="2"/>` : '';
+  const marks = ok.map((p) => `<line x1="${x(p.x)}" x2="${x(p.x)}" y1="${y(Number.isFinite(p.lo) ? p.lo : p.y)}" y2="${y(Number.isFinite(p.hi) ? p.hi : p.y)}" stroke="${color}" stroke-width="1.5"/>`
+    + `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="${r(p.size)}" fill="${color}" fill-opacity="0.55" stroke="${color}"><title>${esc(p.title ?? `${num(100 * p.y, 0)} %`)}</title></circle>`).join('');
+  return svg(width, height, frame({ width, height, xTicks: xt, yTicks: yt, x, y, yFormat: (v) => `${Math.round(100 * v)} %`, xLabel, yLabel }) + line + marks, label);
+}
+
 /** ROC curves with the chance diagonal. curves: [{ name, points: [{ fpr, tpr }], color }]. */
 export function rocChart({ curves, width = 300, height = 260, label = 'Curvas ROC' }) {
   const t = [0, 0.2, 0.4, 0.6, 0.8, 1];
