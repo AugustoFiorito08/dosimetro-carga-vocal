@@ -3,7 +3,7 @@
 import { describe } from '../../stats/descriptive.js';
 import { APP_VERSION } from '../../app-config.js';
 import { sessionIcc } from '../../stats/icc.js';
-import { personCaseCurve } from '../../stats/case-curve.js';
+import { caseCurve } from '../../stats/case-curve.js';
 import { daySequence, weekGroup, weeklyProfile, withinBetween } from '../../stats/longitudinal.js';
 import { MODEL, analysisReport, datasetFingerprint, modelFingerprint } from '../../stats/analysis-report.js';
 import { caseLabels, confusionAt, histogram, linearRegression, rocCurve, spearman, youden } from '../../stats/inference.js';
@@ -282,7 +282,7 @@ export function renderAnalytics(root, workdays, state) {
       ${panel(`Distribución de ${DOSE_LABELS[dose]}`, `<div class="with-stats">${histogramChart({ ...hDose, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, marker: { x: dDose.p95, label: `P95 = ${compact(dDose.p95)}` } })}${statsTable(dDose, unit)}</div>`)}
       ${panel(`Distribución de ${outcome.label}`, `<div class="with-stats">${histogramChart({ ...hChange, color: SERIES[1], xLabel: `${outcome.short} (${outcome.unit})`, marker: { x: outcome.drop ? -threshold : threshold, label: `caso: ${outcome.caseText(threshold)}` } })}${statsTable(dChange, outcome.unit)}</div>${outcomeNote ? `<p class="hint">${esc(outcomeNote.trim())}</p>` : ''}`)}
       ${panel('Últimas jornadas recibidas', `<div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Escuela</th><th>Duración</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'}</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div>`, 'span-2')}
-      ${panel(`Curva dosis-respuesta (% de personas con ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
+      ${panel(`Curva dosis-respuesta (% de casos: ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
       ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por docente pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
       ${panel(`Desempeño de ${DOSE_LABELS[dose]} en el corte de Youden`, perf ? `<table class="stats"><thead><tr><th>Métrica</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
         <tr><th scope="row">Corte</th><td>${compact(best.threshold)} ${unit}</td></tr>
@@ -329,15 +329,17 @@ function weeklyIndicators(dose, unit) {
   ];
 }
 
-/** Share of persons with a case by dose band (src/stats/case-curve.js), as a chart with its note. */
+/** % of cases along the dose (src/stats/case-curve.js): logistic curve, its band and the observed bands. */
 function curvePanel(workdays, { dose, unit, outcomeKey, threshold }) {
   const outcome = OUTCOMES[outcomeKey];
-  const bands = personCaseCurve(workdays, { dose, outcome: outcomeKey, threshold });
-  if (!bands.length) return '<p class="board-empty">Hacen falta al menos 10 jornadas con la dosis y el desenlace.</p>';
-  const points = bands.map((b) => ({ x: b.xMid, y: b.pct, lo: b.ci[0], hi: b.ci[1], size: b.persons,
-    title: `${compact(b.lo)}–${compact(b.hi)} ${unit}: ${b.casePersons} de ${b.persons} personas (${fmt(100 * b.pct, 0)} %), ${b.sessions} jornadas` }));
-  const chart = proportionChart({ points, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, yLabel: '% de personas', label: `Personas con ${outcome.caseText(threshold)} por tramo de dosis` });
-  return `${chart}<p class="hint">Las jornadas se dividen en ${bands.length} tramos de igual cantidad según la dosis; cada punto está en la mediana de su tramo. En cada tramo: % de personas con al menos una jornada caso (${esc(outcome.caseText(threshold))}) sobre las personas con jornadas en ese tramo, con IC 95 % de Wilson; el tamaño del punto es la cantidad de personas. Una persona cuenta una vez por tramo, aunque tenga varias jornadas en él.</p>`;
+  const { fit, bins } = caseCurve(workdays, { dose, outcome: outcomeKey, threshold });
+  if (!fit && !bins.length) return '<p class="board-empty">Hacen falta jornadas con la dosis y el desenlace, con casos y controles.</p>';
+  const points = bins.map((b) => ({ x: b.xMid, y: b.pct, lo: b.ci[0], hi: b.ci[1], size: b.n,
+    title: `${compact(b.lo)}–${compact(b.hi)} ${unit}: ${b.cases} casos de ${b.n} jornadas (${fmt(100 * b.pct, 0)} %)` }));
+  const xMax = Math.max(0, ...workdays.map((w) => w.doses?.[dose]).filter(Number.isFinite));
+  const chart = proportionChart({ points, fit, xMax, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, yLabel: '% de casos', label: `Casos (${outcome.caseText(threshold)}) a lo largo de la dosis` });
+  const about = fit ? `Curva: regresión logística del caso (${esc(outcome.caseText(threshold))}) sobre la dosis, con banda de confianza al 95 % · ${fmt(fit.n, 0)} jornadas, ${fmt(fit.cases, 0)} casos.` : 'Sin curva: hacen falta casos y controles con dosis distintas.';
+  return `${chart}<p class="hint">${about} Puntos: % de jornadas caso en ${bins.length} tramos de igual cantidad de jornadas según la dosis, con IC 95 % de Wilson; cada punto está en la mediana de su tramo y su tamaño es la cantidad de jornadas. Cada jornada cuenta como independiente aunque una persona aporte varias.</p>`;
 }
 
 /** Daily reading minus the stable reference, in dB, of the workdays that have both (decision 2). */

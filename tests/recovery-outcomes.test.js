@@ -71,7 +71,7 @@ describe('Analítica by outcome', () => {
     const html = render({ outcome: 'aucF' });
     assert.match(html, /data-filter="outcome"/);
     for (const label of ['ΔF', 'AUC_F', 'T₉₀']) assert.ok(html.includes(label), label);
-    assert.match(html, /Curva dosis-respuesta \(% de personas con AUC_F ≥ 20 EVA·h\)/);
+    assert.match(html, /Curva dosis-respuesta \(% de casos: AUC_F ≥ 20 EVA·h\)/);
     assert.match(html, /caso: AUC_F ≥ 20 EVA·h/);
     assert.ok(!html.includes('NaN'));
   });
@@ -84,6 +84,6 @@ describe('Analítica by outcome', () => {
   });
 
   it('ΔF stays the default', () => {
-    assert.match(render({}), /Curva dosis-respuesta \(% de personas con ΔEVA ≥ 20\)/);
+    assert.match(render({}), /Curva dosis-respuesta \(% de casos: ΔEVA ≥ 20\)/);
   });
 });
