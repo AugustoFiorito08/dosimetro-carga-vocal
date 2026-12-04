@@ -127,6 +127,13 @@ describe('dashboard views', () => {
     assert.match(panel, /R² = /, 'the continuous fit stays as a line of text');
   });
 
+  it('the latest workdays are hidden by default behind a link, and stay open once opened', () => {
+    const closed = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    assert.match(closed, /<details class="latest-workdays" data-latest>\s*<summary>Ver últimas jornadas recibidas<\/summary>/);
+    assert.match(closed, /<details class="latest-workdays" data-latest>[\s\S]*<th>Sesión<\/th>[\s\S]*<\/details>/, 'the table is inside');
+    assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, latestOpen: true }), /<details class="latest-workdays" data-latest open>/);
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);

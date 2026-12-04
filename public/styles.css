@@ -711,3 +711,9 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .sync-consent-text p, .sync-consent-text ul { margin: 0 0 6px; }
 .sync-consent-text ul { padding-left: 1.1rem; }
 .sync-consent-accept { align-items: flex-start; font-weight: 600; }
+
+/* Analítica: the latest workdays, hidden by default behind a link. */
+.latest-panel { padding: 12px 16px; }
+.latest-workdays > summary { cursor: pointer; color: var(--accent); font-size: 13px; width: fit-content; }
+.latest-workdays > summary:hover { text-decoration: underline; }
+.latest-workdays[open] > summary { margin-bottom: 10px; }

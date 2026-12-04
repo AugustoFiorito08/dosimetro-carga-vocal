@@ -183,6 +183,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
       body.innerHTML = recomputeBody(shown[tab], state[tab]);
       return true;
     };
+    // Analítica: the latest workdays stay open (or closed) across re-renders once toggled.
+    root.addEventListener('toggle', (event) => {
+      if (event.target.matches?.('[data-latest]')) state[tab].latestOpen = event.target.open;
+    }, true);
     root.addEventListener('input', (event) => {
       if (recompute(event)) return;
       if (event.target.dataset?.recoveryValue === undefined) return;
