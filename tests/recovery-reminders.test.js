@@ -9,6 +9,8 @@ import { createRecoveryNotifier, recoveryCalendar, upcomingReminders } from '../
 const STARTED = new Date(2026, 10, 12, 8, 0).toISOString();
 const END = Date.parse(STARTED) + 4 * 3600 * 1000;
 const after = (min) => new Date(END + min * 60000);
+const MORNING = 17 * 60; // 05:00 local the next day, in minutes after the end
+const morning = (min = 0) => after(MORNING + min);
 
 const workday = (extra = {}) => ({
   id: 'S-20261112-080000-P-0421', participantId: 'P-0421', startedAt: STARTED, durationS: 4 * 3600,
@@ -16,18 +18,18 @@ const workday = (extra = {}) => ({
 });
 
 describe('upcoming reminders', () => {
-  it('lists every time not yet recorded nor missed, at its planned time', () => {
+  it('lists only the next morning, at its opening, while not recorded nor missed', () => {
     const r = upcomingReminders([workday()], after(0));
-    assert.deepEqual(r.map((x) => x.slot), ['R30', 'R60', 'R120', 'R240', 'NEXT']);
-    assert.equal(r[0].at.getTime(), after(30).getTime());
+    assert.deepEqual(r.map((x) => x.slot), ['NEXT']);
+    assert.equal(r[0].at.getTime(), morning().getTime());
     assert.equal(r[0].workdayId, 'S-20261112-080000-P-0421');
-    assert.equal(r[0].label, '+30 min');
+    assert.equal(r[0].label, 'Mañana siguiente');
   });
 
   it('skips recorded and missed times, demo or imported workdays and workdays in progress', () => {
-    const w = addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(30) });
-    assert.deepEqual(upcomingReminders([w], after(70)).map((x) => x.slot), ['R60', 'R120', 'R240', 'NEXT']);
-    assert.deepEqual(upcomingReminders([workday()], after(70)).map((x) => x.slot), ['R60', 'R120', 'R240', 'NEXT'], 'R30 missed');
+    const w = addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: morning() });
+    assert.deepEqual(upcomingReminders([w], morning(10)), []);
+    assert.deepEqual(upcomingReminders([workday()], morning(7 * 60 + 1)), [], 'the next morning missed after 12:00');
     assert.deepEqual(upcomingReminders([workday({ source: 'demo' }), workday({ source: 'import' })], after(0)), []);
     assert.deepEqual(upcomingReminders([workday({ checkpoint: { status: 'in_progress', savedAt: STARTED } })], after(0)), []);
   });
@@ -38,12 +40,12 @@ describe('calendar file (.ics)', () => {
     const ics = recoveryCalendar(workday(), { now: after(0) });
     assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n'));
     assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
-    assert.equal(ics.match(/BEGIN:VEVENT/g).length, 5);
-    assert.equal(ics.match(/BEGIN:VALARM/g).length, 5);
+    assert.equal(ics.match(/BEGIN:VEVENT/g).length, 1);
+    assert.equal(ics.match(/BEGIN:VALARM/g).length, 1);
     assert.match(ics, /TRIGGER:PT0M/);
-    assert.match(ics, /SUMMARY:Registrar fatiga vocal \(\+30 min\)/);
+    assert.match(ics, /SUMMARY:Registrar fatiga vocal \(Mañana siguiente\)/);
     const utc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    assert.ok(ics.includes(`DTSTART:${utc(after(30))}`));
+    assert.ok(ics.includes(`DTSTART:${utc(morning())}`));
     assert.ok(!ics.includes('P-0421'), 'the teacher code stays out of the calendar');
     for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75, `folded line: ${line}`);
     assert.match(ics.replace(/\r\n /g, ''), /DESCRIPTION:Abrí VocalDose\\, pestaña Mi jornada/, 'unfolds back to the text');
@@ -69,40 +71,40 @@ describe('in-app notifier', () => {
     };
   }
 
-  it('notifies each time once when it arrives', async () => {
+  it('notifies the next morning once when it arrives', async () => {
     const clock = fakeClock(after(0));
     const seen = [];
     const notifier = createRecoveryNotifier({ list: async () => [workday()], notify: (r) => seen.push(r.slot), ...clock });
     await notifier.refresh();
-    clock.advance(29);
+    clock.advance(MORNING - 1);
     assert.deepEqual(seen, []);
     clock.advance(1);
-    assert.deepEqual(seen, ['R30']);
+    assert.deepEqual(seen, ['NEXT']);
     await notifier.refresh();
     clock.advance(30);
-    assert.deepEqual(seen, ['R30', 'R60']);
+    assert.deepEqual(seen, ['NEXT']);
   });
 
   it('on refresh, notifies a time that arrived while the page was asleep and is still open', async () => {
-    const clock = fakeClock(after(33));
+    const clock = fakeClock(morning(33));
     const seen = [];
     const notifier = createRecoveryNotifier({ list: async () => [workday()], notify: (r) => seen.push(r.slot), ...clock });
     await notifier.refresh();
     await notifier.refresh();
-    assert.deepEqual(seen, ['R30']);
+    assert.deepEqual(seen, ['NEXT']);
   });
 
   it('a recorded time is not notified', async () => {
     const clock = fakeClock(after(0));
     const seen = [];
-    const done = addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(26) });
+    const done = addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: morning() });
     let current = workday();
     const notifier = createRecoveryNotifier({ list: async () => [current], notify: (r) => seen.push(r.slot), ...clock });
     await notifier.refresh();
-    clock.advance(26);
+    clock.advance(MORNING - 10);
     current = done;
     await notifier.refresh();
-    clock.advance(10);
+    clock.advance(20);
     assert.deepEqual(seen, []);
   });
 });

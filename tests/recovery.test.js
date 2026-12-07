@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RECOVERY_SLOTS, addRecoveryPoint, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
+import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
 import { recoveryIndices } from '../src/stats/recovery.js';
 import { validateWorkday } from '../src/store/workday.js';
 import { WORKDAY_SYNC_JSON_SCHEMA, toSyncRecord } from '../src/store/workday-sync.js';
@@ -14,6 +14,7 @@ import { renderTeacher, summariesCsv } from '../src/ui/boards/views.js';
 const STARTED = new Date(2026, 10, 12, 8, 0).toISOString(); // 08:00 local, in any time zone
 const END = Date.parse(STARTED) + 4 * 3600 * 1000; // a 4 h workday
 const after = (min) => new Date(END + min * 60000);
+const morning = (min = 0) => after(17 * 60 + min); // 05:00 local the next day
 const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: ${a} vs ${b}`);
 
 function workday(extra = {}) {
@@ -28,23 +29,22 @@ function workday(extra = {}) {
 }
 
 describe('recovery schedule', () => {
-  it('has the fixed times +30 min, +1 h, +2 h, +4 h and the next morning', () => {
+  it('keeps the fixed times +30 min, +1 h, +2 h, +4 h valid but only offers the next morning', () => {
     assert.deepEqual(RECOVERY_SLOTS.map((s) => s.id), ['R30', 'R60', 'R120', 'R240', 'NEXT']);
     assert.deepEqual(RECOVERY_SLOTS.map((s) => s.targetMin), [30, 60, 120, 240, null]);
+    assert.deepEqual(RECOVERY_SLOTS.filter((s) => s.offered).map((s) => s.id), ['NEXT']);
   });
 
   it('starts at the end of the workday', () => {
     assert.equal(recoveryEnd(workday()).getTime(), END);
   });
 
-  it('opens each slot 5 min before its time and closes it when the next one opens', () => {
-    const state = (min) => Object.fromEntries(recoverySchedule(workday(), after(min)).map((s) => [s.id, s.status]));
-    assert.deepEqual(state(10), { R30: 'upcoming', R60: 'upcoming', R120: 'upcoming', R240: 'upcoming', NEXT: 'upcoming' });
-    assert.equal(state(26).R30, 'open');
-    assert.equal(state(56).R30, 'missed');
-    assert.equal(state(56).R60, 'open');
-    assert.equal(state(359).R240, 'open');
-    assert.equal(state(361).R240, 'missed');
+  it('the schedule only lists the next morning, plus earlier times already recorded', () => {
+    const state = (w, min) => Object.fromEntries(recoverySchedule(w, after(min)).map((s) => [s.id, s.status]));
+    assert.deepEqual(state(workday(), 26), { NEXT: 'upcoming' });
+    const old = workday({ fatigue: { pre: 10, post: 50, recovery: [{ slot: 'R30', at: after(30).toISOString(), minutes: 30, value: 40 }] } });
+    assert.deepEqual(state(old, 60), { R30: 'done', NEXT: 'upcoming' });
+    assert.equal(recoverySchedule(old, after(60))[0].dueAt.getTime(), after(30).getTime(), 'an old point keeps its planned time');
   });
 
   it('the next morning is the first 05:00-12:00 local window still open at +8 h', () => {
@@ -67,24 +67,25 @@ describe('recovery schedule', () => {
 
 describe('recording a recovery point', () => {
   it('stores the slot, the real time, the minutes since the end and the VAS', () => {
-    const w = addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(33) });
-    assert.deepEqual(w.fatigue.recovery, [{ slot: 'R30', at: after(33).toISOString(), minutes: 33, value: 40 }]);
+    const w = addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: morning(3) });
+    assert.deepEqual(w.fatigue.recovery, [{ slot: 'NEXT', at: morning(3).toISOString(), minutes: 1023, value: 40 }]);
     assert.equal(w.fatigue.pre, 10);
     assert.equal(w.fatigue.post, 50);
     assert.equal(validateWorkday(w), w);
   });
 
-  it('refuses a slot that is not open, a repeated slot or an invalid VAS', () => {
-    assert.throws(() => addRecoveryPoint(workday(), { slot: 'R60', value: 40, at: after(30) }), /not open/);
-    const once = addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(30) });
-    assert.throws(() => addRecoveryPoint(once, { slot: 'R30', value: 30, at: after(31) }), /already/);
-    assert.throws(() => addRecoveryPoint(workday(), { slot: 'R30', value: 140, at: after(30) }), /0-100/);
+  it('refuses a slot that is not open, a repeated slot, a time no longer offered or an invalid VAS', () => {
+    assert.throws(() => addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: after(30) }), /not open/);
+    const once = addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: morning() });
+    assert.throws(() => addRecoveryPoint(once, { slot: 'NEXT', value: 30, at: morning(1) }), /already/);
+    assert.throws(() => addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(30) }), /no longer offered/);
+    assert.throws(() => addRecoveryPoint(workday(), { slot: 'NEXT', value: 140, at: morning() }), /0-100/);
   });
 
   it('only on a finished live workday', () => {
-    assert.throws(() => addRecoveryPoint(workday({ source: 'demo' }), { slot: 'R30', value: 40, at: after(30) }), /live/);
+    assert.throws(() => addRecoveryPoint(workday({ source: 'demo' }), { slot: 'NEXT', value: 40, at: morning() }), /live/);
     const running = workday({ checkpoint: { status: 'in_progress', savedAt: STARTED } });
-    assert.throws(() => addRecoveryPoint(running, { slot: 'R30', value: 40, at: after(30) }), /in progress/);
+    assert.throws(() => addRecoveryPoint(running, { slot: 'NEXT', value: 40, at: morning() }), /in progress/);
   });
 
   it('the validator rejects malformed recovery points', () => {
@@ -94,6 +95,27 @@ describe('recording a recovery point', () => {
     assert.throws(() => validateWorkday(bad({ slot: 'R30', at: STARTED, minutes: -1, value: 1 })), /minutes/);
     assert.throws(() => validateWorkday(bad({ slot: 'R30', at: STARTED, minutes: 30, value: 101 })), /0-100/);
     assert.throws(() => validateWorkday(bad({ slot: 'R30', at: STARTED, minutes: 30, value: 1, note: 'x' })), /unknown/);
+  });
+});
+
+describe('the next workday completes the next morning', () => {
+  const nextDay = (extra = {}) => workday({ id: 'S-20261113-073000-P-0421', date: '2026-11-13', startedAt: morning(150).toISOString(), fatigue: { pre: 35, post: null }, ...extra });
+
+  it('its starting fatigue becomes the next-morning point of the earlier workday of the same person', () => {
+    const [carried, ...rest] = carryMorningFatigue([workday()], nextDay());
+    assert.equal(rest.length, 0);
+    assert.deepEqual(carried.fatigue.recovery, [{ slot: 'NEXT', at: morning(150).toISOString(), minutes: 1170, value: 35 }]);
+    assert.equal(validateWorkday(carried), carried);
+  });
+
+  it('nothing when the morning is closed, already recorded, of another person, not live, or without a starting fatigue', () => {
+    assert.deepEqual(carryMorningFatigue([workday()], nextDay({ startedAt: morning(8 * 60).toISOString() })), [], 'after 12:00');
+    const recorded = addRecoveryPoint(workday(), { slot: 'NEXT', value: 20, at: morning() });
+    assert.deepEqual(carryMorningFatigue([recorded], nextDay()), []);
+    assert.deepEqual(carryMorningFatigue([workday({ participantId: 'P-0999' })], nextDay()), []);
+    assert.deepEqual(carryMorningFatigue([workday({ source: 'demo' })], nextDay()), []);
+    assert.deepEqual(carryMorningFatigue([workday()], nextDay({ fatigue: { pre: null, post: null } })), []);
+    assert.deepEqual(carryMorningFatigue([nextDay()], nextDay()), [], 'never itself');
   });
 });
 
@@ -147,27 +169,34 @@ describe('recovery through storage, sync and the boards', () => {
   it('a later save of the same workday without recovery keeps the recorded points', async () => {
     const repo = preserveRecovery(createMemoryRepository());
     const w = workday();
-    await repo.save(addRecoveryPoint(w, { slot: 'R30', value: 40, at: after(30) }));
+    await repo.save(addRecoveryPoint(w, { slot: 'NEXT', value: 40, at: morning() }));
     await repo.save(w); // e.g. «Guardar jornada» pressed again
     assert.equal((await repo.get(w.id)).fatigue.recovery.length, 1);
   });
 
   it('travels in the sync record inside fatigue, which the schema describes', () => {
-    const w = addRecoveryPoint(workday(), { slot: 'R30', value: 40, at: after(30) });
+    const w = addRecoveryPoint(workday(), { slot: 'NEXT', value: 40, at: morning() });
     assert.deepEqual(toSyncRecord(w).fatigue, w.fatigue);
     assert.equal(WORKDAY_SYNC_JSON_SCHEMA.properties.fatigue.properties.recovery.type, 'array');
   });
 
-  it('Mi jornada shows the recovery panel with the open slot and the indices', () => {
-    const w = addRecoveryPoint(workday(), { slot: 'R30', value: 30, at: after(30) });
-    const root = { innerHTML: '' };
-    renderTeacher(root, [w], { dose: 'none', now: () => after(58) });
-    for (const text of ['Recuperación', '+30 min', 'Mañana siguiente', 'T₅₀', 'T₉₀', 'AUC']) assert.ok(root.innerHTML.includes(text), text);
-    assert.match(root.innerHTML, /data-action="recovery-save" data-slot="R60"/);
+  it('Mi jornada asks only for the next morning and shows the functional case', () => {
+    const page = (w, at) => {
+      const root = { innerHTML: '' };
+      renderTeacher(root, [w], { dose: 'none', now: () => at });
+      return root.innerHTML;
+    };
+    const evening = page(workday(), after(58));
+    assert.doesNotMatch(evening, /data-action="recovery-save"/, 'nothing open the same afternoon');
+    assert.ok(!evening.includes('+30 min'));
+    assert.match(page(workday(), morning(5)), /data-action="recovery-save" data-slot="NEXT"/);
+    const done = page(addRecoveryPoint(workday(), { slot: 'NEXT', value: 35, at: morning(5) }), morning(10));
+    for (const text of ['Recuperación', 'Mañana siguiente', 'A la mañana', 'Caso funcional', 'CASE_FUNC_v0.1']) assert.ok(done.includes(text), text);
+    assert.match(done, /Caso funcional<\/h3><p class="value">Sí/, 'rose 40 and kept 25 the next morning');
   });
 
   it('the summary CSV adds the recovery indices', () => {
-    const w = addRecoveryPoint(workday(), { slot: 'R30', value: 30, at: after(30) });
+    const w = addRecoveryPoint(workday(), { slot: 'NEXT', value: 30, at: morning() });
     const [head, row] = summariesCsv([w]).trimEnd().split('\r\n');
     const cols = head.split(',');
     for (const c of ['recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f']) assert.ok(cols.includes(c), c);

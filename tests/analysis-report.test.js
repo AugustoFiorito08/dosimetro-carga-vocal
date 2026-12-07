@@ -9,7 +9,7 @@ import { DEFAULT_MODEL_PARAMS } from '../src/math/dose-models.js';
 import { generateDemoWorkdays } from '../src/store/demo-data.js';
 import { MODEL, analysisReport, datasetFingerprint, modelFingerprint } from '../src/stats/analysis-report.js';
 import { sessionIcc } from '../src/stats/icc.js';
-import { outcomeValue } from '../src/stats/outcomes.js';
+import { CASE_FUNC, outcomeValue } from '../src/stats/outcomes.js';
 
 const days = generateDemoWorkdays({ seed: 5 }).slice(0, 120);
 const options = { dose: 'none', outcome: 'deltaF', threshold: 20, generatedAt: '2026-12-02T12:00:00.000Z' };
@@ -53,6 +53,13 @@ describe('analysis report', () => {
     assert.ok(r.methods.icc && r.methods.doseResponse && r.methods.roc);
     assert.ok(r.limitations.length >= 3);
     assert.deepEqual(r.analysis, { dose: 'none', outcome: 'deltaF', threshold: 20 });
+  });
+
+  it('records the versioned functional case rule', () => {
+    const r = analysisReport(days, { ...options, outcome: 'caseFunc' });
+    assert.deepEqual(r.caseRule, { id: CASE_FUNC.id, status: 'provisional', residualShare: 0.5, rule: CASE_FUNC.rule });
+    assert.equal(r.analysis.outcome, 'caseFunc');
+    assert.ok(r.results.caseCurve.n > 0, 'the demo workdays have next-morning points');
   });
 
   it('carries the four ICC with their interval and variance components, as on screen', () => {

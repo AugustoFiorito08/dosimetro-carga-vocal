@@ -20,7 +20,7 @@ import {
   weekStart,
   workdaysOfWeek,
 } from './aggregate.js';
-import { OUTCOMES, outcomeCase, outcomeValue } from '../../stats/outcomes.js';
+import { CASE_FUNC, OUTCOMES, outcomeCase, outcomeValue } from '../../stats/outcomes.js';
 import { recoveryIndices } from '../../stats/recovery.js';
 import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeWorkdays } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
@@ -96,11 +96,8 @@ function rateBars(w, dose) {
 
 const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const RECOVERY_STATUS = { done: 'Registrado', open: 'Ahora', upcoming: 'Pendiente', missed: 'No registrado' };
-const duration = (min) => (min < 60 ? `${fmt(min, 0)} min` : `${Math.floor(min / 60)} h${Math.round(min % 60) ? ` ${Math.round(min % 60)} min` : ''}`);
-const reachTime = (t, censored, horizon) => (Number.isFinite(t) ? duration(t) : censored ? `&gt; ${duration(horizon)}` : '—');
-const reachNote = (level, censored) => (censored ? `${level} % aún no alcanzado` : `${level} % recuperado`);
 
-/** Fatigue after the workday at the fixed times, with R(t), T50, T90 and AUC_F (hito 10). */
+/** Fatigue the next morning, with R(t) and the functional case CASE_FUNC_v0.1 (protocol decision 5). */
 function recoveryPanel(w, now, notificationPermission = 'unsupported') {
   const schedule = recoverySchedule(w, now);
   const r = recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] });
@@ -112,7 +109,7 @@ function recoveryPanel(w, now, notificationPermission = 'unsupported') {
   const rows = schedule.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.targetMin === null ? `${dayLabel(localDay(s.dueAt))}, ${clock(s.dueAt.toISOString())}–${clock(s.closesAt.toISOString())}` : clock(s.dueAt.toISOString())}</td><td>${s.point ? fmt(s.point.value, 0) : '—'}</td><td>${s.point && Number.isFinite(rOf(s.point)) ? `${fmt(100 * rOf(s.point), 0)} %` : '—'}</td><td>${RECOVERY_STATUS[s.status]}</td></tr>`).join('');
   const form = open
     ? `<div class="recovery-form"><label>Fatiga ahora (${esc(open.label)}) <input type="range" min="0" max="100" step="1" value="${fmt(last, 0)}" data-recovery-value /> <output>${fmt(last, 0)}</output>/100</label> <button type="button" data-action="recovery-save" data-slot="${open.id}">Registrar</button></div>`
-    : `<p class="hint">${editable ? 'No hay ningún momento abierto ahora. Cada uno se abre 5 min antes de su hora y se cierra cuando se abre el siguiente; el de la mañana siguiente va de 05:00 a 12:00.' : 'La recuperación solo se registra en jornadas medidas en este equipo.'}</p>`;
+    : `<p class="hint">${editable ? 'Todavía no es momento de registrar. La fatiga de la mañana siguiente se registra de 05:00 a 12:00, al menos 8 h después de terminar; si esa mañana empezás otra jornada, la fatiga del inicio la completa sola.' : 'La recuperación solo se registra en jornadas medidas en este equipo.'}</p>`;
   const pending = editable && schedule.some((s) => s.status === 'upcoming' || s.status === 'open');
   const notifyState = {
     default: '<button type="button" class="btn" data-action="recovery-notify">Activar avisos del navegador</button>',
@@ -123,11 +120,11 @@ function recoveryPanel(w, now, notificationPermission = 'unsupported') {
     ? `<div class="recovery-form"><button type="button" class="btn" data-action="recovery-ics">Agregar los horarios al calendario (.ics)</button>${notifyState}</div>
     <p class="hint">El calendario del celular avisa en cada horario aunque la app esté cerrada.</p>`
     : '';
+  const funcCase = outcomeCase(w, 'caseFunc', OUTCOMES.caseFunc.defaultThreshold);
   const kpis = `<section class="kpis board-kpis">
       ${kpi('ΔF', fmt(r.deltaF, 0), 'post − pre (0-100)')}
-      ${kpi('T₅₀', reachTime(r.t50Min, r.t50Censored, r.horizonMin), reachNote(50, r.t50Censored))}
-      ${kpi('T₉₀', reachTime(r.t90Min, r.t90Censored, r.horizonMin), reachNote(90, r.t90Censored))}
-      ${kpi('AUC_F', fmt(r.aucF, 1), r.horizonMin === null ? 'EVA·h' : `EVA·h, hasta ${duration(r.horizonMin)}`)}
+      ${kpi('A la mañana', fmt(outcomeValue(w, 'caseFunc'), 0), 'fatiga que queda: mañana − pre')}
+      ${kpi('Caso funcional', funcCase === 1 ? 'Sí' : funcCase === 0 ? 'No' : '—', `${CASE_FUNC.id}, provisional: ΔF ≥ ${OUTCOMES.caseFunc.defaultThreshold} y a la mañana queda al menos la mitad`)}
     </section>`;
   return panel('Recuperación después de la jornada', `${form}
     ${reminders}
@@ -246,6 +243,7 @@ export function renderAnalytics(root, workdays, state) {
   const withValue = changes.filter(Number.isFinite).length;
   const outcomeNote = outcomeKey === 'deltaF' ? ''
     : outcomeKey === 'deltaE' ? ` ${withValue} de ${workdays.length} jornadas tienen el esfuerzo (Borg CR10) antes y después.`
+    : outcomeKey === 'caseFunc' ? ` ${withValue} de ${workdays.length} jornadas tienen la fatiga de la mañana siguiente; ${workdays.filter((w) => Number.isFinite(outcomeValue(w, 'deltaF')) && outcomeCase(w, 'caseFunc', threshold) === null).length} con un aumento que alcanza el umbral pero sin la mañana quedan sin dato. Regla ${CASE_FUNC.id} (provisional): no usa la dosis.`
     : outcomeKey === 'deltaCpps' ? ` ${withValue} de ${workdays.length} jornadas tienen la /a/ sostenida antes y después. Un caso es una caída de CPPS; el umbral es provisional.`
     : ` ${withRecovery} de ${workdays.length} jornadas tienen datos de recuperación.${outcomeKey === 'aucF' ? ' AUC_F se calcula de 0 a 4 h y necesita el registro de +4 h.' : ` ${censored} con T₉₀ censurado (90 % no alcanzado en el seguimiento) quedan fuera de la distribución y de la regresión; en la ROC cuentan como caso si se siguieron hasta el umbral.`}`;
   const fit = linearRegression(doses, changes);

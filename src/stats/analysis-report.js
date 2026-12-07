@@ -8,7 +8,7 @@ import { quantile } from './descriptive.js';
 import { caseCurve } from './case-curve.js';
 import { sessionIcc } from './icc.js';
 import { linearRegression, rocCurve, spearman, youden } from './inference.js';
-import { outcomeCase, outcomeValue } from './outcomes.js';
+import { CASE_FUNC, outcomeCase, outcomeValue } from './outcomes.js';
 
 /** The dose model in use: provisional until frozen after validation (document 07). */
 export const MODEL = Object.freeze({ id: 'MODEL_DK_v1.0', status: 'provisional', q: 2, params: DEFAULT_MODEL_PARAMS });
@@ -79,6 +79,7 @@ export function analysisReport(workdays, { dose, outcome, threshold, generatedAt
     generatedAt,
     app: { version: APP_VERSION },
     model: { id: MODEL.id, status: MODEL.status, q: MODEL.q, comparator: 'none', params: { ...MODEL.params }, fingerprint: modelFingerprint() },
+    caseRule: { id: CASE_FUNC.id, status: CASE_FUNC.status, residualShare: CASE_FUNC.residualShare, rule: CASE_FUNC.rule },
     dataset: {
       fingerprint: datasetFingerprint(list),
       persons: perPerson.size,

@@ -16,7 +16,7 @@ import { syncKey } from '../store/workday-sync.js';
 import { createOptInRepository, forgetLegacySyncSettings } from '../store/sync-settings.js';
 import { bindAutosaveTriggers, createWorkdayAutosaver, recoverCheckpoints } from '../store/workday-autosave.js';
 import { createBoards } from './boards/boards.js';
-import { preserveRecovery } from '../store/recovery.js';
+import { carryMorningFatigue, preserveRecovery } from '../store/recovery.js';
 import { createRecoveryNotifier } from '../store/recovery-reminders.js';
 import { EVENT_LABELS } from './boards/views.js';
 import { DEFAULT_MODEL_PARAMS, meanDuration, phonationPercentage } from '../vocal-load.js';
@@ -542,6 +542,16 @@ async function saveFrames(workday) {
     say(`La jornada quedó guardada, pero no sus datos por trama: ${error.message}`, 'error');
   }
 }
+/** The starting fatigue of this workday completes the next morning of her previous one, if open. */
+async function carryMorning(workday) {
+  try {
+    const earlier = carryMorningFatigue(await workdayRepository.list(), workday);
+    for (const w of earlier) await workdayRepository.save(w);
+    if (earlier.length) boards.refresh();
+  } catch (error) {
+    say(`La jornada quedó guardada, pero no se pudo completar la mañana siguiente de la anterior: ${error.message}`, 'error');
+  }
+}
 /** Saves the workday of the last session; resolves to it, or null when it could not be saved. */
 async function saveWorkday() {
   try {
@@ -553,10 +563,11 @@ async function saveWorkday() {
       await boards.save(workday);
     }
     await saveFrames(workday);
+    await carryMorning(workday);
     workdaySaved = true;
     refreshReminders();
     setText($('jr-status'), `Guardada ${workday.id}`);
-    say(`Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. En «Mi jornada» registrá tu fatiga a los 30 min, 1 h, 2 h y 4 h de terminar, y a la mañana siguiente; ahí podés agregar esos horarios a tu calendario.`);
+    say(`Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
     return workday;
   } catch (error) {
     say(`No se pudo guardar la jornada: ${error.message.includes('code of') ? 'completá docente, escuela y aula con códigos (letras, números, «.», «-» o «_», sin espacios).' : error.message}`, 'error');
