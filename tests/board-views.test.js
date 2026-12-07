@@ -146,6 +146,14 @@ describe('dashboard views', () => {
     assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, distributionsOpen: true }), /<details class="latest-workdays" data-distributions open>/);
   });
 
+  it('the ICC, the weekly profile and the within/between effects are hidden by default behind a link', () => {
+    const closed = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    assert.match(closed, /<details class="latest-workdays" data-variability>\s*<summary>Ver variabilidad, perfil semanal y efectos dentro y entre personas<\/summary>/);
+    const inside = closed.match(/<details class="latest-workdays" data-variability>([\s\S]*?)<\/details>/)[1];
+    for (const title of ['Dónde está la variabilidad (ICC)', 'Perfil semanal', 'Dentro de cada persona y entre personas']) assert.ok(inside.includes(title), title);
+    assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, variabilityOpen: true }), /<details class="latest-workdays" data-variability open>/);
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);
