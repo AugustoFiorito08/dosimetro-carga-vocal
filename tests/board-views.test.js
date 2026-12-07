@@ -108,12 +108,16 @@ describe('dashboard views', () => {
   it('protocol decisions 3, 4 and 10 are visible in Analítica', () => {
     const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
     assert.match(html, /Exploración fuera de MODEL_DK_v1\.0/, 'decision 3: q and A0 are exploration');
-    assert.match(html, /<optgroup label="Primario"><option value="deltaF"/, 'decision 4: ΔF primary');
+    assert.match(html, /<optgroup label="Primario"><option value="caseFunc">[^<]*<\/option><option value="deltaF" selected>/, 'decisions 4 and 5: the functional case and ΔF are primary, ΔF by default');
     assert.match(html, /<optgroup label="Secundarios">.*value="deltaE".*value="deltaCpps"/s);
     assert.match(html, /D0 \(comparador\)/, 'decision 10: D0 is the comparator');
     const report = JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text);
     assert.equal(report.model.comparator, 'none');
-    for (const outcome of ['deltaE', 'deltaCpps']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
+    for (const outcome of ['deltaE', 'deltaCpps', 'caseFunc']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
+    const funcHtml = render(renderAnalytics, days, { dose: 'none', outcome: 'caseFunc' });
+    assert.match(funcHtml, /<option value="caseFunc" selected>/);
+    assert.match(funcHtml, /tienen la fatiga de la mañana siguiente/);
+    assert.match(funcHtml, /CASE_FUNC_v0\.1/);
   });
 
   it('the dose-response shows the % of cases along the dose: logistic curve, band and observed bands', () => {

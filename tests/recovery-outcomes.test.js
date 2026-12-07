@@ -54,7 +54,7 @@ describe('outcome values and cases', () => {
   });
 
   it('each outcome names its threshold, unit and default', () => {
-    assert.deepEqual(Object.keys(OUTCOMES), ['deltaF', 'aucF', 't90', 'deltaE', 'deltaCpps'], 'ΔE and ΔCPPS added as secondary outcomes (decision 4)');
+    assert.deepEqual(Object.keys(OUTCOMES), ['caseFunc', 'deltaF', 'aucF', 't90', 'deltaE', 'deltaCpps'], 'the functional case (decision 5), ΔE and ΔCPPS (decision 4)');
     for (const o of Object.values(OUTCOMES)) assert.ok(o.label && o.unit && o.thresholdKey && Number.isFinite(o.defaultThreshold));
   });
 });

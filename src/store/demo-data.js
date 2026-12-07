@@ -28,6 +28,9 @@ export function generateDemoWorkdays({ seed = 2026, schools = 3, classroomsPerSc
   // Recovery uses its own stream, so adding it left every earlier simulated value unchanged.
   const recoveryRand = mulberry32(seed ^ 0x5eed);
   const recoveryNormal = () => Math.sqrt(-2 * Math.log(1 - recoveryRand())) * Math.cos(2 * Math.PI * recoveryRand());
+  // The slow share of the fatigue (what is left the next morning) has its own stream as well.
+  const slowRand = mulberry32(seed ^ 0x510e);
+  const slowNormal = () => Math.sqrt(-2 * Math.log(1 - slowRand())) * Math.cos(2 * Math.PI * slowRand());
   const teachers = [];
   let code = 100;
   for (let s = 1; s <= schools; s++) {
@@ -124,8 +127,10 @@ export function generateDemoWorkdays({ seed = 2026, schools = 3, classroomsPerSc
     }
   }
   /**
-   * Fatigue after the workday: F(t) = F_pre + ΔF·exp(−t/τ) plus noise, with τ growing with D_0
-   * (the same H0 as the fatigue change); about one time in eight is left unrecorded.
+   * Fatigue after the workday: F(t) = F_pre + ΔF·[(1 − s)·exp(−t/τ) + s·exp(−t/τ_s)] plus noise:
+   * a fast part with τ growing with D_0 and a slow part (τ_s = 50 h) whose share s also grows
+   * with D_0 (the same H0 as the fatigue change), so some workdays are not recovered the next
+   * morning; about one time in eight is left unrecorded.
    */
   function withRecovery(fatigue, { startedAt, durationS, none }) {
     if (fatigue.pre === null || fatigue.post === null) return fatigue;
@@ -133,12 +138,13 @@ export function generateDemoWorkdays({ seed = 2026, schools = 3, classroomsPerSc
     const endDate = new Date(end);
     const morning = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() + 1, 6, 30).getTime();
     const tau = 80 * Math.sqrt(none / 35000) * Math.exp(0.3 * recoveryNormal());
+    const share = 1 / (1 + Math.exp(-(-1.4 + 2 * Math.log(none / 35000) + 1.2 * slowNormal())));
     const times = [['R30', 30], ['R60', 60], ['R120', 120], ['R240', 240], ['NEXT', (morning - end) / 60000]];
     const recovery = [];
     for (const [slot, target] of times) {
       const minutes = Math.round((target - 3 + 18 * recoveryRand()) * 10) / 10;
       if (recoveryRand() < 0.12) continue;
-      const value = clamp(Math.round(fatigue.pre + (fatigue.post - fatigue.pre) * Math.exp(-minutes / tau) + 3 * recoveryNormal()), 0, 100);
+      const value = clamp(Math.round(fatigue.pre + (fatigue.post - fatigue.pre) * ((1 - share) * Math.exp(-minutes / tau) + share * Math.exp(-minutes / 3000)) + 3 * recoveryNormal()), 0, 100);
       recovery.push({ slot, at: new Date(end + minutes * 60000).toISOString(), minutes, value });
     }
     return { ...fatigue, recovery };

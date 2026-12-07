@@ -1,17 +1,21 @@
-// Post-workday recovery (hito 10): the teacher records the fatigue VAS at fixed times after
-// the end of the workday. Each point is kept raw in `fatigue.recovery` of the workday
-// ({ slot, at, minutes, value }); the indices are computed from them (src/stats/recovery.js).
-// A timed slot opens 5 min before its time and closes when the next one opens (+4 h closes at
-// +6 h); the next-morning slot is the first 05:00-12:00 local window still open at +8 h,
-// never before +8 h and at least 4 h long. Every workday gets comparable points; the real time is kept as well.
+// Post-workday recovery (hito 10): the teacher records the fatigue VAS after the end of the
+// workday. Each point is kept raw in `fatigue.recovery` of the workday ({ slot, at, minutes,
+// value }); the indices are computed from them (src/stats/recovery.js). Since the functional
+// case CASE_FUNC_v0.1 only the next morning is offered: it is the first 05:00-12:00 local
+// window still open at +8 h, never before +8 h and at least 4 h long. The timed slots (+30 min
+// to +4 h, each open from 5 min before its time until the next one opens) are no longer
+// offered, but points already recorded in them stay valid and keep being shown.
 
-/** Fixed recovery times, in minutes after the end of the workday. */
+/**
+ * Recovery times, in minutes after the end of the workday. Every slot stays valid in stored
+ * data; only the `offered` ones are asked for (protocol decision 5: the next morning).
+ */
 export const RECOVERY_SLOTS = Object.freeze([
-  { id: 'R30', targetMin: 30, label: '+30 min' },
-  { id: 'R60', targetMin: 60, label: '+1 h' },
-  { id: 'R120', targetMin: 120, label: '+2 h' },
-  { id: 'R240', targetMin: 240, label: '+4 h' },
-  { id: 'NEXT', targetMin: null, label: 'Mañana siguiente' }, // first 05:00-12:00 window after +8 h
+  { id: 'R30', targetMin: 30, label: '+30 min', offered: false },
+  { id: 'R60', targetMin: 60, label: '+1 h', offered: false },
+  { id: 'R120', targetMin: 120, label: '+2 h', offered: false },
+  { id: 'R240', targetMin: 240, label: '+4 h', offered: false },
+  { id: 'NEXT', targetMin: null, label: 'Mañana siguiente', offered: true }, // first 05:00-12:00 window after +8 h
 ].map((s) => Object.freeze(s)));
 export const RECOVERY_POINT_FIELDS = Object.freeze(['slot', 'at', 'minutes', 'value']);
 
@@ -44,19 +48,21 @@ function windowOf(workday, index) {
 }
 
 /**
- * Status of every slot at `now`: 'done' (recorded), 'open', 'upcoming' or 'missed'.
+ * Status of every offered slot, and of any other slot already recorded, at `now`: 'done'
+ * (recorded), 'open', 'upcoming' or 'missed'.
  * `dueAt` is the planned time (the opening, for the next morning); `closesAt` the last moment.
  * @returns {{ id: string, label: string, targetMin: number | null, dueAt: Date, closesAt: Date, status: string, point: object | null }[]}
  */
 export function recoverySchedule(workday, now = new Date()) {
   const elapsed = minutesSinceEnd(workday, now);
   const recorded = workday.fatigue?.recovery ?? [];
-  return RECOVERY_SLOTS.map((slot, i) => {
-    const { opensMin, closesMin, dueMin } = windowOf(workday, i);
+  return RECOVERY_SLOTS.flatMap((slot, i) => {
     const point = recorded.find((p) => p.slot === slot.id) ?? null;
+    if (!slot.offered && !point) return [];
+    const { opensMin, closesMin, dueMin } = windowOf(workday, i);
     const status = point ? 'done' : elapsed < opensMin ? 'upcoming' : elapsed < closesMin ? 'open' : 'missed';
     const at = (min) => new Date(recoveryEnd(workday).getTime() + min * 60000);
-    return { ...slot, dueAt: at(dueMin), closesAt: at(closesMin), status, point };
+    return [{ ...slot, dueAt: at(dueMin), closesAt: at(closesMin), status, point }];
   });
 }
 
@@ -67,13 +73,31 @@ export function addRecoveryPoint(workday, { slot, value, at = new Date() }) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
     throw new RangeError(`the recovery VAS must be a number in 0-100, got ${value}`);
   }
+  const known = RECOVERY_SLOTS.find((s) => s.id === slot);
+  if (!known) throw new RangeError(`unknown recovery slot ${slot}`);
+  if (!known.offered) throw new RangeError(`recovery ${slot} is no longer offered: only the next morning is recorded`);
   const entry = recoverySchedule(workday, at).find((s) => s.id === slot);
-  if (!entry) throw new RangeError(`unknown recovery slot ${slot}`);
   if (entry.status === 'done') throw new RangeError(`recovery ${slot} is already recorded`);
   if (entry.status !== 'open') throw new RangeError(`recovery ${slot} is not open now (${entry.status})`);
   const point = { slot, at: at.toISOString(), minutes: Math.round(minutesSinceEnd(workday, at) * 10) / 10, value };
   const recovery = [...(workday.fatigue?.recovery ?? []), point].sort((a, b) => a.minutes - b.minutes);
   return { ...workday, fatigue: { ...workday.fatigue, recovery } };
+}
+
+/**
+ * The starting fatigue of a new workday is also the next-morning point of the earlier workdays
+ * of the same person measured on this device whose next morning is open, and not yet recorded,
+ * when the new one starts: she answers once and both workdays get it.
+ * @returns {object[]} the earlier workdays with the point added (empty when none)
+ */
+export function carryMorningFatigue(workdays, next) {
+  const value = next.fatigue?.pre;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return [];
+  const at = new Date(next.startedAt);
+  return workdays
+    .filter((w) => w.id !== next.id && w.participantId === next.participantId && w.source === 'live' && w.checkpoint?.status !== 'in_progress')
+    .filter((w) => recoverySchedule(w, at).some((s) => s.id === 'NEXT' && s.status === 'open'))
+    .map((w) => addRecoveryPoint(w, { slot: 'NEXT', value, at }));
 }
 
 /**

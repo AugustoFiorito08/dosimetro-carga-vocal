@@ -797,7 +797,7 @@ En el celular, la vista docente (§12.6) guía estos pasos uno por uno.
 13. Finalizar la sesión.
 14. Si la sesión fue calibrada, verificar la calibración con el mismo tono de referencia, sin cambiar la ganancia ni la posición.
 15. Exportar el CSV.
-16. Guardar la jornada y registrar la fatiga en «Mi jornada» a los 30 min, 1 h, 2 h y 4 h de terminar, y a la mañana siguiente (§24).
+16. Guardar la jornada y, a la mañana siguiente, registrar la fatiga en «Mi jornada»; si esa mañana empieza otra jornada, la fatiga del inicio la completa sola (§24).
 
 ## 17. Verificación
 
@@ -889,6 +889,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-12-04 | Analítica (§12.5): la curva dosis-respuesta muestra la respuesta en % de casos: regresión logística con banda al 95 % y el % observado de jornadas caso por tramo de dosis; la regresión lineal queda como texto debajo |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Vista técnica: la preparación deja la columna lateral y pasa a una pestaña «Preparación» con tarjetas numeradas (micrófono, ambiente, hablante, referencia vocal, códigos, evaluación PRE; umbral y calibración como ajustes opcionales; horario y envío a la base); las actividades se marcan arriba del panel en vivo; una pestaña «Cierre» reúne la evaluación POST, el cambio acústico y el guardado. Al iniciar se abre el panel en vivo y al finalizar, el cierre |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): ΔF primario y ΔE y ΔCPPS como desenlaces secundarios (decisión 4); D₀ rotulado como comparador, también en el informe (decisión 10); el recálculo exacto con q y A₀ rotulado como exploración fuera de MODEL_DK_v1.0 (decisión 3) |
+| 0.9.0 (sin cambio de número) | 2026-12-07 | Caso funcional `CASE_FUNC_v0.1` (§24.6, decisión 5): ΔF ≥ 20 y a la mañana siguiente queda al menos la mitad del aumento; desenlace primario en Analítica y en el informe (`caseRule`). La recuperación solo pide la mañana siguiente (§24.1) y la fatiga PRE de una jornada nueva la completa en la anterior; los datos de demostración agregan una parte lenta de la fatiga |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Referencia estable de la voz propia (§10.1, decisión 2 del protocolo): tres lecturas la primera vez con un celular y una diadema, dosis normalizadas a ella, la lectura diaria como covariable y análisis de sensibilidad; P25 y P75 en cada lectura; tabla `voice_baselines` y `workdays.own_voice_baseline` en la base. Hay que volver a ejecutar `supabase/schema.sql` |
 
 ## 23. Evaluación acústica PRE–POST
@@ -993,9 +994,11 @@ La hipótesis del proyecto es `D_k` → fatiga relevante → recuperación insuf
 
 ### 24.1 Horarios fijos
 
+Desde la regla de caso funcional `CASE_FUNC_v0.1` (§24.6, decisión 5 del protocolo), la app solo pide la **mañana siguiente**: es lo que necesita el caso y es lo que la docente responde. Los horarios de +30 min, +1 h, +2 h y +4 h ya no se ofrecen ni se avisan, pero siguen siendo válidos en los datos: los puntos ya registrados se conservan, se muestran y alimentan T₉₀ y AUC_F. Lo que sigue describe todos los horarios.
+
 La docente registra la EVA de fatiga (0-100) en «Mi jornada», sin micrófono, en cinco horarios contados desde el fin de la jornada (`startedAt + durationS`): +30 min, +1 h, +2 h, +4 h y la mañana siguiente. Los horarios son fijos para que todas las jornadas tengan puntos comparables. Cada uno se abre 5 min antes de su hora y se cierra cuando se abre el siguiente; el de +4 h se cierra a las +6 h. La mañana siguiente es la primera franja de 05:00 a 12:00 (hora local) que sigue abierta a las +8 h: la del día siguiente tras un turno de día y la del mismo día tras un turno noche que termina de madrugada. Nunca se abre antes de las +8 h y dura al menos 4 h. Un horario no registrado queda como «No registrado»: no se completa después ni se interpola. Cada horario se registra una sola vez. Los horarios se eligieron según Hunter y Titze, que observaron cerca del 90 % de recuperación a las 4–6 h y recuperación completa a las 12–18 h; son provisionales.
 
-Solo se registra en jornadas `live` y finalizadas. Cada punto se guarda tal cual en `fatigue.recovery`: `{ slot, at, minutes, value }`, con el horario (`R30`, `R60`, `R120`, `R240`, `NEXT`), la hora real, los minutos reales desde el fin de la jornada y la EVA. Volver a guardar la jornada conserva los puntos ya registrados. El registro sigue siendo `vd-des-workday/1`: el campo es optativo, los registros anteriores siguen siendo válidos y la base analítica lo recibe dentro de `fatigue`, sin cambios en el servidor.
+Solo se registra en jornadas `live` y finalizadas. Cada punto se guarda tal cual en `fatigue.recovery`: `{ slot, at, minutes, value }`, con el horario (`R30`, `R60`, `R120`, `R240`, `NEXT`), la hora real, los minutos reales desde el fin de la jornada y la EVA. Volver a guardar la jornada conserva los puntos ya registrados. Al guardar una jornada nueva, su fatiga PRE se copia como punto `NEXT` de las jornadas anteriores de la misma persona medidas en este equipo cuya mañana siguiente estaba abierta, y sin registrar, a la hora de inicio de la nueva: la docente responde una sola vez. El registro sigue siendo `vd-des-workday/1`: el campo es optativo, los registros anteriores siguen siendo válidos y la base analítica lo recibe dentro de `fatigue`, sin cambios en el servidor.
 
 ### 24.2 Índices
 
@@ -1021,6 +1024,18 @@ Una página web no puede despertar el celular por sí sola, así que hay dos can
 - **AUC_F (0 a 4 h)**: el área de §24.2 sobre un horizonte fijo de 240 min, comparable entre jornadas. Necesita un registro desde los 235 min (el de +4 h se abre 5 min antes), cuyo valor se mantiene hasta los 240 min; un punto posterior a los 240 min se interpola. Caso si AUC_F ≥ umbral.
 - **T₉₀**: un T₉₀ censurado no es un valor y queda fuera de la distribución y de la regresión. Para la ROC, una jornada es caso si no recuperó el 90 % en el umbral: con T₉₀ observado, si T₉₀ > umbral; con T₉₀ censurado, solo si se siguió al menos hasta el umbral (si no, queda sin clasificar). Si la fatiga no subió, no hay nada que recuperar y es control.
 
+- **Caso funcional (`CASE_FUNC_v0.1`)**: ver §24.6. Es desenlace primario junto con ΔF; su valor continuo es la fatiga que queda a la mañana, F_mañana − F_pre.
+
 ### 24.5 Limitaciones
 
 Los puntos dependen de que la docente registre en cada horario: una jornada con horarios no registrados tiene índices menos precisos o censurados. Los índices son descriptivos y los umbrales de caso son provisionales.
+
+### 24.6 Caso funcional (decisión 5 del protocolo)
+
+Regla `CASE_FUNC_v0.1`, provisional hasta congelarla junto con el modelo (decisión 10). Usa solo la EVA de fatiga en tres momentos: al empezar (PRE), al terminar (POST) y la mañana siguiente (`NEXT`). Nunca usa la dosis.
+
+- **Caso**: ΔF = F_post − F_pre ≥ umbral (20 puntos) **y** F_mañana − F_pre ≥ 0,5 · ΔF, es decir, a la mañana siguiente queda al menos la mitad del aumento.
+- **Control**: ΔF < umbral. Si la fatiga no subió lo suficiente, no hace falta la mañana.
+- **Sin dato**: falta el PRE o el POST, o ΔF alcanzó el umbral y falta la mañana siguiente. Nunca se cuenta como control.
+
+El umbral se ajusta en Analítica (`funcThreshold`); la proporción 0,5 es fija en esta versión. El esfuerzo (ΔE) y el cambio acústico (ΔCPPS) no entran en la regla: quedan como desenlaces secundarios para respaldarla. El informe de Analítica guarda la regla y su versión en `caseRule`. «Mi jornada» muestra la fatiga que queda a la mañana y si la jornada es caso.
