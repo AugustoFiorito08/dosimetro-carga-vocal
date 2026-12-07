@@ -25,10 +25,24 @@ function load(h, { c, p, K }) {
   return K === Infinity ? c * hp : (c * hp) / (1 + (h / K) ** p);
 }
 
-/** Response from the load u: (1 + λu)^(1/λ), computed as exp(log1p(λu)/λ); e^u at λ = 0. */
+/**
+ * Response from the load u: (1 + λu)^(1/λ), computed as exp(log1p(λu)/λ) for small λ, which
+ * keeps it exact near the exponential limit; e^u at λ = 0 and 1 + u at λ = 1.
+ */
 function response(u, lambda) {
   if (u === 0) return 1;
-  return lambda < LAMBDA_EXP ? Math.exp(u) : Math.exp(Math.log1p(lambda * u) / lambda);
+  if (lambda === 1) return 1 + u;
+  if (lambda < LAMBDA_EXP) return Math.exp(u);
+  return lambda < 0.01 ? Math.exp(Math.log1p(lambda * u) / lambda) : (1 + lambda * u) ** (1 / lambda);
+}
+
+/** f(H) of the general model with its parameters checked once, for repeated use. */
+export function makeGeneralF(params) {
+  check(params);
+  const { c, p, K, lambda } = params;
+  if (c === 0) return () => 1;
+  if (p === 1 && K === Infinity) return (h) => response(h > 0 ? c * h : 0, lambda);
+  return (h) => response(load(h, params), lambda);
 }
 
 /**
@@ -37,8 +51,7 @@ function response(u, lambda) {
  * @param {{ c: number, p: number, K: number, lambda: number }} params
  */
 export function generalF(h, params) {
-  check(params);
-  return response(load(h, params), params.lambda);
+  return makeGeneralF(params)(h);
 }
 
 /**
@@ -57,7 +70,7 @@ export function anchoredStrength({ beta, lambda, fStar }) {
  * @param {{ beta1: number, beta2?: number, w?: number, c: number, p: number, K: number, lambda: number }} params
  */
 export function generalDose(perSecond, { beta1, beta2 = beta1, w = 1, ...shape }) {
-  check(shape);
+  const f = makeGeneralF(shape);
   if (!(beta1 >= 0) || !(beta2 >= 0)) throw new RangeError('beta1 and beta2 must be >= 0');
   if (!(w >= 0 && w <= 1)) throw new RangeError(`w must be in 0-1, got ${w}`);
   const d1 = Math.exp(-beta1);
@@ -72,7 +85,7 @@ export function generalDose(perSecond, { beta1, beta2 = beta1, w = 1, ...shape }
     const base = phonation[k] * f0I[k];
     if (base === 0) continue;
     const h = w === 1 ? h1 : w * h1 + (1 - w) * h2;
-    dose += base * response(load(h, shape), shape.lambda);
+    dose += base * f(h);
   }
   return dose;
 }

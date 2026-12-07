@@ -16,7 +16,7 @@ Branch: feat/busqueda-modelo · Delivery: single PR (ask-on-risk) · Test runner
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | inline | pending | |
+| T1 | S1 | inline | done (11 tests: 5 models exact, anchor, two states) | b25e680 |
 | T2 | S2, S3, S4 | inline | pending | |
 | T3 | S5, S6 | inline | pending | |
 | T4 | S1-S6 docs | inline | pending | |
