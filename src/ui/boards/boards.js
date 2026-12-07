@@ -187,6 +187,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     root.addEventListener('toggle', (event) => {
       if (event.target.matches?.('[data-latest]')) state[tab].latestOpen = event.target.open;
       if (event.target.matches?.('[data-distributions]')) state[tab].distributionsOpen = event.target.open;
+      if (event.target.matches?.('[data-variability]')) state[tab].variabilityOpen = event.target.open;
     }, true);
     root.addEventListener('input', (event) => {
       if (recompute(event)) return;

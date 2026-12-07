@@ -292,9 +292,12 @@ export function renderAnalytics(root, workdays, state) {
         <tr><th scope="row">Sensibilidad</th><td>${ci(perf.sensitivity)}</td></tr><tr><th scope="row">Especificidad</th><td>${ci(perf.specificity)}</td></tr>
         <tr><th scope="row">VPP</th><td>${ci(perf.ppv)}</td></tr><tr><th scope="row">VPN</th><td>${ci(perf.npv)}</td></tr>
         <tr><th scope="row">Índice de Youden</th><td>${fmt(best.j, 2)}</td></tr></tbody></table>` : '<p class="board-empty">Hacen falta casos y controles con el desenlace elegido.</p>')}
-      ${iccPanel(workdays, dose, unit)}
-      ${weeklyPanel(workdays, dose, unit, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday')}
-      ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
+      <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-variability${state.variabilityOpen ? ' open' : ''}>
+        <summary>Ver variabilidad, perfil semanal y efectos dentro y entre personas</summary><div class="board-grid">
+        ${iccPanel(workdays, dose, unit)}
+        ${weeklyPanel(workdays, dose, unit, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday')}
+        ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
+      </div></details></section>
       ${referenceDriftPanel(workdays)}
       ${recomputePanel(workdays, state)}
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
