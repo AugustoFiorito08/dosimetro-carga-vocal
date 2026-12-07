@@ -7,7 +7,6 @@ import { splFromPressure } from '../../dsp/acoustic-calibration.js';
 import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { validateCode } from '../../store/workday.js';
-import { EVENT_LABELS } from '../boards/views.js';
 import { comparisonText, nextTeacherStep, personalComparison } from './teacher-model.js';
 
 const PREP_STEPS = [
@@ -42,7 +41,6 @@ const span = (seconds) => {
 };
 const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('es-AR', { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
 const millions = (v) => (!Number.isFinite(v) ? '—' : v >= 1e6 ? `${num(v / 1e6, 1)} M` : v >= 1e3 ? `${num(v / 1e3, 1)} mil` : num(v, 0));
-const hhmm = (date) => date.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function setText(node, text) {
   if (node && node.textContent !== text) node.textContent = text;
@@ -77,8 +75,6 @@ export function initialView({ storage = globalThis.localStorage, matchMedia = gl
  * @param {() => boolean} deps.isSyncEnabled
  * @param {(view: string) => void} deps.onView
  * @param {() => void} deps.onScoreShown
- * @param {() => object[]} deps.getEvents context events of the current session
- * @param {() => Date | null} deps.getStartedAt start of the current session
  */
 export function createTeacherApp(deps) {
   const { root, $, actions } = deps;
@@ -86,7 +82,6 @@ export function createTeacherApp(deps) {
   const screens = Object.fromEntries([...root.querySelectorAll('[data-screen]')].map((s) => [s.dataset.screen, s]));
   const navButtons = [...root.querySelectorAll('[data-tab]')];
   const toastNode = $('t-toast');
-  const sheet = $('t-activity');
   const ui = {
     view: 'technical', tab: 'flow', codesConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
@@ -239,7 +234,6 @@ export function createTeacherApp(deps) {
       ui.windows = [];
       return actions.startSession();
     }, 'La jornada empezó. Dejá el celular con la pantalla encendida.'),
-    activity: () => sheet.showModal(),
     pause: () => actions.pauseSession(),
     resume: () => run(actions.resumeSession),
     finish: () => {
@@ -271,15 +265,6 @@ export function createTeacherApp(deps) {
     else if (target.dataset.tab) selectTab(target.dataset.tab);
     render(true);
   });
-  sheet.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    if (button.dataset.event) {
-      const marked = actions.markEvent(button.dataset.event);
-      setText($('t-last-activity'), `Marcaste «${EVENT_LABELS[marked.type]}» a las ${hhmm(new Date())}.`);
-    }
-    sheet.close();
-  });
   $('to-technical').addEventListener('click', () => setView('technical'));
 
   // ---------- tabs and adopted panels ----------
@@ -295,7 +280,6 @@ export function createTeacherApp(deps) {
     } else {
       deps.boards.show(null);
     }
-    if (tab === 'score') renderScoreEvents();
     root.querySelector('.t-main').scrollTop = 0;
     globalThis.scrollTo?.(0, 0);
   }
@@ -491,20 +475,7 @@ export function createTeacherApp(deps) {
     ].join('');
     const c = personalComparison(ui.history, { participantId: w.participantId, units: w.units, elapsedMin: w.durationS / 60, dose: w.doses.none, excludeId: w.id });
     setText($('t-summary-compare'), comparisonText(c, { scope: 'day' }));
-    const started = Date.parse(w.startedAt);
-    const marked = w.events.filter((e) => e.source === 'docente');
-    $('t-summary-events').innerHTML = marked.length
-      ? marked.map((e) => `<li><span>${hhmm(new Date(started + e.t * 1000))}</span>${EVENT_LABELS[e.type] ?? e.type}</li>`).join('')
-      : '<li>No marcaste actividades.</li>';
     renderSync(w);
-  }
-
-  function renderScoreEvents() {
-    const marked = deps.getEvents().filter((e) => e.source === 'docente');
-    const start = deps.getStartedAt();
-    $('t-score-events').innerHTML = marked.length && start
-      ? marked.map((e) => `<li><span>${hhmm(new Date(start.getTime() + e.t * 1000))}</span>${EVENT_LABELS[e.type] ?? e.type}</li>`).join('')
-      : '<li>No marcaste actividades.</li>';
   }
 
   async function syncText(w) {

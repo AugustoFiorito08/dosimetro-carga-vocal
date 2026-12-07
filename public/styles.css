@@ -129,11 +129,6 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
 .prep-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 .prep-extras > details.sync { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .prep-extras > details.sync summary { font-size: 13px; font-weight: 600; }
-.live-events { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; }
-.live-events-head h2 { margin: 0 0 2px; }
-.live-events .row { flex-wrap: wrap; align-items: center; }
-.live-events .row select { flex: 0 0 auto; width: auto; min-width: 13em; }
-.live-events #jr-events { grid-column: 1 / -1; }
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 12px; color: var(--muted); }
@@ -497,7 +492,6 @@ select, input[type='number'] {
   .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
   .steps.prep-grid, .steps.close-grid, .prep-extras { grid-template-columns: minmax(0, 1fr); }
   #step-pre .assessment, #step-post .assessment { grid-template-columns: minmax(0, 1fr); }
-  .live-events { grid-template-columns: minmax(0, 1fr); }
   .topbar { padding: 12px 16px; flex-wrap: wrap; }
   .status-kpi { grid-column: 1 / -1; }
   /* Every tab in view on a phone: they wrap instead of hiding past the edge. */
@@ -575,7 +569,7 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-link { background: none; border: 1px solid rgba(255, 255, 255, 0.5); color: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .t-main { flex: 1; padding: 16px 16px 96px; display: grid; gap: 16px; align-content: start; }
 .t-screen { display: grid; gap: 14px; align-content: start; }
-.t-screen h2, .t-sheet h2, .t-hero h2 { margin: 0; font-size: 22px; line-height: 1.25; color: var(--text); text-transform: none; letter-spacing: 0; }
+.t-screen h2, .t-hero h2 { margin: 0; font-size: 22px; line-height: 1.25; color: var(--text); text-transform: none; letter-spacing: 0; }
 .t-section { margin: 8px 0 0; font-size: 16px; }
 .t-lead { margin: 0; color: var(--text); }
 .t-hint { margin: 0; color: var(--muted); font-size: 14px; }
@@ -675,11 +669,6 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-nav button { min-height: 60px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
 .t-nav button[aria-current='page'] { color: var(--t-primary); font-weight: 700; box-shadow: inset 0 3px 0 var(--t-primary); }
 
-.t-sheet { border: 0; border-radius: 16px; padding: 18px; width: min(480px, calc(100% - 32px)); background: var(--panel); color: var(--text); }
-.t-sheet::backdrop { background: rgba(19, 35, 58, 0.45); }
-.t-sheet h2 { margin: 0 0 12px; font-size: 20px; }
-.t-sheet-list { display: grid; gap: 8px; margin-bottom: 12px; }
-.t-sheet-list button { min-height: 52px; text-align: left; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--panel-raised); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 
 /* Adopted technical panels, simplified for the teacher: the partitura keeps phonation and
    pauses, level and accumulated dose; Mi jornada keeps its board without the data bar. */

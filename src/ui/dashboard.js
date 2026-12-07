@@ -18,7 +18,6 @@ import { bindAutosaveTriggers, createWorkdayAutosaver, recoverCheckpoints } from
 import { createBoards } from './boards/boards.js';
 import { carryMorningFatigue, preserveRecovery } from '../store/recovery.js';
 import { createRecoveryNotifier } from '../store/recovery-reminders.js';
-import { EVENT_LABELS } from './boards/views.js';
 import { DEFAULT_MODEL_PARAMS, meanDuration, phonationPercentage } from '../vocal-load.js';
 import { createLoadChart, zoneFor } from './load-chart.js';
 import { createScoreChart } from './score-chart.js';
@@ -468,12 +467,6 @@ const vasValue = (id) => {
   if (!(v >= 0 && v <= 100)) throw new RangeError('La EVA debe estar entre 0 y 100.');
   return v;
 };
-const eventLabel = (e) => (e.note?.startsWith('interrupcion:') ? `Interrupción de captura${e.durationS ? ` (${duration(e.durationS)})` : ''}` : EVENT_LABELS[e.type]);
-function renderWorkdayEvents() {
-  setText($('jr-events'), workdayEvents.length
-    ? workdayEvents.map((e) => `${duration(e.t)} ${eventLabel(e)}`).join(' · ')
-    : 'Sin eventos marcados.');
-}
 const assessment = createVoiceAssessmentPanel({
   $,
   say,
@@ -483,15 +476,6 @@ const assessment = createVoiceAssessmentPanel({
   downloadCsv,
   csvFileName,
 });
-/** Context event marked by the teacher at the current session time. */
-function markEvent(type) {
-  const t = manager.session?.latest?.timestamp ?? 0;
-  const event = { t, type, source: 'docente' };
-  workdayEvents.push(event);
-  renderWorkdayEvents();
-  return event;
-}
-$('jr-event-add').addEventListener('click', () => markEvent($('jr-event-type').value));
 /**
  * Workday of the current session. A checkpoint (lenient) skips an invalid VAS instead of
  * failing; the codes are always required, since they make the record id.
@@ -780,7 +764,6 @@ function onLifecycleEvent(event) {
     if (event.action === 'paused') {
       openGap = { t: event.timestamp ?? 0, type: 'otro', source: 'algoritmo', note: `interrupcion:${event.reason}` };
       workdayEvents.push(openGap);
-      renderWorkdayEvents();
     }
     const next = event.reason === 'track_ended'
       ? ' Finalizá y guardá la jornada; reconectar el micrófono inicia una sesión nueva.'
@@ -789,7 +772,6 @@ function onLifecycleEvent(event) {
   } else if (event.type === 'restored') {
     if (openGap) openGap.durationS = event.interruptedMs / 1000;
     openGap = null;
-    renderWorkdayEvents();
     const paused = manager.session?.mode === MODES.PAUSED;
     say(`El audio volvió tras ${duration(event.interruptedMs / 1000)} sin captura.${paused ? ' La sesión sigue en pausa: tocá Continuar.' : ''}`);
   } else if (event.type === 'visible' && !manager.interruption && event.hiddenMs >= HIDDEN_NOTICE_MS) {
@@ -882,7 +864,6 @@ async function startSession() {
     workdaySaved = false;
     manager.keepAwake(true);
     startAutosave();
-    renderWorkdayEvents();
     setText($('jr-status'), 'Midiendo…');
     selectTab(tabIndex('live')); // preparation done: the live panel
     setText(el['dose-units'], DOSE_UNITS_TEXT[load.units](load));
@@ -968,8 +949,6 @@ function renderControls(session) {
   el.finish.disabled = mode !== MODES.MEASURING && mode !== MODES.PAUSED;
   el.export.disabled = exporting || !(idle || mode === MODES.PAUSED) || !session?.recordCount;
   const measuring = mode === MODES.MEASURING || mode === MODES.PAUSED;
-  $('jr-event-type').disabled = !measuring;
-  $('jr-event-add').disabled = !measuring;
   $('jr-save').disabled = !idle || !session?.recordCount || workdaySaved || !sessionStartedAt;
   if (measuring && autosave?.lastSavedAt) {
     setText($('jr-status'), `Midiendo… · autoguardada ${autosave.lastSavedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
@@ -1100,7 +1079,7 @@ teacher = createTeacherApp({
   $,
   actions: {
     connectMicrophone, calibrateAmbient, enrollSpeaker, takeReference, startSession,
-    pauseSession, resumeSession, finishSession, markEvent, saveWorkday,
+    pauseSession, resumeSession, finishSession, saveWorkday,
   },
   getSession: () => manager.session,
   referenceStatus,
@@ -1116,8 +1095,6 @@ teacher = createTeacherApp({
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
   onScoreShown: () => score.refresh(),
-  getEvents: () => workdayEvents,
-  getStartedAt: () => sessionStartedAt,
 });
 $('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
 
