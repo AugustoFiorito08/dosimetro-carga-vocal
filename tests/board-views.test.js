@@ -138,6 +138,14 @@ describe('dashboard views', () => {
     assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, latestOpen: true }), /<details class="latest-workdays" data-latest open>/);
   });
 
+  it('participation and the dose and outcome distributions are hidden by default behind a link', () => {
+    const closed = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    assert.match(closed, /<details class="latest-workdays" data-distributions>\s*<summary>Ver participación y distribuciones<\/summary>/);
+    const inside = closed.match(/<details class="latest-workdays" data-distributions>([\s\S]*?)<\/details>/)[1];
+    for (const title of ['Evolución de la participación', 'Distribución de D0', 'Distribución de ΔF']) assert.ok(inside.includes(title), title);
+    assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, distributionsOpen: true }), /<details class="latest-workdays" data-distributions open>/);
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);
