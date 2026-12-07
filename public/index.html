@@ -183,12 +183,10 @@
             <p class="t-compare" id="t-compare">—</p>
           </article>
           <div class="t-actions">
-            <button type="button" class="t-btn secondary" data-action="activity">Marcar qué estoy haciendo</button>
             <button type="button" class="t-btn secondary" data-action="pause">Pausar</button>
             <button type="button" class="t-btn secondary" data-action="resume" hidden>Continuar</button>
             <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
           </div>
-          <p class="t-hint" id="t-last-activity"></p>
         </section>
 
         <section class="t-screen" data-screen="post" aria-labelledby="t-post-title">
@@ -232,7 +230,6 @@
           <h2 id="t-summary-title">Resumen de la jornada</h2>
           <div class="t-cards" id="t-summary-cards"></div>
           <article class="t-card t-wide"><h3>Comparada con tus jornadas</h3><p class="t-compare" id="t-summary-compare">—</p></article>
-          <article class="t-card t-wide"><h3>Lo que marcaste</h3><ul class="t-list" id="t-summary-events"></ul></article>
           <article class="t-card t-wide"><h3>Envío de datos</h3><p class="t-compare" id="t-summary-sync">—</p></article>
           <div class="t-actions">
             <button type="button" class="t-btn" data-go="journal">Seguimiento de la recuperación</button>
@@ -245,7 +242,6 @@
           <h2 id="t-score-title">Partitura de tu voz</h2>
           <p class="t-lead">Cómo usaste la voz a lo largo del día: cuándo hablaste, con qué volumen y cómo se fue acumulando la carga. En las pausas la carga no baja: deja de crecer.</p>
           <div data-slot="score"></div>
-          <article class="t-card t-wide"><h3>Lo que marcaste</h3><ul class="t-list" id="t-score-events"></ul></article>
         </section>
 
         <section class="t-screen" data-screen="journal" aria-labelledby="t-journal-title">
@@ -264,17 +260,6 @@
         <button type="button" data-tab="journal">Mi jornada</button>
       </nav>
 
-      <dialog class="t-sheet" id="t-activity" aria-labelledby="t-activity-title">
-        <h2 id="t-activity-title">¿Qué estás haciendo?</h2>
-        <div class="t-sheet-list">
-          <button type="button" data-event="explicacion">Explicando</button>
-          <button type="button" data-event="llamado_atencion">Llamando la atención</button>
-          <button type="button" data-event="actividad_grupal">Actividad grupal</button>
-          <button type="button" data-event="recreo">Recreo</button>
-          <button type="button" data-event="otro">Otra actividad</button>
-        </div>
-        <button type="button" class="t-btn secondary" data-close>Cancelar</button>
-      </dialog>
     </div>
 
     <main class="layout">
@@ -499,24 +484,6 @@
         </div>
 
         <div class="tab-panel" id="tab-live" role="tabpanel" aria-labelledby="tab-btn-live" hidden>
-          <div class="panel live-events">
-            <div class="live-events-head">
-              <h2>Actividad en curso</h2>
-              <p class="hint">Marcá lo que estás haciendo: queda en la partitura y en la jornada.</p>
-            </div>
-            <div class="row">
-              <label class="visually-hidden" for="jr-event-type">Tipo de evento</label>
-              <select id="jr-event-type" disabled>
-                <option value="llamado_atencion">Llamado de atención</option>
-                <option value="explicacion">Explicación</option>
-                <option value="actividad_grupal">Actividad grupal</option>
-                <option value="recreo">Recreo</option>
-                <option value="otro">Otro</option>
-              </select>
-              <button id="jr-event-add" type="button" class="btn" disabled>Marcar evento</button>
-            </div>
-            <p class="hint" id="jr-events">Sin eventos marcados.</p>
-          </div>
         <section class="kpis" aria-label="Indicadores en vivo">
           <article class="kpi status-kpi" data-category="none" id="status-card">
             <h3>Estado de fonación</h3>
