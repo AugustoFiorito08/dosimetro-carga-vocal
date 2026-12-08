@@ -13,7 +13,9 @@ import { validateSecondSeries } from './second-series.js';
 
 export const WORKDAY_SCHEMA = 'vd-des-workday/1';
 
-export const EVENT_TYPES = Object.freeze(['llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro']);
+// 'pausa' and 'fin_pausa' are the pauses marked live (odd/tasks/pantallas-voz-laboral.md, S4); the
+// others are the activities teachers once marked, kept valid for older workdays.
+export const EVENT_TYPES = Object.freeze(['llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa']);
 export const EVENT_SOURCES = Object.freeze(['docente', 'algoritmo']);
 export const WORKDAY_SOURCES = Object.freeze(['live', 'import', 'demo']);
 /**

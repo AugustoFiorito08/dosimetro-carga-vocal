@@ -169,10 +169,14 @@ create table if not exists public.workday_events (
   sync_key text not null references public.workdays (sync_key) on delete cascade,
   seq      integer not null check (seq >= 0),
   t_s      double precision not null check (t_s >= 0 and t_s <= 86400),
-  type     text not null check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro')),
+  type     text not null check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa')),
   note     text check (char_length(note) <= 200),
   primary key (sync_key, seq)
 );
+-- The pauses marked live came later (odd/tasks/pantallas-voz-laboral.md, S4): existing projects get them here.
+alter table public.workday_events drop constraint if exists workday_events_type_check;
+alter table public.workday_events add constraint workday_events_type_check
+  check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa'));
 
 -- Results of the PRE/POST voice tests: computed on the phone because their audio is deleted
 -- there. No array longer than 100 values (spectra are averaged), never audio.

@@ -28,6 +28,7 @@ import { recoverySchedule } from '../../store/recovery.js';
 import { SEARCH_RULES } from '../../stats/model-search.js';
 import { firstValidPerPerson } from '../../stats/analysis-sample.js';
 import { WORK_ACTIVITIES } from '../../store/work-activity.js';
+import { PAUSE_TYPES } from '../../store/schedule.js';
 import { LAB_OUTCOMES, LAB_RULES, conditionComparison, isLabSession, labSessions, recoveryBeta } from '../../stats/lab-analysis.js';
 import { LAB_CONDITIONS } from '../../lab/lab-protocol.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
@@ -49,10 +50,14 @@ export const EVENT_LABELS = Object.freeze({
   otro: 'Otro',
   fonacion_sostenida: 'Fonación sostenida',
   nivel_elevado: 'Nivel elevado',
+  pausa: 'Pausa',
+  fin_pausa: 'Vuelta al trabajo',
 });
+/** «Pausa: Almuerzo» for a pause marked live, else the label of the event. */
+const eventText = (e) => (e.type === 'pausa' ? `Pausa: ${PAUSE_TYPES[e.note] ?? e.note ?? 'otra'}` : EVENT_LABELS[e.type] ?? e.type);
 const EVENT_COLORS = {
   llamado_atencion: 'var(--status-critical)', explicacion: 'var(--status-serious)', actividad_grupal: 'var(--status-warning)',
-  recreo: 'var(--status-good)', otro: 'var(--muted)', fonacion_sostenida: 'var(--score-dose)', nivel_elevado: 'var(--score-level)',
+  recreo: 'var(--status-good)', otro: 'var(--muted)', fonacion_sostenida: 'var(--score-dose)', nivel_elevado: 'var(--score-level)', pausa: 'var(--status-good)', fin_pausa: 'var(--muted)',
 };
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
@@ -83,7 +88,7 @@ function zone(value, levels) {
 }
 
 function eventMarks(events) {
-  return events.map((e) => ({ t: e.t, label: `${EVENT_LABELS[e.type] ?? e.type}${e.detail ? ` (${e.detail})` : ''}`, color: EVENT_COLORS[e.type] ?? 'var(--muted)' }));
+  return events.map((e) => ({ t: e.t, label: `${eventText(e)}${e.detail ? ` (${e.detail})` : ''}`, color: EVENT_COLORS[e.type] ?? 'var(--muted)' }));
 }
 
 function rateBars(w, dose) {
@@ -171,7 +176,7 @@ export function renderTeacher(root, workdays, state) {
       ${panel(`Dosis acumulada ${DOSE_LABELS[dose]}`, timelineChart({ minutes: w.timeline.minutes, values: w.timeline.doses[dose] ?? [], events: eventMarks(events), color: 'var(--score-dose)', startDate: new Date(w.startedAt), yLabel: unitOf(dose) }) + '<p class="hint">Los picos de la tasa no hacen bajar la dosis acumulada: en las pausas se mantiene.</p>')}
       ${panel('Tasa de acumulación (ΔD/Δt)', rateBars(w, dose))}
       ${recoveryPanel(w, (state.now ?? (() => new Date()))(), state.notificationPermission)}
-      ${panel('Eventos de la jornada', events.length ? `<table class="board-table"><thead><tr><th>Hora</th><th>Evento</th><th>Duración</th><th>Origen</th></tr></thead><tbody>${events.map((e) => `<tr><td>${clock(new Date(new Date(w.startedAt).getTime() + e.t * 1000).toISOString())}</td><td><span class="dot-swatch" style="background:${EVENT_COLORS[e.type]}"></span>${esc(EVENT_LABELS[e.type] ?? e.type)}${e.detail ? ` · ${esc(e.detail)}` : ''}</td><td>${e.durationS ? `${fmt(e.durationS, 0)} s` : '—'}</td><td>${e.source === 'docente' ? 'Docente' : 'Algoritmo'}</td></tr>`).join('')}</tbody></table>` : '<p class="board-empty">Sin eventos registrados.</p>')}
+      ${panel('Eventos de la jornada', events.length ? `<table class="board-table"><thead><tr><th>Hora</th><th>Evento</th><th>Duración</th><th>Origen</th></tr></thead><tbody>${events.map((e) => `<tr><td>${clock(new Date(new Date(w.startedAt).getTime() + e.t * 1000).toISOString())}</td><td><span class="dot-swatch" style="background:${EVENT_COLORS[e.type]}"></span>${esc(eventText(e))}${e.detail ? ` · ${esc(e.detail)}` : ''}</td><td>${e.durationS ? `${fmt(e.durationS, 0)} s` : '—'}</td><td>${e.source === 'docente' ? 'Docente' : 'Algoritmo'}</td></tr>`).join('')}</tbody></table>` : '<p class="board-empty">Sin eventos registrados.</p>')}
     </div>
     ${DISCLAIMER}`;
 }

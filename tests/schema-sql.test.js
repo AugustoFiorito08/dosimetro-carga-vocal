@@ -146,6 +146,16 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await db.query(`delete from public.workdays where sync_key = 'KW1'`); // keep the counts of the later tests
   });
 
+  it('pauses marked live are workday events (odd/tasks/pantallas-voz-laboral.md, S4)', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      const w = workday('KP1', 'P1', 'E1');
+      w.events = [{ tS: 100, type: 'pausa', note: 'almuerzo' }, { tS: 400, type: 'fin_pausa' }];
+      await submit(tx, w);
+      assert.deepEqual(await rows(tx, `select type, note from public.workday_events where sync_key = 'KP1' order by seq`), [{ type: 'pausa', note: 'almuerzo' }, { type: 'fin_pausa', note: null }]);
+    });
+    await db.query(`delete from public.workdays where sync_key = 'KP1'`); // keep the counts of the later tests
+  });
+
   it('a re-sent workday replaces its rows and keeps the recovery points', async () => {
     await as(db, USERS.t1, async (tx) => {
       await submit(tx, workday('KR', 'P1', 'E1'));

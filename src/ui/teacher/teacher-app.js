@@ -9,6 +9,7 @@ import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { validateCode } from '../../store/workday.js';
 import { comparisonText, nextTeacherStep, personalComparison } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
+import { PAUSE_TYPES } from '../../store/schedule.js';
 
 const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
@@ -137,6 +138,19 @@ export function createTeacherApp(deps) {
       plan.loading = false;
     }
   }
+  const pauseSheet = $('t-pause-sheet');
+  pauseSheet.querySelector('[data-pause-types]').innerHTML = Object.entries(PAUSE_TYPES)
+    .map(([id, label]) => `<button type="button" class="t-btn secondary" data-pause-type="${id}">${label}</button>`).join('');
+  pauseSheet.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.pauseType) {
+      actions.markPause(button.dataset.pauseType);
+      toast(`Pausa marcada: ${PAUSE_TYPES[button.dataset.pauseType]}. La medición sigue.`);
+    }
+    pauseSheet.close();
+    render(true);
+  });
   const codesValid = () => {
     try {
       for (const id of ['jr-participant', 'jr-school', 'jr-classroom']) validateCode(id, $(id).value.trim());
@@ -302,7 +316,13 @@ export function createTeacherApp(deps) {
       ui.windows = [];
       return actions.startSession();
     }, 'La jornada empezó. Dejá el celular con la pantalla encendida.'),
-    pause: () => actions.pauseSession(),
+    // Pauses marked live (odd/tasks/pantallas-voz-laboral.md, S4-S5): they only mark the pause, the
+    // measurement goes on. «Continuar la medición» is for a capture paused by the phone itself.
+    'pause-start': () => pauseSheet.showModal(),
+    'pause-end': () => {
+      actions.endPause();
+      toast('Volviste al trabajo.');
+    },
     resume: () => run(actions.resumeSession),
     finish: () => {
       // eslint-disable-next-line no-alert
@@ -496,8 +516,11 @@ export function createTeacherApp(deps) {
     const interruption = deps.getInterruption();
     setText($('t-live-clock'), clock(m.totalTime));
     setText($('t-live-state'), interruption ? 'Captura interrumpida' : paused ? 'En pausa' : 'Midiendo');
-    q('[data-action="pause"]').hidden = paused;
+    const pause = deps.openPause();
+    q('[data-action="pause-start"]').hidden = Boolean(pause);
+    q('[data-action="pause-end"]').hidden = !pause;
     q('[data-action="resume"]').hidden = !paused;
+    setText($('t-pause-state'), pause ? `En pausa: ${PAUSE_TYPES[pause.type] ?? pause.type}, desde hace ${clock(Math.max(0, t - pause.t))}. La medición sigue.` : '');
 
     const shares = recentShares(load, t);
     chip('t-chip-mic', interruption ? 'bad' : 'ok', interruption ? 'Micrófono: sin captura' : 'Micrófono conectado');

@@ -199,9 +199,11 @@
             <p class="t-compare" id="t-compare">—</p>
           </article>
           <div class="t-actions">
-            <button type="button" class="t-btn secondary" data-action="pause">Pausar</button>
-            <button type="button" class="t-btn secondary" data-action="resume" hidden>Continuar</button>
+            <button type="button" class="t-btn secondary" data-action="pause-start">Estoy en pausa</button>
+            <button type="button" class="t-btn" data-action="pause-end" hidden>Vuelvo al trabajo</button>
+            <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
             <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
+            <p class="t-hint" id="t-pause-state"></p>
           </div>
         </section>
 
@@ -270,6 +272,12 @@
         </section>
       </main>
 
+      <dialog class="t-pause-sheet" id="t-pause-sheet" aria-labelledby="t-pause-title">
+        <h2 id="t-pause-title">¿Qué pausa es?</h2>
+        <div class="t-pause-list" data-pause-types></div>
+        <p class="t-hint">La medición sigue: toda la voz de la jornada cuenta en la dosis.</p>
+        <button type="button" class="t-btn secondary" data-close>Cancelar</button>
+      </dialog>
       <nav class="t-nav" aria-label="Secciones">
         <button type="button" data-tab="flow" aria-current="page">Jornada</button>
         <button type="button" data-tab="score">Partitura</button>
