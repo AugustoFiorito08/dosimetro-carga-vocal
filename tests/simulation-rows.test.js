@@ -15,7 +15,7 @@ import { replayFrames } from '../src/stats/frame-recompute.js';
 const SCHEMA = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
 const CLEANUP = readFileSync(new URL('../supabase/simulation_cleanup.sql', import.meta.url), 'utf8');
 const DIRECTOR = '20000000-0000-4000-8000-000000000001';
-const plan = simulationPlan({ seed: 11, schools: 1, teachersPerSchool: 3, weeks: 1, hours: 0.25 });
+const plan = simulationPlan({ seed: 11, schools: 1, teachersPerSchool: 3, weeks: 1, hours: 0.25, workdaysPerTeacher: null });
 
 async function insert(db, table, rows) {
   if (!rows.length) return;

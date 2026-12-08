@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Loads a simulated study into the study's Supabase database (odd/tasks/simulacion-supabase.md, T3):
-// 2 schools x 6 teachers x 10 workdays of 4 h with their frames, questionnaires, recovery, schedules
-// and Dirección cache, every code starting with SIM-. Run it on your own computer:
+// 4 schools x 30 teachers, one workday of 4 h each (as the protocol measures), with their frames,
+// questionnaires, next-morning fatigue, schedules and Dirección cache, every code starting with
+// SIM-. The fatigue follows a known memory dose by default (--efecto=d0: the load rate D0 only).
+// Run it on your own computer:
 //
 //   node scripts/simular-en-supabase.mjs --dry-run      # generates everything, uploads nothing
 //   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs           # replaces the simulation
+//   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs --efecto=d0  # fatigue from D0 only
 //   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs --borrar  # removes it
 //
 // The secret key (Project Settings > API Keys > secret) bypasses the access rules, so it is read
@@ -17,10 +20,12 @@ import { APP_CONFIG } from '../src/app-config.js';
 import { SIM_PREFIX, simulationPlan, simulateWorkday } from '../src/sim/study-simulation.js';
 import { TABLE_ORDER, planRows, workdayRows } from '../src/sim/simulation-rows.js';
 import { isSecretKey } from '../src/store/sync-settings.js';
+import { outcomeCase } from '../src/stats/outcomes.js';
 
 const args = new Set(process.argv.slice(2));
 const dryRun = args.has('--dry-run');
 const remove = args.has('--borrar');
+const effect = args.has('--efecto=d0') ? 'none' : 'memory';
 const url = (process.env.SUPABASE_URL ?? APP_CONFIG.supabaseUrl).replace(/\/+$/, '');
 const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const MB = (chars) => `${(chars / 1e6).toFixed(1)} MB`;
@@ -84,8 +89,8 @@ async function main() {
     return;
   }
 
-  const plan = simulationPlan();
-  console.log(`Simulación: ${plan.schools.length} escuelas, ${plan.teachers.length} docentes, ${plan.dates.length} días (${plan.dates[0]} a ${plan.dates.at(-1)}), jornadas de ${plan.hours} h.`);
+  const plan = simulationPlan({ effect });
+  console.log(`Simulación: ${plan.schools.length} escuelas, ${plan.teachers.length} docentes, ${plan.workdays.length} jornadas de ${plan.hours} h entre ${plan.dates[0]} y ${plan.dates.at(-1)}; la fatiga depende ${effect === 'memory' ? 'de la memoria (β = 1/120 s⁻¹)' : 'solo de D0'}.`);
   if (!dryRun) {
     console.log('Reemplazando la simulación anterior, si había (las cuentas de prueba vinculadas se conservan)...');
     await removeSimulatedData();
@@ -94,21 +99,22 @@ async function main() {
   }
   let chars = 0;
   let cases = 0;
+  let controls = 0;
   let phonation = 0;
   let count = 0;
-  for (let t = 0; t < plan.teachers.length; t++) {
-    for (let d = 0; d < plan.dates.length; d++) {
-      const { workday, frames } = simulateWorkday(plan, t, d);
-      const rows = await workdayRows(workday, frames);
-      chars += rows.frames.reduce((sum, r) => sum + r.data.length, 0);
-      if (workday.fatigue.post - workday.fatigue.pre >= 20) cases += 1;
-      phonation += workday.phonationS / workday.durationS;
-      count += 1;
-      if (!dryRun) for (const table of TABLE_ORDER) if (rows[table]) await insertRows(table, rows[table]);
-      process.stdout.write(`\r${dryRun ? 'Generadas' : 'Cargadas'} ${count} de ${plan.teachers.length * plan.dates.length} jornadas`);
-    }
+  for (const { t, d } of plan.workdays) {
+    const { workday, frames } = simulateWorkday(plan, t, d);
+    const rows = await workdayRows(workday, frames);
+    chars += rows.frames.reduce((sum, r) => sum + r.data.length, 0);
+    const label = outcomeCase(workday, 'caseFunc', 20);
+    if (label === 1) cases += 1;
+    if (label === 0) controls += 1;
+    phonation += workday.phonationS / workday.durationS;
+    count += 1;
+    if (!dryRun) for (const table of TABLE_ORDER) if (rows[table]) await insertRows(table, rows[table]);
+    process.stdout.write(`\r${dryRun ? 'Generadas' : 'Cargadas'} ${count} de ${plan.workdays.length} jornadas`);
   }
-  console.log(`\nTramas: ${MB(chars)} en la base · fonación media ${(100 * phonation / count).toFixed(0)} % · ${cases} jornadas con ΔF ≥ 20 (casos), ${count - cases} controles.`);
+  console.log(`\nTramas: ${MB(chars)} en la base · fonación media ${(100 * phonation / count).toFixed(0)} % · caso funcional (CASE_FUNC_v0.1, umbral 20): ${cases} casos, ${controls} controles, ${count - cases - controls} sin dato.`);
   if (dryRun) {
     console.log('Prueba sin subir: no se escribió nada en la base.');
     return;
