@@ -55,6 +55,23 @@ describe('workday codes and ids', () => {
   });
 });
 
+describe('laboratory protocol on the workday (odd/tasks/modo-laboratorio.md, S1)', () => {
+  const { series, load } = sessionFixture();
+  it('a laboratory session carries its condition; a field session has none', () => {
+    const lab = buildWorkday({ meta: { ...meta, protocol: { mode: 'lab', condition: 'C' } }, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' });
+    assert.deepEqual(lab.protocol, { mode: 'lab', condition: 'C' });
+    assert.equal(validateWorkday(lab), lab);
+    assert.equal('protocol' in buildWorkday({ meta, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' }), false);
+  });
+
+  it('rejects an unknown mode, condition or field', () => {
+    const base = buildWorkday({ meta, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' });
+    assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'field', condition: 'A' } }), /protocol.mode/);
+    assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'lab', condition: 'E' } }), /protocol.condition/);
+    assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'lab', condition: 'A', note: 'x' } }), /unknown field protocol.note/);
+  });
+});
+
 describe('buildWorkday (summary only, never audio or frames)', () => {
   const { series, load } = sessionFixture();
   const w = buildWorkday({ meta, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' });

@@ -392,6 +392,15 @@
             <button id="cal-post" type="button" class="btn" disabled>Verificar tras la sesión (5 s)</button>
             <p class="hint" id="cal-drift">Opcional. Sin calibración, la presión y las dosis quedan en unidades relativas.</p>
           </li>
+          <li class="step step-optional" id="step-lab">
+            <div class="step-head">
+              <span class="step-title">Laboratorio <span class="step-tag">opcional</span></span>
+              <span class="step-value" id="lab-status">Desactivado</span>
+            </div>
+            <label class="inline" for="lab-mode"><input id="lab-mode" type="checkbox" /> Sesión de laboratorio (estudio de lectura)</label>
+            <label class="lab-condition">Condición <select id="lab-condition" disabled></select></label>
+            <p class="hint">Todas las condiciones leen 30 min en una sesión de 60 min; solo cambian las pausas. Durante la sesión, el panel en vivo indica cuándo leer y cuándo descansar, con un sonido. Después se registra la fatiga a los +5, +15 y +30 min y a la mañana siguiente.</p>
+          </li>
           <!-- Distance dose D_d: needs a sound level meter; hidden in the study protocol (spec §10.1). -->
           <li class="step" id="step-distance" hidden>
             <div class="step-head">
@@ -484,6 +493,11 @@
         </div>
 
         <div class="tab-panel" id="tab-live" role="tabpanel" aria-labelledby="tab-btn-live" hidden>
+        <div class="panel lab-timer" id="lab-timer" data-phase="waiting" hidden>
+          <p class="lab-timer-condition" id="lab-timer-condition"></p>
+          <p class="lab-timer-instruction" id="lab-timer-instruction" aria-live="assertive"></p>
+          <p class="lab-timer-detail" id="lab-timer-detail"></p>
+        </div>
         <section class="kpis" aria-label="Indicadores en vivo">
           <article class="kpi status-kpi" data-category="none" id="status-card">
             <h3>Estado de fonación</h3>

@@ -44,13 +44,13 @@ export function searchCandidates(grid = SEARCH_GRID) {
 }
 
 /** FNV-1a, 32 bit: a fixed fold for each person, whatever the order of the workdays. */
-function hash(text) {
+export function hash(text) {
   let h = 0x811c9dc5;
   for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
   return h;
 }
 
-function mulberry32(seed) {
+export function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -150,7 +150,7 @@ function clusteredMean(d, sample) {
  * The simplest candidate not clearly worse than the best (one standard error of the paired
  * loss difference, clustered by person); ties by the lower loss.
  */
-function choose(losses, candidates, sample) {
+export function choose(losses, candidates, sample) {
   const scores = losses.map((l) => sample.reduce((s, { i }) => s + l[i], 0) / sample.length);
   let best = 0;
   for (let j = 1; j < scores.length; j++) if (scores[j] < scores[best]) best = j;
@@ -165,7 +165,7 @@ function choose(losses, candidates, sample) {
   return { chosen, best, scores };
 }
 
-const percentile = (values, q) => {
+export const percentile = (values, q) => {
   const v = values.filter(Number.isFinite).sort((a, b) => a - b);
   return v.length ? quantile(v, q, { sorted: true }) : null;
 };

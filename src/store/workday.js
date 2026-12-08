@@ -32,6 +32,9 @@ export const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs', 'p25Dbfs', 'p50Dbfs', 'p75Dbfs', 'p90Dbfs', 'durationS', 'validS']);
 /** Optional `ownVoiceBaseline` (decision 2): the stable reference the doses used, when it was taken and how steady. */
 export const OWN_VOICE_BASELINE_FIELDS = Object.freeze(['createdAt', 'levelDbfs', 'cvPct', 'spreadDb']);
+/** Optional `protocol` (odd/tasks/modo-laboratorio.md): a laboratory session and its condition. */
+export const PROTOCOL_FIELDS = Object.freeze(['mode', 'condition']);
+export const LAB_CONDITION_IDS = Object.freeze(['A', 'B', 'C', 'D']);
 /** Optional `capture`: browser processing of the microphone track, true / false or null when unknown. */
 export const CAPTURE_FIELDS = Object.freeze(['autoGainControl', 'noiseSuppression', 'echoCancellation']);
 
@@ -122,6 +125,7 @@ export function buildWorkday({ meta, load, series, startedAt, algorithmVersion, 
     ...(load.ownVoiceBaseline ? { ownVoiceBaseline: { ...load.ownVoiceBaseline } } : {}),
     ...(load.capture ? { capture: { ...load.capture } } : {}),
     ...(perSecond ? { perSecond } : {}),
+    ...(meta.protocol ? { protocol: { mode: meta.protocol.mode, condition: meta.protocol.condition } } : {}),
   };
   return validateWorkday(workday);
 }
@@ -160,6 +164,13 @@ function validateOwnVoiceBaseline(b) {
     const ok = value === null || (text ? typeof value === 'string' && value.length <= 40 : Number.isFinite(value));
     if (!ok) throw new RangeError(`ownVoiceBaseline.${key} must be ${text ? 'a date' : 'a finite number'} or null, got ${value}`);
   }
+}
+
+function validateProtocol(p) {
+  if (typeof p !== 'object' || p === null) throw new RangeError('protocol must be an object');
+  for (const key of Object.keys(p)) if (!PROTOCOL_FIELDS.includes(key)) throw new RangeError(`unknown field protocol.${key}`);
+  if (p.mode !== 'lab') throw new RangeError(`protocol.mode must be "lab", got ${p.mode}`);
+  if (!LAB_CONDITION_IDS.includes(p.condition)) throw new RangeError(`protocol.condition must be one of ${LAB_CONDITION_IDS.join(', ')}, got ${p.condition}`);
 }
 
 function validateCapture(c) {
@@ -210,6 +221,7 @@ export function validateWorkday(w) {
   if (w.ownVoiceRef !== undefined) validateOwnVoiceRef(w.ownVoiceRef);
   if (w.ownVoiceBaseline !== undefined) validateOwnVoiceBaseline(w.ownVoiceBaseline);
   if (w.capture !== undefined) validateCapture(w.capture);
+  if (w.protocol !== undefined) validateProtocol(w.protocol);
   if (w.perSecond !== undefined) validateSecondSeries(w.perSecond);
   if (w.sessionUuid !== undefined && !(typeof w.sessionUuid === 'string' && SESSION_UUID_PATTERN.test(w.sessionUuid))) {
     throw new RangeError(`sessionUuid must be a UUID, got "${w.sessionUuid}"`);

@@ -100,6 +100,14 @@ create table if not exists public.workdays (
 -- added after the first release, so existing projects get it here.
 alter table public.workdays add column if not exists own_voice_baseline jsonb
   check (own_voice_baseline is null or jsonb_typeof(own_voice_baseline) = 'object');
+-- Laboratory reading study (odd/tasks/modo-laboratorio.md): the session's condition, A-D.
+-- Both keys are required: a missing key would make the comparisons null, and a null CHECK passes.
+alter table public.workdays add column if not exists protocol jsonb;
+alter table public.workdays drop constraint if exists workdays_protocol_check;
+alter table public.workdays add constraint workdays_protocol_check
+  check (protocol is null or (jsonb_typeof(protocol) = 'object' and protocol ?& array['mode', 'condition']
+    and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D')
+    and (protocol - 'mode' - 'condition') = '{}'::jsonb));
 create index if not exists workdays_participant on public.workdays (participant_id, work_date);
 create index if not exists workdays_school on public.workdays (school_id, work_date);
 
@@ -131,12 +139,16 @@ create table if not exists public.self_reports (
 
 create table if not exists public.recovery_points (
   sync_key          text not null references public.workdays (sync_key) on delete cascade,
-  slot              text not null check (slot in ('R30', 'R60', 'R120', 'R240', 'NEXT')),
+  slot              text not null check (slot in ('L5', 'L15', 'R30', 'R60', 'R120', 'R240', 'NEXT')),
   recorded_at       timestamptz not null,
   minutes_after_end double precision not null check (minutes_after_end >= 0 and minutes_after_end <= 2880),
   fatigue           double precision not null check (fatigue between 0 and 100),
   primary key (sync_key, slot)
 );
+-- The short recovery of the laboratory sessions (+5 and +15 min) came later: existing projects get it here.
+alter table public.recovery_points drop constraint if exists recovery_points_slot_check;
+alter table public.recovery_points add constraint recovery_points_slot_check
+  check (slot in ('L5', 'L15', 'R30', 'R60', 'R120', 'R240', 'NEXT'));
 
 -- Activities marked by the teacher; the automatic ones are recomputed from the frames.
 create table if not exists public.workday_events (
@@ -346,7 +358,7 @@ declare
   my_school text;
   owner text;
   allowed constant text[] := array['syncKey', 'workdayId', 'participantId', 'schoolId', 'classroom', 'date',
-    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'ownVoiceBaseline', 'capture'];
+    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'ownVoiceBaseline', 'capture', 'protocol'];
   bad_key text;
   el jsonb;
   n integer := 0;
@@ -392,12 +404,12 @@ begin
 
   insert into public.workdays as x (
     sync_key, workday_id, participant_id, school_id, classroom, work_date, started_at, duration_s,
-    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, own_voice_baseline, capture
+    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, own_voice_baseline, capture, protocol
   ) values (
     key, w ->> 'workdayId', me, my_school, w ->> 'classroom', (w ->> 'date')::date,
     (w ->> 'startedAt')::timestamptz, (w ->> 'durationS')::double precision, w ->> 'deviceId',
     w ->> 'appVersion', w ->> 'algorithmVersion', w ->> 'checkpointStatus', w -> 'ownVoiceRef',
-    w -> 'ownVoiceBaseline', w -> 'capture'
+    w -> 'ownVoiceBaseline', w -> 'capture', w -> 'protocol'
   )
   on conflict (sync_key) do update set
     workday_id = excluded.workday_id,
@@ -412,6 +424,7 @@ begin
     own_voice_ref = excluded.own_voice_ref,
     own_voice_baseline = excluded.own_voice_baseline,
     capture = excluded.capture,
+    protocol = excluded.protocol,
     updated_at = now()
   where x.participant_id = me; -- a concurrent claim of the same key by another teacher changes nothing
   if not found then
