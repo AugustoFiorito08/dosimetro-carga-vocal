@@ -32,7 +32,7 @@ export function createSchedulePanel({ root, store, getParticipant, onSaved }) {
     const d = day ?? DEFAULT_DAY;
     return `<fieldset class="schedule-day" data-day="${key}">
       <legend>${label}</legend>
-      <label class="sync-toggle"><input type="checkbox" data-field="on"${on ? ' checked' : ''}> Hay clases</label>
+      <label class="sync-toggle"><input type="checkbox" data-field="on"${on ? ' checked' : ''}> Hay trabajo</label>
       <div class="schedule-times"${on ? '' : ' hidden'}>
         <label>Inicio <input type="time" data-field="start" value="${esc(d.start)}" required></label>
         <label>Fin <input type="time" data-field="end" value="${esc(d.end)}" required></label>
@@ -48,13 +48,13 @@ export function createSchedulePanel({ root, store, getParticipant, onSaved }) {
   function render() {
     const code = getParticipant();
     if (!code) {
-      body.innerHTML = '<p class="hint">Completá tu código de docente para cargar tu horario.</p>';
+      body.innerHTML = '<p class="hint">Completá tu código de participante para cargar tu horario.</p>';
       return;
     }
     const d = draft;
     const days = d.same ? dayBlock('all', 'Lunes a viernes', d.days.mon) : WEEKDAYS.map((k) => dayBlock(k, DAY_NAMES[k], d.days[k])).join('');
     body.innerHTML = `
-      <p class="hint">Tu horario de clases de lunes a viernes: inicio, fin y cada recreo. Se dibuja arriba de la partitura para comparar la jornada con tu voz.</p>
+      <p class="hint">Tu horario de trabajo de lunes a viernes: inicio, fin y cada pausa. Se dibuja arriba de la partitura para comparar la jornada con tu voz.</p>
       <label>Vigente desde <input type="date" data-field="validFrom" value="${esc(d.validFrom)}" required></label>
       <label class="sync-toggle"><input type="checkbox" data-field="same"${d.same ? ' checked' : ''}> Todos los días iguales</label>
       ${days}
@@ -148,7 +148,7 @@ export function createSchedulePanel({ root, store, getParticipant, onSaved }) {
 /** The validation message in plain Spanish. */
 function scheduleError(message) {
   if (message.includes('end after it starts')) return 'cada jornada y cada recreo tienen que terminar después de empezar.';
-  if (message.includes('inside the workday')) return 'los recreos tienen que estar dentro del horario de clases, en orden y sin superponerse.';
+  if (message.includes('inside the workday')) return 'las pausas tienen que estar dentro del horario de trabajo, en orden y sin superponerse.';
   if (message.includes('HH:MM')) return 'completá todas las horas.';
   if (message.includes('validFrom')) return 'completá la fecha «vigente desde».';
   if (message.includes('at most')) return 'hay como máximo 8 recreos por día.';

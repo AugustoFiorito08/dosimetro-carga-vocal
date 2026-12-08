@@ -169,9 +169,9 @@ describe('screens by role', () => {
   });
 
   it('names the role in plain words', () => {
-    assert.equal(roleLabel(accessFromMembers([teacher])), 'Docente P1');
+    assert.equal(roleLabel(accessFromMembers([teacher])), 'Participante P1');
     assert.equal(roleLabel(accessFromMembers([director])), 'Dirección E1');
-    assert.equal(roleLabel(accessFromMembers([analystAll])), 'Análisis (todas las escuelas)');
+    assert.equal(roleLabel(accessFromMembers([analystAll])), 'Análisis (todos los lugares de trabajo)');
     assert.equal(roleLabel(accessFromMembers([analystE2])), 'Análisis E2');
     assert.equal(roleLabel(accessFromMembers([])), 'Sin rol asignado');
   });

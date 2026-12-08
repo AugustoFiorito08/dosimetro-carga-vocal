@@ -35,8 +35,8 @@ export function allowedBoards(access) {
 
 /** The role in plain words, for the account bar. */
 export function roleLabel(access) {
-  if (access.analyst) return access.analyst.allSchools ? 'Análisis (todas las escuelas)' : `Análisis ${access.analyst.schools.join(', ')}`;
+  if (access.analyst) return access.analyst.allSchools ? 'Análisis (todos los lugares de trabajo)' : `Análisis ${access.analyst.schools.join(', ')}`;
   if (access.directorSchools.length) return `Dirección ${access.directorSchools.join(', ')}`;
-  if (access.teacher) return `Docente ${access.teacher.participantId}`;
+  if (access.teacher) return `Participante ${access.teacher.participantId}`;
   return 'Sin rol asignado';
 }

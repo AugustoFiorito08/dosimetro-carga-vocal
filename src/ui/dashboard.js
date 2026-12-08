@@ -473,7 +473,7 @@ const assessment = createVoiceAssessmentPanel({
   say,
   getSession: () => manager.session,
   getMicrophone: () => microphoneLabel,
-  getParticipant: () => validateCode('Docente', $('jr-participant').value.trim()),
+  getParticipant: () => validateCode('Participante', $('jr-participant').value.trim()),
   downloadCsv,
   csvFileName,
 });
@@ -486,9 +486,9 @@ function currentWorkday({ lenient = false } = {}) {
     try { return vasValue(id); } catch (error) { if (lenient) return null; throw error; }
   };
   const meta = {
-    participantId: validateCode('Docente', $('jr-participant').value.trim()),
-    schoolId: validateCode('Escuela', $('jr-school').value.trim()),
-    classroom: validateCode('Aula', $('jr-classroom').value.trim()),
+    participantId: validateCode('Participante', $('jr-participant').value.trim()),
+    schoolId: validateCode('Lugar de trabajo', $('jr-school').value.trim()),
+    classroom: validateCode('Sector', $('jr-classroom').value.trim()),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
     ...(labProtocol() ? { protocol: labProtocol() } : {}),
@@ -558,7 +558,7 @@ async function saveWorkday() {
       : `Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
     return workday;
   } catch (error) {
-    say(`No se pudo guardar la jornada: ${error.message.includes('code of') ? 'completá docente, escuela y aula con códigos (letras, números, «.», «-» o «_», sin espacios).' : error.message}`, 'error');
+    say(`No se pudo guardar la jornada: ${error.message.includes('code of') ? 'completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios).' : error.message}`, 'error');
     return null;
   }
 }
@@ -699,7 +699,7 @@ const referenceSpread = (ref) => ref.p90Dbfs - ref.p10Dbfs;
 async function takeReference() {
   const where = baselineWhere();
   if (!where.participantId && !manager.session.acousticCalibration) {
-    say('Completá el código de docente antes de la referencia vocal: la referencia estable es de cada docente.', 'error');
+    say('Completá el código de participante antes de la referencia vocal: la referencia estable es de cada participante.', 'error');
     return false;
   }
   const enrolling = !manager.session.acousticCalibration && !baselineStore.current(where);
@@ -811,7 +811,7 @@ function startAutosave() {
       autosaveWarned = true;
       const codes = error.message.includes('code of');
       say(codes
-        ? 'Autoguardado inactivo: completá docente, escuela y aula con códigos para que la jornada se guarde sola.'
+        ? 'Autoguardado inactivo: completá participante, lugar de trabajo y sector con códigos para que la jornada se guarde sola.'
         : `No se pudo autoguardar la jornada: ${error.message}`, 'error');
     },
   });

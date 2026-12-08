@@ -20,7 +20,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn" id="account-btn" aria-haspopup="dialog">Entrar</button>
-        <button type="button" class="btn" id="to-teacher">Vista docente</button>
+        <button type="button" class="btn" id="to-teacher">Celular</button>
       </div>
     </header>
 
@@ -51,7 +51,7 @@
         </div>
         <div class="t-top-actions">
           <button type="button" class="t-link" id="t-account-btn" aria-haspopup="dialog">Entrar</button>
-          <button type="button" class="t-link" id="to-technical">Vista técnica</button>
+          <button type="button" class="t-link" id="to-technical">Computadora</button>
         </div>
       </header>
       <p class="t-toast" id="t-toast" role="status" aria-live="polite" hidden></p>
@@ -62,9 +62,9 @@
         <section class="t-screen" data-screen="codes" aria-labelledby="t-codes-title">
           <h2 id="t-codes-title">Tus datos</h2>
           <p class="t-lead">Usá los códigos que te dio el equipo de investigación, nunca tu nombre. Se recuerdan en este celular.</p>
-          <label class="t-field">Docente<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Escuela<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Aula<input data-mirror="jr-classroom" type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" /></label>
+          <label class="t-field">Participante<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
+          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
+          <label class="t-field">Sector<input data-mirror="jr-classroom" type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" /></label>
           <button type="button" class="t-btn" data-action="codes">Continuar</button>
         </section>
 
@@ -97,7 +97,7 @@
 
         <section class="t-screen" data-screen="reference" aria-labelledby="t-reference-title">
           <h2 id="t-reference-title">Tu voz habitual</h2>
-          <p class="t-lead">Leé este texto con tu voz cómoda de conversación: ni fuerte ni de clase. Son 30 segundos; si terminás antes, volvé a empezar.</p>
+          <p class="t-lead">Leé este texto con tu voz cómoda de conversación: ni fuerte ni como en el trabajo. Son 30 segundos; si terminás antes, volvé a empezar.</p>
           <p class="t-hint" data-reference-first hidden>Es la primera vez con este celular y esta diadema: leé el texto tres veces, con una pausa corta entre cada lectura. Las próximas jornadas alcanza con una.</p>
           <blockquote class="t-text va-text-body"></blockquote>
           <p class="t-hint">Es el punto de partida para comparar cuánto elevás la voz durante el día.</p>
@@ -122,7 +122,7 @@
             <h3>Pruebas de voz</h3>
             <p class="t-hint">Son el dato objetivo de cómo está tu voz. Mismo celular, misma distancia y misma postura que al terminar. Se analizan en el momento y el audio se borra.</p>
             <button type="button" class="t-btn secondary" data-click="va-pre-vowel">1. Vocal /a/ sostenida (5 s)</button>
-            <p class="t-hint">2. Leé este texto en voz alta, como hablás en clase:</p>
+            <p class="t-hint">2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
             <blockquote class="t-text va-text-body"></blockquote>
             <button type="button" class="t-btn secondary" data-click="va-pre-speech">Leer el texto (25 s)</button>
             <p class="t-hint" data-mirror-text="va-pre-status"></p>
@@ -196,7 +196,7 @@
             <h3>Pruebas de voz</h3>
             <p class="t-hint">Igual que al empezar: mismo celular, misma distancia y misma postura.</p>
             <button type="button" class="t-btn secondary" data-click="va-post-vowel">1. Vocal /a/ sostenida (5 s)</button>
-            <p class="t-hint">2. Leé este texto en voz alta, como hablás en clase:</p>
+            <p class="t-hint">2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
             <blockquote class="t-text va-text-body"></blockquote>
             <button type="button" class="t-btn secondary" data-click="va-post-speech">Leer el texto (25 s)</button>
             <p class="t-hint" data-mirror-text="va-post-status"></p>
@@ -329,7 +329,7 @@
               <span class="step-value" id="reference-status">Sin tomar</span>
             </div>
             <button id="reference" type="button" class="btn" disabled>Tomar referencia (30 s)</button>
-            <p class="hint">Leé el texto hablando con tu voz habitual, cómoda, como en una conversación: ni fuerte ni de clase. Si terminás antes de los 30 s, volvé a empezar. Es la referencia de intensidad (I = 1) de la jornada.</p>
+            <p class="hint">Leé el texto hablando con tu voz habitual, cómoda, como en una conversación: ni fuerte ni como en el trabajo. Si terminás antes de los 30 s, volvé a empezar. Es la referencia de intensidad (I = 1) de la jornada.</p>
             <details class="va-text"><summary>Texto a leer</summary><blockquote class="va-text-body"></blockquote></details>
           </li>
             <li class="step" id="step-workday">
@@ -338,9 +338,9 @@
                 <span class="step-value" id="jr-status">Sin guardar</span>
               </div>
             <div class="code-grid">
-              <label>Docente<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Escuela<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Aula<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Participante<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Lugar de trabajo<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Sector<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
             </div>
             <p class="hint">Usá códigos, nunca nombres: el registro es seudónimo.</p>
             </li>
@@ -435,7 +435,7 @@
         <details class="sync" id="sync-panel">
           <summary>Envío a la base analítica <span class="sync-badge" id="sync-badge">Desactivado</span></summary>
           <div id="sync-form" class="sync-form">
-            <p class="hint">Optativo y desactivado por defecto: se activa con tu cuenta de docente, aceptando el consentimiento de abajo.</p>
+            <p class="hint">Optativo y desactivado por defecto: se activa con tu cuenta de participante, aceptando el consentimiento de abajo.</p>
             <p class="hint" id="sync-account"></p>
             <section class="sync-consent" id="sync-consent" aria-labelledby="sync-consent-title" hidden>
               <h3 id="sync-consent-title">Consentimiento: qué datos se registran y se envían</h3>
@@ -623,9 +623,9 @@
 
           <div class="score-tracks">
             <div class="score-row score-schedule-row" data-row="schedule" hidden>
-              <div class="score-label"><span class="score-num">0</span><span class="tech-only">Jornada declarada<b>clases y recreos</b></span><span class="t-only">Tu horario</span></div>
-              <canvas data-schedule aria-label="Horario de clases y recreos de la jornada"></canvas>
-              <p class="score-note"><strong data-schedule-day></strong> <span class="tech-only">Horario semanal de la docente: C = clase (en color), R = recreo (en claro).</span><span class="t-only">C = clase, R = recreo: compará con cuándo hablaste.</span></p>
+              <div class="score-label"><span class="score-num">0</span><span class="tech-only">Jornada declarada<b>trabajo y pausas</b></span><span class="t-only">Tu horario</span></div>
+              <canvas data-schedule aria-label="Horario de trabajo y pausas de la jornada"></canvas>
+              <p class="score-note"><strong data-schedule-day></strong> <span class="tech-only">Horario semanal: T = trabajo (en color), P = pausa (en claro).</span><span class="t-only">C = clase, R = recreo: compará con cuándo hablaste.</span></p>
             </div>
             <div class="score-row" data-row="phi">
               <div class="score-label"><span class="score-num">1</span><span class="tech-only">Fonación y pausas<b>Φ(t)</b></span><span class="t-only">Cuándo hablaste</span></div>
