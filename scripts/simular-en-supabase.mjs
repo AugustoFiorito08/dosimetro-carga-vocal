@@ -64,11 +64,28 @@ async function rest(method, path, body, prefer) {
   }
 }
 
+async function restJson(path) {
+  const res = await fetch(`${url}/rest/v1/${path}`, { headers: { apikey: key, authorization: `Bearer ${key}` } });
+  if (!res.ok) throw new Error(`GET ${path.split('?')[0]}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return res.json();
+}
+
 const like = `like.${SIM_PREFIX}*`;
 
-/** Deletes the SIM- workdays (they cascade to their frames and answers), schedules and consents. */
+/**
+ * Deletes the SIM- workdays one by one, their frames first: removing them all in one statement
+ * cascades to every frame part and can pass the database statement timeout. Their answers go by
+ * cascade. Then the schedules and consents.
+ */
 async function removeSimulatedData() {
-  await rest('DELETE', `workdays?or=(school_id.${like},participant_id.${like})`);
+  const workdays = await restJson(`workdays?select=sync_key&or=(school_id.${like},participant_id.${like})`);
+  for (const [i, { sync_key: syncKey }] of workdays.entries()) {
+    const k = encodeURIComponent(syncKey);
+    await rest('DELETE', `frames?sync_key=eq.${k}`);
+    await rest('DELETE', `workdays?sync_key=eq.${k}`);
+    process.stdout.write(`\rBorradas ${i + 1} de ${workdays.length} jornadas anteriores`);
+  }
+  if (workdays.length) process.stdout.write('\n');
   await rest('DELETE', `schedules?participant_id=${like}`);
   await rest('DELETE', `consents?participant_id=${like}`);
 }
