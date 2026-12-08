@@ -7,7 +7,7 @@ import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
-import { exactBody, modelSearchBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, searchKey, summariesCsv } from './views.js';
+import { analyticsSample, exactBody, modelSearchBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, searchKey, summariesCsv } from './views.js';
 import { modelSearch } from '../../stats/model-search.js';
 import { OUTCOMES } from '../../stats/outcomes.js';
 import { recomputeParams } from '../../stats/dose-recompute.js';
@@ -129,7 +129,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     if (tab === 'teacher') state.teacher.notificationPermission = globalThis.Notification?.permission ?? 'unsupported';
     shown[tab] = selection.workdays;
     RENDERERS[tab](roots[tab], selection.workdays, state[tab]);
-    if (tab === 'analytics') startSearch(selection.workdays);
+    if (tab === 'analytics') startSearch(analyticsSample(selection.workdays, state.analytics).workdays);
   }
 
   async function saveRecovery(tab, root, slot) {

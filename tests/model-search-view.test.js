@@ -3,9 +3,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { generateDemoWorkdays } from '../src/store/demo-data.js';
-import { modelSearchBody, renderAnalytics, reportFile, searchKey } from '../src/ui/boards/views.js';
+import { analyticsSample, modelSearchBody, renderAnalytics, reportFile, searchKey } from '../src/ui/boards/views.js';
 
 const days = generateDemoWorkdays({ seed: 4 }).slice(0, 60);
+const sample = analyticsSample(days, {}).workdays; // the search runs on the one-per-person sample
 const render = (state) => { const root = { innerHTML: '' }; renderAnalytics(root, days, { dose: 'none', ...state }); return root.innerHTML; };
 const settings = { caseRule: 'CASE_FUNC_v0.1', threshold: 20, folds: 5, bootstrap: 200, seed: 2026, stage: 'p = 1, K = ∞, w = 1' };
 const model = (id, label, params, auc) => ({ id, label, complexity: params ? 2 : 0, params, cvLoss: 0.5, auc, aucCi: [auc - 0.05, auc + 0.05] });
@@ -26,11 +27,11 @@ describe('model search panel', () => {
   });
 
   it('shows a cached result only for the same data and threshold', () => {
-    const key = searchKey(days, 20);
+    const key = searchKey(sample, 20);
     assert.match(render({ modelSearch: { key, result: found('stable') } }), /Candidato estable/);
     assert.doesNotMatch(render({ modelSearch: { key: 'other:20', result: found('stable') } }), /Candidato estable/);
-    assert.notEqual(searchKey(days, 25), key);
-    assert.notEqual(searchKey(days.slice(1), 20), key);
+    assert.notEqual(searchKey(sample, 25), key);
+    assert.notEqual(searchKey(sample.slice(1), 20), key);
   });
 
   it('progress while it runs', () => {
@@ -56,7 +57,7 @@ describe('model search panel', () => {
   });
 
   it('the report carries the search when it was run on the same data', () => {
-    const key = searchKey(days, 20);
+    const key = searchKey(sample, 20);
     const withSearch = JSON.parse(reportFile(days, { dose: 'none', modelSearch: { key, result: found('stable') } }, new Date(0)).text);
     assert.equal(withSearch.results.modelSearch.status, 'stable');
     assert.ok(withSearch.methods.modelSearch);

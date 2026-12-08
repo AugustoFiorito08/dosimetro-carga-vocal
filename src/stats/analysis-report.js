@@ -13,7 +13,7 @@ import { CASE_FUNC, outcomeCase, outcomeValue } from './outcomes.js';
 /** The dose model in use: provisional until frozen after validation (document 07). */
 export const MODEL = Object.freeze({ id: 'MODEL_DK_v1.0', status: 'provisional', q: 2, params: DEFAULT_MODEL_PARAMS });
 
-const VALID_RATIO = 0.9;
+export const VALID_RATIO = 0.9;
 
 /** JSON with the object keys sorted at every level, so equal content gives equal text. */
 function canonical(value) {
