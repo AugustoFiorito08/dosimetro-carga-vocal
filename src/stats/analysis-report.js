@@ -115,9 +115,9 @@ export function analysisReport(workdays, { dose, outcome, threshold, generatedAt
       roc: 'AUC de Mann-Whitney con IC 95 % de Hanley-McNeil; corte de Youden con empates a la mayor sensibilidad.',
     },
     limitations: [
-      'El ICC no incluye el nivel escuela ni covariables: el modelo mixto completo está pendiente.',
+      'El ICC no incluye el nivel lugar de trabajo ni covariables: el modelo mixto completo está pendiente.',
       'La regresión y las ROC tratan cada jornada como independiente, aunque una persona aporte varias.',
-      'Las AUC y el corte de Youden son aparentes, sobre la misma muestra: falta validación agrupada por persona o escuela.',
+      'Las AUC y el corte de Youden son aparentes, sobre la misma muestra: falta validación agrupada por persona o lugar de trabajo.',
       'El ICC describe dónde se concentra la variabilidad; no es un indicador de riesgo ni prueba una causa.',
       `El modelo ${MODEL.id} es provisional hasta congelarlo después de validarlo.`,
     ],

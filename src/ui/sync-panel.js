@@ -19,7 +19,7 @@ const REMEMBERED_KEY = 'dosimetro.upload-consent';
 
 const ERROR_HINTS = {
   signin: 'la sesión venció: entrá de nuevo con tu cuenta',
-  forbidden: 'la base no aceptó la jornada (¿es de tu código y tu escuela, y el consentimiento está vigente?)',
+  forbidden: 'la base no aceptó la jornada (¿es de tu código y tu lugar de trabajo, y el consentimiento está vigente?)',
   invalid: 'la base rechazó los datos de la jornada',
 };
 
@@ -91,8 +91,8 @@ export function createSyncPanel({ $, outbox, repository, auth, frames = null, on
     $('sync-account').textContent = !access
       ? 'Para enviar tus jornadas al estudio, entrá con tu cuenta (botón «Entrar» arriba).'
       : t
-        ? `Docente ${t.participantId} · escuela ${t.schoolId}.`
-        : 'Tu cuenta no es de docente: desde este equipo no se envían jornadas.';
+        ? `Participante ${t.participantId} · lugar de trabajo ${t.schoolId}.`
+        : 'Tu cuenta no es de participante: desde este equipo no se envían jornadas.';
     $('sync-consent').hidden = !t;
     $('sync-enabled').checked = Boolean(consent);
     $('sync-enabled').disabled = busy || !t;

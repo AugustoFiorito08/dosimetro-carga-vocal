@@ -206,7 +206,7 @@ export function createTeacherApp(deps) {
   };
   const handlers = {
     codes: () => {
-      if (!codesValid()) return toast('Completá docente, escuela y aula con códigos: letras, números, «.», «-» o «_», sin espacios.', 'error');
+      if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos: letras, números, «.», «-» o «_», sin espacios.', 'error');
       ui.codesConfirmed = true;
     },
     connect: () => run(actions.connectMicrophone, 'Micrófono conectado.'),
@@ -363,7 +363,7 @@ export function createTeacherApp(deps) {
       if (!active) continue;
       const done = progress.mode === MODES.ENROLLING ? progress.validTime : progress.elapsed;
       const label = progress.mode === MODES.ENROLLING
-        ? (done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta, como en clase')
+        ? (done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta, como en el trabajo')
         : TASK_LABELS[progress.mode];
       setText(box.querySelector('.t-progress-label'), `${label} · ${num(done, 0)} de ${progress.target} s`);
       box.querySelector('.t-progress-bar').style.width = `${Math.min(100, (100 * done) / progress.target)}%`;

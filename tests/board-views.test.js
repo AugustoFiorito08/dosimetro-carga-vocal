@@ -28,7 +28,7 @@ describe('dashboard views', () => {
   it('Dirección shows aggregates only: the heat map, classroom table and no teacher code', () => {
     const state = { dose: 'exponential', caseThreshold: 20 };
     const html = render(renderDirector, directorSummary(days, state), state);
-    for (const text of ['Mapa de carga por aula', 'Carga vocal por aula', 'Distribución de fatiga', 'Evolución semanal', 'solo grupos de 3 docentes o más']) assert.ok(html.includes(text), text);
+    for (const text of ['Mapa de carga por sector', 'Carga vocal por sector', 'Distribución de fatiga', 'Evolución semanal', 'solo grupos de 3 participantes o más']) assert.ok(html.includes(text), text);
     assert.ok(!/P-\d{4}/.test(html), 'no teacher code');
     for (const gone of ['Jornada de un docente', 'Docentes con fatiga prejornada elevada']) assert.ok(!html.includes(gone), gone);
     clean(html);
@@ -38,12 +38,12 @@ describe('dashboard views', () => {
     const one = days.filter((w) => w.participantId === days[0].participantId);
     const html = render(renderDirector, directorSummary(one, { dose: 'none', caseThreshold: 20 }), { dose: 'none', caseThreshold: 20 });
     assert.match(html, /por privacidad no se muestran agregados/);
-    assert.ok(!html.includes('Mapa de carga por aula'));
+    assert.ok(!html.includes('Mapa de carga por sector'));
   });
 
   it('Analítica shows KPIs, distributions, dose-response, ROC with AUC table, Youden metrics and action levels', () => {
     const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
-    for (const text of ['Personas (N)', 'Sesiones (n)', 'Escuelas (J)', 'mediana por persona', 'Dónde está la variabilidad', 'σ² entre personas', 'σ² intra persona', 'no es un indicador de riesgo', 'Distribución de', 'Curva dosis-respuesta', 'Curvas ROC', 'AUC (IC 95 %)', 'corte de Youden', 'Niveles de acción', 'Sensibilidad']) assert.ok(html.includes(text), text);
+    for (const text of ['Personas (N)', 'Sesiones (n)', 'Lugares de trabajo (J)', 'mediana por persona', 'Dónde está la variabilidad', 'σ² entre personas', 'σ² intra persona', 'no es un indicador de riesgo', 'Distribución de', 'Curva dosis-respuesta', 'Curvas ROC', 'AUC (IC 95 %)', 'corte de Youden', 'Niveles de acción', 'Sensibilidad']) assert.ok(html.includes(text), text);
     clean(html);
   });
 

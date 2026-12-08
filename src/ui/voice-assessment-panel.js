@@ -28,7 +28,7 @@ const reasons = (r) => r.quality.reasons
   .join('; ');
 const START_CUES = {
   VOWEL: '¡Ahora! Sostené una /a/ cómoda, a tu tono y volumen habituales, hasta que termine.',
-  SPEECH: '¡Ahora! Leé el texto en voz alta, como hablás en clase.',
+  SPEECH: '¡Ahora! Leé el texto en voz alta, como hablás en tu trabajo.',
 };
 
 /**
@@ -149,7 +149,7 @@ export function createVoiceAssessmentPanel({ $, say, getSession, getMicrophone, 
     try {
       participantId = getParticipant();
     } catch {
-      return say('Completá el código de docente (letras, números, «.», «-» o «_», sin espacios) antes de exportar.', 'error');
+      return say('Completá el código de participante (letras, números, «.», «-» o «_», sin espacios) antes de exportar.', 'error');
     }
     const csv = buildAcousticCsv(state, { participantId, microphone: getMicrophone() });
     const name = downloadCsv(csv, { fileName: csvFileName(new Date(), 'evaluacion-acustica') });

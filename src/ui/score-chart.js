@@ -305,7 +305,7 @@ export function createScoreChart(root, { series, liveIntervalMs = 700 } = {}) {
       const x0 = Math.max(0, xOf(r, s.from));
       const x1 = Math.min(w, xOf(r, s.to));
       if (x1 <= x0) continue;
-      const label = s.kind === 'class' ? 'C' : 'R';
+      const label = s.kind === 'class' ? 'T' : 'P';
       if (ctx.measureText(label).width + 4 <= x1 - x0) {
         ctx.fillStyle = s.kind === 'class' ? colors.scheduleText : colors.text;
         ctx.textAlign = 'center';

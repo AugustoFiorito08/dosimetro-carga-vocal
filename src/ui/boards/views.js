@@ -154,7 +154,7 @@ export function renderTeacher(root, workdays, state) {
   const events = [...w.events].sort((a, b) => a.t - b.t);
   root.innerHTML = `
     <div class="board-filters">
-      <label>Docente <select data-filter="participant">${teachers.map((t) => `<option${t === participant ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <label>Participante <select data-filter="participant">${teachers.map((t) => `<option${t === participant ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <label>Jornada <select data-filter="workdayId">${own.map((x) => `<option value="${esc(x.id)}"${x.id === w.id ? ' selected' : ''}>${dayLabel(x.date)} · ${clock(x.startedAt)}</option>`).join('')}</select></label>
       <label>Dosis <select data-filter="dose">${doseOptions(dose, own)}</select></label>
       ${w.source === 'live' || w.source === 'remote' ? '<button type="button" class="btn" data-action="score-open">Ver partitura</button>' : ''}
@@ -194,30 +194,30 @@ export function renderDirector(root, summary, state) {
   const zoneLabel = (z) => ({ high: '<span class="zone zone-critical">▲ Alta</span>', mid: '<span class="zone zone-warning">● Media</span>', low: '<span class="zone zone-good">▼ Baja</span>' })[z] ?? '<span class="zone">—</span>';
   const filters = `
     <div class="board-filters">
-      <label>Escuela <select data-filter="school">${s.schools.map((x) => `<option${x === s.school ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label>Lugar de trabajo <select data-filter="school">${s.schools.map((x) => `<option${x === s.school ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
       <label>Semana <select data-filter="week">${s.weeks.map((m) => `<option value="${m}"${m === s.week ? ' selected' : ''}>${dayLabel(m)} – ${dayLabel(weekDays(m)[4])}</option>`).join('')}</select></label>
       <label>Dosis <select data-filter="dose">${doseOptions(dose, [])}</select></label>
-      <span class="board-badge">Vista preventiva · solo grupos de ${MIN_GROUP} docentes o más</span>
+      <span class="board-badge">Vista preventiva · solo grupos de ${MIN_GROUP} participantes o más</span>
     </div>`;
   const counts = `
     <section class="kpis board-kpis">
-      ${kpi('Docentes con jornadas', fmt(s.teachers, 0))}
+      ${kpi('Participantes con jornadas', fmt(s.teachers, 0))}
       ${kpi('Jornadas registradas', fmt(s.workdays, 0), 'esta semana')}
       ${s.enough ? kpi('Carga vocal promedio', `${compact(s.meanDose)} <small>${unit}</small>`, delta(s.meanDose, s.meanDosePrev)) : ''}
       ${s.enough ? kpi('Fatiga post promedio', `${fmt(s.meanPost, 0)} <small>/100</small>`, delta(s.meanPost, s.meanPostPrev)) : ''}
-      ${s.enough ? kpi('Docentes con EVA pre ≥ 30', fmt(s.highPre, 0), 'sin nombres') : ''}
+      ${s.enough ? kpi('Participantes con EVA pre ≥ 30', fmt(s.highPre, 0), 'sin nombres') : ''}
     </section>`;
   if (!s.enough) {
-    root.innerHTML = `${filters}${counts}<p class="board-empty">Esta semana hay menos de ${MIN_GROUP} docentes con jornadas: por privacidad no se muestran agregados.</p>${DISCLAIMER}`;
+    root.innerHTML = `${filters}${counts}<p class="board-empty">Esta semana hay menos de ${MIN_GROUP} participantes con jornadas: por privacidad no se muestran agregados.</p>${DISCLAIMER}`;
     return;
   }
   const heat = s.heat;
   root.innerHTML = `${filters}${counts}
     <div class="board-grid">
-      ${panel(`Mapa de carga por aula y día · ${DOSE_LABELS[dose]}`, (heat.classrooms.length ? heatmapTable({ rows: heat.classrooms, cols: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), cells: heat.cells, caption: `Promedio de la jornada completa (${unit})` }) : '<p class="board-empty">Ningún aula alcanza el mínimo de docentes.</p>') + (heat.suppressed.length ? `<p class="hint">Aulas con menos de ${MIN_GROUP} docentes no se muestran: ${heat.suppressed.map(esc).join(', ')}.</p>` : ''), 'span-2')}
-      ${panel('Carga vocal por aula', `<table class="board-table"><thead><tr><th>Aula</th><th>Docentes</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'} prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zoneLabel(r.zone)}</td></tr>`).join('')}</tbody></table>`)}
+      ${panel(`Mapa de carga por sector y día · ${DOSE_LABELS[dose]}`, (heat.classrooms.length ? heatmapTable({ rows: heat.classrooms, cols: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), cells: heat.cells, caption: `Promedio de la jornada completa (${unit})` }) : '<p class="board-empty">Ningún sector alcanza el mínimo de participantes.</p>') + (heat.suppressed.length ? `<p class="hint">Sectores con menos de ${MIN_GROUP} participantes no se muestran: ${heat.suppressed.map(esc).join(', ')}.</p>` : ''), 'span-2')}
+      ${panel('Carga vocal por sector', `<table class="board-table"><thead><tr><th>Sector</th><th>Participantes</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'} prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zoneLabel(r.zone)}</td></tr>`).join('')}</tbody></table>`)}
       ${panel('Distribución de fatiga (EVA 0-100)', barChart({ labels: (s.histPre.edges.length ? s.histPre.edges : s.histPost.edges).slice(0, -1).map((e) => `${e}`), series: [{ name: 'Prejornada', values: s.histPre.counts, color: SERIES[0] }, { name: 'Postjornada', values: s.histPost.counts, color: SERIES[1] }], height: 190, yLabel: 'Jornadas', label: 'Distribución de fatiga pre y post' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-f0)"></span>Prejornada <span class="dot-swatch" style="background:var(--score-level)"></span>Postjornada</p>')}
-      ${panel('Evolución semanal · fatiga prejornada', lineChart({ xs: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), series: [{ name: 'P90', values: s.daily.p90, color: SERIES[1] }, { name: 'Mediana', values: s.daily.p50, color: SERIES[3] }, { name: 'P10', values: s.daily.p10, color: SERIES[2] }], yLabel: 'EVA', label: 'Percentiles de fatiga prejornada por día' }) + `<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-level)"></span>P90 <span class="dot-swatch" style="background:var(--score-rate)"></span>Mediana <span class="dot-swatch" style="background:var(--score-h)"></span>P10</p><p class="hint">Los días con menos de 5 docentes con dato quedan en blanco.</p>`)}
+      ${panel('Evolución semanal · fatiga prejornada', lineChart({ xs: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), series: [{ name: 'P90', values: s.daily.p90, color: SERIES[1] }, { name: 'Mediana', values: s.daily.p50, color: SERIES[3] }, { name: 'P10', values: s.daily.p10, color: SERIES[2] }], yLabel: 'EVA', label: 'Percentiles de fatiga prejornada por día' }) + `<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-level)"></span>P90 <span class="dot-swatch" style="background:var(--score-rate)"></span>Mediana <span class="dot-swatch" style="background:var(--score-h)"></span>P10</p><p class="hint">Los días con menos de 5 participantes con dato quedan en blanco.</p>`)}
     </div>
     ${DISCLAIMER}`;
 }
@@ -234,7 +234,7 @@ export function renderAnalytics(root, received, state) {
   const labButton = `<button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">${state.lab ? 'Salir de Laboratorio' : 'Laboratorio'}</button>`;
   if (!workdays.length) {
     const empty = state.lab
-      ? 'Todavía no hay sesiones de laboratorio. Se graban en la vista técnica, activando «Laboratorio» en Preparación. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
+      ? 'Todavía no hay sesiones de laboratorio. Se graban en la vista Computadora, activando «Laboratorio» en Preparación. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
       : 'Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).';
     root.innerHTML = `<div class="board-filters">${labButton}${state.lab ? '' : samplingSelect}</div>${panel('Analítica', `<p class="board-empty">${empty}</p>`)}`;
     return;
@@ -290,7 +290,7 @@ export function renderAnalytics(root, received, state) {
       ${kpi('Sesiones (n)', fmt(k.workdays, 0), sample.rule === 'lab' ? `sesiones de laboratorio, todas las de cada persona (una por condición) · de ${fmt(received.length, 0)} recibidas` : sample.rule === 'first'
     ? `de ${fmt(received.length, 0)} recibidas: una por persona, la primera válida · quedan afuera ${fmt(sample.repeats, 0)} repetidas y ${fmt(sample.notValid, 0)} no válidas${sample.personsWithoutValid ? ` (${fmt(sample.personsWithoutValid, 0)} personas sin ninguna válida)` : ''}`
     : `todas las recibidas · mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
-      ${kpi('Escuelas (J)', fmt(k.schools, 0))}
+      ${kpi('Lugares de trabajo (J)', fmt(k.schools, 0))}
       ${kpi('Última recepción', k.lastReception ? new Date(k.lastReception).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—')}
       ${kpi('Calidad global', `${fmt(100 * k.quality, 1)} %`, 'tiempo con clasificación cierta')}
     </section>
@@ -302,9 +302,9 @@ export function renderAnalytics(root, received, state) {
         ${panel(`Distribución de ${outcome.label}`, `<div class="with-stats">${histogramChart({ ...hChange, color: SERIES[1], xLabel: `${outcome.short} (${outcome.unit})`, marker: { x: outcome.drop ? -threshold : threshold, label: `caso: ${outcome.caseText(threshold)}` } })}${statsTable(dChange, outcome.unit)}</div>${outcomeNote ? `<p class="hint">${esc(outcomeNote.trim())}</p>` : ''}`)}
       </div></details></section>
       <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-latest${state.latestOpen ? ' open' : ''}>
-        <summary>Ver últimas jornadas recibidas</summary><div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Escuela</th><th>Duración</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'}</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div></details></section>
+        <summary>Ver últimas jornadas recibidas</summary><div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Lugar de trabajo</th><th>Duración</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'}</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div></details></section>
       ${panel(`Curva dosis-respuesta (% de casos: ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
-      ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por docente pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
+      ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por participante pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
       ${panel(`Desempeño de ${DOSE_LABELS[dose]} en el corte de Youden`, perf ? `<table class="stats"><thead><tr><th>Métrica</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
         <tr><th scope="row">Corte</th><td>${compact(best.threshold)} ${unit}</td></tr>
         <tr><th scope="row">AUC</th><td>${fmt(rocs[dose].auc, 2)} <span class="ci">(${fmt(rocs[dose].ci[0], 2)}–${fmt(rocs[dose].ci[1], 2)})</span></td></tr>
@@ -532,7 +532,7 @@ export function referenceDrift(workdays) {
 
 function referenceDriftPanel(workdays) {
   const diffs = referenceDrift(workdays);
-  if (!diffs.length) return panel('Referencia diaria y estable', '<p class="board-empty">Ninguna jornada tiene referencia estable todavía: se toma con tres lecturas la primera vez que una docente usa un celular y una diadema.</p>');
+  if (!diffs.length) return panel('Referencia diaria y estable', '<p class="board-empty">Ninguna jornada tiene referencia estable todavía: se toma con tres lecturas la primera vez que una persona usa un celular y una diadema.</p>');
   const d = describe(diffs);
   const over = diffs.filter((v) => Math.abs(v) > 3).length;
   return panel('Referencia diaria y estable', `<table class="stats"><tbody>
@@ -617,7 +617,7 @@ function iccPanel(workdays, dose, unit) {
   const missing = results.some(({ r }) => r.icc === null);
   return panel('Dónde está la variabilidad (ICC)', `<div class="table-scroll"><table class="board-table"><thead><tr><th>Indicador</th><th>ICC (IC 95 %)</th><th>σ² entre personas</th><th>σ² intra persona</th><th>N · n</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="hint">ICC = σ²entre / (σ²entre + σ²intra): la parte de la variabilidad que separa a las personas frente a la que cambia entre jornadas de la misma persona. Alto: las jornadas de cada persona se parecen; bajo: pesa más lo que cambia de un día a otro. Describe dónde se concentra la variabilidad; no es un indicador de riesgo ni prueba una causa, y no se usa para etiquetar a nadie.${fewPersons ? ' Con menos de 10 personas el intervalo es muy ancho.' : ''}${missing ? ' «—»: hacen falta al menos 2 personas y alguna con más de una jornada con ese dato.' : ''}</p>
-    <p class="hint">Modelo de intercepto aleatorio por persona (ANOVA de un factor, IC de Searle; con distinta cantidad de jornadas por persona, tamaño medio n₀). Sin nivel escuela ni covariables: el modelo mixto completo queda pendiente.</p>`, 'span-2');
+    <p class="hint">Modelo de intercepto aleatorio por persona (ANOVA de un factor, IC de Searle; con distinta cantidad de jornadas por persona, tamaño medio n₀). Sin nivel lugar de trabajo ni covariables: el modelo mixto completo queda pendiente.</p>`, 'span-2');
 }
 
 /** Adjustable parameters of the recomputation panel by model family, with their units. */

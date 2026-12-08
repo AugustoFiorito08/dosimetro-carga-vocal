@@ -186,7 +186,7 @@ export function heatmapTable({ rows, cols, cells, format = compact, caption }) {
   const hi = Math.max(...all);
   const color = (v) => SEQUENTIAL[Math.round(((v - lo) / (hi - lo || 1)) * (SEQUENTIAL.length - 1))];
   const ink = (v) => ((v - lo) / (hi - lo || 1) > 0.55 ? '#0b1a2b' : '#f0f4f8');
-  const head = `<tr><th scope="col">Aula</th>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr>`;
+  const head = `<tr><th scope="col">Sector</th>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr>`;
   const body = rows.map((r, i) => `<tr><th scope="row">${esc(r)}</th>${cells[i].map((v) => (Number.isFinite(v)
     ? `<td style="background:${color(v)};color:${ink(v)}" title="${esc(`${r}: ${format(v)}`)}">${esc(format(v))}</td>`
     : '<td class="empty">—</td>')).join('')}</tr>`).join('');
