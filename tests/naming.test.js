@@ -30,4 +30,8 @@ describe('names of the screens and fields', () => {
   it('the phone shows the saved data as a summary with «Seguir» and «Cambiar» (S6)', () => {
     assert.match(html, /data-codes-summary[\s\S]*Seguir con estos datos[\s\S]*Cambiar mis datos/);
   });
+
+  it('the effort scale does not ask to rate after every task (removed at the user\'s request)', () => {
+    assert.ok(!html.includes('Cada vez que termines una tarea'));
+  });
 });
