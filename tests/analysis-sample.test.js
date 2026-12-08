@@ -55,6 +55,7 @@ describe('Analítica uses one workday per person by default', () => {
     assert.match(html, /de 200 recibidas/);
     assert.match(render({ sampling: 'all' }), /<h3>Sesiones \(n\)<\/h3><p class="value">200<\/p>/);
     assert.match(html, /con una jornada por persona quedan vacíos/, 'the ICC and within-person panels say why they are empty');
+    assert.match(html, /Calculados con D0 · sin memoria \(comparador\) y el caso «ΔEVA ≥ 20», una jornada por persona\./, 'Niveles de acción say their dose, case and sample');
     assert.doesNotMatch(render({ sampling: 'all' }), /con una jornada por persona quedan vacíos/);
   });
 

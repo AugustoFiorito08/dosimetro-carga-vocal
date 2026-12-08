@@ -316,7 +316,7 @@ export function renderAnalytics(root, received, state) {
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
         <ul class="levels-list"><li><span class="zone zone-good">▼ Baja</span> ${DOSE_LABELS[dose].split(' ·')[0]} &lt; C1</li><li><span class="zone zone-warning">● Media</span> C1 ≤ dosis &lt; C2: vigilancia y medidas preventivas</li><li><span class="zone zone-critical">▲ Alta</span> dosis ≥ C2</li></ul></div>
-        <p class="hint">Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
+        <p class="hint">Calculados con ${esc(DOSE_LABELS[dose])} y el caso «${esc(outcome.caseText(threshold))}», ${sample.rule === 'first' ? 'una jornada por persona' : 'todas las jornadas'}. Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
     </div>
     ${DISCLAIMER}`;
 }
@@ -382,6 +382,8 @@ export function modelSearchBody(search) {
   }
   const [zone, title, text] = SEARCH_STATUS[r.status];
   const row = (m) => `<tr><th scope="row">${esc(m.label)}</th><td>${fmt(m.cvLoss, 3)}</td><td>${ci2(m.auc, m.aucCi)}</td></tr>`;
+  const onD0 = r.cut.model === 'none';
+  const cutOf = onD0 ? 'sobre D0' : 'sobre el modelo propuesto';
   return `<p><span class="zone ${zone}"><strong>${title}</strong></span> ${text}</p>
     <p class="hint">${data}${r.curvedAllowed ? '' : ` Con menos de ${SEARCH_RULES.curvedMinCases} casos solo se prueban las memorias en recta (λ = 1).`}</p>
     <table class="stats"><thead><tr><th>Resultado</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
@@ -389,11 +391,11 @@ export function modelSearchBody(search) {
       <tr><th scope="row">AUC del propuesto · de D0</th><td>${ci2(r.chosen.auc, r.chosen.aucCi)} · ${ci2(r.d0.auc, r.d0.aucCi)}</td></tr>
       <tr><th scope="row">Ganancia frente a D0 (pérdida logarítmica, personas afuera)</th><td>${ci2(r.gain.delta, r.gain.ci, 3)}</td></tr>
       <tr><th scope="row">Estabilidad</th><td>${fmt(100 * r.stability.share, 0)} % de ${fmt(r.stability.bootstrap, 0)} remuestreos eligen la misma memoria (estable desde ${fmt(100 * SEARCH_RULES.stableShare, 0)} %)</td></tr>
-      <tr><th scope="row">Corte C1 (Youden)</th><td>${doseCi(r.cut.c1, r.cut.c1Ci)} · sensibilidad ${fmt(r.cut.sensitivity, 2)}, especificidad ${fmt(r.cut.specificity, 2)}</td></tr>
-      <tr><th scope="row">Corte C2 (especificidad ≥ 0,90)</th><td>${doseCi(r.cut.c2, r.cut.c2Ci)}</td></tr>
+      <tr><th scope="row">Corte C1 (Youden) ${cutOf}</th><td>${doseCi(r.cut.c1, r.cut.c1Ci)} · sensibilidad ${fmt(r.cut.sensitivity, 2)}, especificidad ${fmt(r.cut.specificity, 2)}</td></tr>
+      <tr><th scope="row">Corte C2 (especificidad ≥ 0,90) ${cutOf}</th><td>${doseCi(r.cut.c2, r.cut.c2Ci)}</td></tr>
     </tbody></table>
     <details class="latest-workdays"><summary>Ver los 5 mejores modelos</summary><table class="stats"><thead><tr><th>Modelo</th><th>Pérdida (personas afuera)</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${r.ranking.map(row).join('')}${r.ranking.some((m) => m.id === 'none') ? '' : row(r.d0)}</tbody></table></details>
-    <p class="hint">Caso ${esc(r.settings.caseRule)}. Etapa ${esc(r.settings.stage)}; ${fmt(r.settings.folds, 0)} grupos de personas; el más simple a menos de un error estándar del mejor. Las dosis de esta búsqueda están en unidades de la serie por segundo (u).</p>${footer}`;
+    <p class="hint">Caso ${esc(r.settings.caseRule)}. Etapa ${esc(r.settings.stage)}; ${fmt(r.settings.folds, 0)} grupos de personas; el más simple a menos de un error estándar del mejor. ${onD0 ? 'Como no supera a D0, los cortes son los de D0, con la dosis guardada de cada jornada: coinciden con Niveles de acción si elegís Dosis D0 y Desenlace «Caso funcional».' : 'Los cortes están en la escala de la dosis del modelo propuesto (u de la serie por segundo), que no es la de D0.'}</p>${footer}`;
 }
 
 /** The reproducible report of the Analítica results on screen, as a JSON file (FR-ICC-10). */
