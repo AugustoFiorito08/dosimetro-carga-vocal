@@ -91,6 +91,7 @@ export function remoteRecord({ row, selfReports, recovery, events, voiceTests },
     ...(row.own_voice_ref ? { ownVoiceRef: row.own_voice_ref } : {}),
     ...(row.own_voice_baseline ? { ownVoiceBaseline: row.own_voice_baseline } : {}),
     ...(row.capture ? { capture: row.capture } : {}),
+    ...(row.protocol ? { protocol: row.protocol } : {}),
     timeline: replay ? minuteTimeline(replay.series) : null,
     ...(replay?.perSecond ? { perSecond: replay.perSecond } : {}),
     events: [

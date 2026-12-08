@@ -67,6 +67,7 @@ export function toUploadPayload(w) {
       ...(w.ownVoiceRef ? { ownVoiceRef: structuredClone(w.ownVoiceRef) } : {}),
       ...(w.ownVoiceBaseline ? { ownVoiceBaseline: structuredClone(w.ownVoiceBaseline) } : {}),
       ...(w.capture ? { capture: structuredClone(w.capture) } : {}),
+      ...(w.protocol ? { protocol: structuredClone(w.protocol) } : {}),
     },
     selfReports: selfReports(w),
     events: (w.events ?? [])

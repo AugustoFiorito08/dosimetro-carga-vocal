@@ -119,6 +119,19 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await db.query(`delete from public.workdays where sync_key = 'KB'`); // keep the counts of the later tests
   });
 
+  it('a laboratory session keeps its condition, and its short recovery points (odd/tasks/modo-laboratorio.md)', async () => {
+    const protocol = { mode: 'lab', condition: 'B' };
+    await as(db, USERS.t1, async (tx) => {
+      const w = workday('KL', 'P1', 'E1', { protocol });
+      w.recovery = [{ slot: 'L5', recordedAt: '2026-11-27T15:05:00Z', minutesAfterEnd: 5, fatigue: 40 }, { slot: 'L15', recordedAt: '2026-11-27T15:15:00Z', minutesAfterEnd: 15, fatigue: 30 }];
+      await submit(tx, w);
+      assert.deepEqual((await rows(tx, `select protocol from public.workdays where sync_key = 'KL'`))[0].protocol, protocol);
+      assert.deepEqual(await rows(tx, `select slot from public.recovery_points where sync_key = 'KL' order by minutes_after_end`), [{ slot: 'L5' }, { slot: 'L15' }]);
+    });
+    await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday('KL2', 'P1', 'E1', { protocol: { mode: 'lab', condition: 'Z' } }))), code('23514'), 'a known condition');
+    await db.query(`delete from public.workdays where sync_key = 'KL'`); // keep the counts of the later tests
+  });
+
   it('a re-sent workday replaces its rows and keeps the recovery points', async () => {
     await as(db, USERS.t1, async (tx) => {
       await submit(tx, workday('KR', 'P1', 'E1'));

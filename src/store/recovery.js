@@ -8,10 +8,15 @@
 
 /**
  * Recovery times, in minutes after the end of the workday. Every slot stays valid in stored
- * data; only the `offered` ones are asked for (protocol decision 5: the next morning).
+ * data; only the `offered` ones are asked for (protocol decision 5: the next morning), and the
+ * `lab` ones too after a laboratory session (odd/tasks/modo-laboratorio.md, S3: +5, +15, +30 min).
  */
+const isLab = (workday) => workday.protocol?.mode === 'lab';
+const offeredFor = (slot, workday) => slot.offered || (slot.lab === true && isLab(workday));
 export const RECOVERY_SLOTS = Object.freeze([
-  { id: 'R30', targetMin: 30, label: '+30 min', offered: false },
+  { id: 'L5', targetMin: 5, label: '+5 min', offered: false, lab: true },
+  { id: 'L15', targetMin: 15, label: '+15 min', offered: false, lab: true },
+  { id: 'R30', targetMin: 30, label: '+30 min', offered: false, lab: true },
   { id: 'R60', targetMin: 60, label: '+1 h', offered: false },
   { id: 'R120', targetMin: 120, label: '+2 h', offered: false },
   { id: 'R240', targetMin: 240, label: '+4 h', offered: false },
@@ -58,7 +63,7 @@ export function recoverySchedule(workday, now = new Date()) {
   const recorded = workday.fatigue?.recovery ?? [];
   return RECOVERY_SLOTS.flatMap((slot, i) => {
     const point = recorded.find((p) => p.slot === slot.id) ?? null;
-    if (!slot.offered && !point) return [];
+    if (!offeredFor(slot, workday) && !point) return [];
     const { opensMin, closesMin, dueMin } = windowOf(workday, i);
     const status = point ? 'done' : elapsed < opensMin ? 'upcoming' : elapsed < closesMin ? 'open' : 'missed';
     const at = (min) => new Date(recoveryEnd(workday).getTime() + min * 60000);
@@ -75,7 +80,7 @@ export function addRecoveryPoint(workday, { slot, value, at = new Date() }) {
   }
   const known = RECOVERY_SLOTS.find((s) => s.id === slot);
   if (!known) throw new RangeError(`unknown recovery slot ${slot}`);
-  if (!known.offered) throw new RangeError(`recovery ${slot} is no longer offered: only the next morning is recorded`);
+  if (!offeredFor(known, workday)) throw new RangeError(`recovery ${slot} is not offered for this workday (no longer offered outside laboratory sessions: only the next morning is recorded)`);
   const entry = recoverySchedule(workday, at).find((s) => s.id === slot);
   if (entry.status === 'done') throw new RangeError(`recovery ${slot} is already recorded`);
   if (entry.status !== 'open') throw new RangeError(`recovery ${slot} is not open now (${entry.status})`);

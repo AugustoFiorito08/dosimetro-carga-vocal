@@ -30,8 +30,9 @@ function workday(extra = {}) {
 
 describe('recovery schedule', () => {
   it('keeps the fixed times +30 min, +1 h, +2 h, +4 h valid but only offers the next morning', () => {
-    assert.deepEqual(RECOVERY_SLOTS.map((s) => s.id), ['R30', 'R60', 'R120', 'R240', 'NEXT']);
-    assert.deepEqual(RECOVERY_SLOTS.map((s) => s.targetMin), [30, 60, 120, 240, null]);
+    assert.deepEqual(RECOVERY_SLOTS.map((s) => s.id), ['L5', 'L15', 'R30', 'R60', 'R120', 'R240', 'NEXT']);
+    assert.deepEqual(RECOVERY_SLOTS.map((s) => s.targetMin), [5, 15, 30, 60, 120, 240, null]);
+    assert.deepEqual(RECOVERY_SLOTS.filter((s) => s.lab).map((s) => s.id), ['L5', 'L15', 'R30'], 'the short ones, after a laboratory session only');
     assert.deepEqual(RECOVERY_SLOTS.filter((s) => s.offered).map((s) => s.id), ['NEXT']);
   });
 
