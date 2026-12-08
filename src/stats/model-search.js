@@ -67,7 +67,7 @@ const sigmoid = (v) => 1 / (1 + Math.exp(-v));
 export function searchEntries(workdays, threshold) {
   return workdays
     .filter((w) => w.perSecond?.phonation?.length)
-    .map((w) => ({ id: String(w.id), person: String(w.participantId), series: w.perSecond, y: outcomeCase(w, 'caseFunc', threshold) }))
+    .map((w) => ({ id: String(w.id), person: String(w.participantId), series: w.perSecond, storedD0: w.doses?.none, y: outcomeCase(w, 'caseFunc', threshold) }))
     .filter((e) => e.y === 0 || e.y === 1)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -222,10 +222,13 @@ export async function modelSearch(workdays, { threshold = 20, seed = 2026, grid 
   const rand = mulberry32(seed);
   const byPerson = new Map();
   persons.forEach((p, i) => byPerson.set(p, [...(byPerson.get(p) ?? []), i]));
+  // The cuts of D0 use the dose stored with each workday when every one has it, the same values
+  // Niveles de acción uses; the memory doses come from the per-second series.
+  const d0Doses = entries.every((e) => Number.isFinite(e.storedD0)) ? entries.map((e) => e.storedD0) : doses[d0];
+  const cutDoses = { chosen: doses[chosen], d0: d0Doses };
   const gains = [];
   let same = 0;
-  const c1s = [];
-  const c2s = [];
+  const cuts = { chosen: { c1: [], c2: [] }, d0: { c1: [], c2: [] } };
   for (let b = 0; b < rules.bootstrap; b++) {
     const sample = [];
     for (let k = 0; k < people.length; k++) {
@@ -237,21 +240,25 @@ export async function modelSearch(workdays, { threshold = 20, seed = 2026, grid 
     const a = candidates[pick].params;
     const c = candidates[chosen].params;
     if ((a === null && c === null) || (a && c && a.lambda === c.lambda && a.beta1 === c.beta1)) same += 1;
-    const levels = actionLevels(idx.map((i) => doses[chosen][i]), idx.map((i) => ys[i]));
-    c1s.push(levels.c1);
-    c2s.push(levels.c2);
+    for (const which of ['chosen', 'd0']) {
+      const levels = actionLevels(idx.map((i) => cutDoses[which][i]), idx.map((i) => ys[i]));
+      cuts[which].c1.push(levels.c1);
+      cuts[which].c2.push(levels.c2);
+    }
   }
   const gain = { delta: scores[d0] - scores[chosen], ci: [percentile(gains, 0.025), percentile(gains, 0.975)] };
   const stability = { share: same / rules.bootstrap, bootstrap: rules.bootstrap };
-  const levels = actionLevels(doses[chosen], ys);
-  const roc = auc(chosen);
-  const best = youden(roc);
+  const noGain = chosen === d0 || !(gain.ci[0] > 0);
+  // Without a gain over D0 the search keeps D0, so the cuts are those of D0.
+  const which = noGain ? 'd0' : 'chosen';
+  const levels = actionLevels(cutDoses[which], ys);
+  const best = youden(rocCurve(cutDoses[which], ys));
   const cut = {
-    c1: levels.c1, c1Ci: [percentile(c1s, 0.025), percentile(c1s, 0.975)],
-    c2: levels.c2, c2Ci: [percentile(c2s, 0.025), percentile(c2s, 0.975)],
+    model: noGain ? 'none' : candidates[chosen].id,
+    c1: levels.c1, c1Ci: [percentile(cuts[which].c1, 0.025), percentile(cuts[which].c1, 0.975)],
+    c2: levels.c2, c2Ci: [percentile(cuts[which].c2, 0.025), percentile(cuts[which].c2, 0.975)],
     sensitivity: best?.sensitivity ?? null, specificity: best?.specificity ?? null,
   };
-  const noGain = chosen === d0 || !(gain.ci[0] > 0);
   const status = noGain ? 'no-gain' : stability.share >= rules.stableShare ? 'stable' : 'candidate';
   const ranking = scores.map((s, j) => [s, j]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 5).map(([, j]) => summary(j));
   return { status, ...base, curvedAllowed, chosen: summary(chosen), d0: summary(d0), gain, stability, cut, ranking };

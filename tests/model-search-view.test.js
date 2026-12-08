@@ -15,7 +15,7 @@ const found = (status) => ({
   chosen: model('b120-l1-f3', 'β = 1/120 s⁻¹ · recta (como D_L) · f(1/β) = 3', { beta1: 1 / 120, w: 1, c: 2 / 120, p: 1, K: Infinity, lambda: 1, fStar: 3 }, 0.81),
   d0: model('none', 'D0 · sin memoria', null, 0.7),
   gain: { delta: 0.05, ci: [0.02, 0.08] }, stability: { share: status === 'stable' ? 0.82 : 0.4, bootstrap: 200 },
-  cut: { c1: 52000, c1Ci: [47000, 58000], c2: 71000, c2Ci: [64000, 80000], sensitivity: 0.7, specificity: 0.8 },
+  cut: { model: status === 'no-gain' ? 'none' : 'b120-l1-f3', c1: 52000, c1Ci: [47000, 58000], c2: 71000, c2Ci: [64000, 80000], sensitivity: 0.7, specificity: 0.8 },
   ranking: [model('b120-l1-f3', 'β = 1/120 s⁻¹ · recta (como D_L) · f(1/β) = 3', { beta1: 1 / 120, lambda: 1, fStar: 3 }, 0.81)],
 });
 
@@ -52,6 +52,9 @@ describe('model search panel', () => {
     assert.match(memory, /<th scope="row">Mejor modelo con memoria \(no supera a D0\)<\/th>/);
     assert.doesNotMatch(memory, /Modelo propuesto/);
     assert.match(modelSearchBody({ result: found('candidate') }), /<th scope="row">Modelo propuesto<\/th>/);
+    assert.match(memory, /Corte C1 \(Youden\) sobre D0/);
+    assert.match(memory, /coinciden con Niveles de acción si elegís Dosis D0 y Desenlace «Caso funcional»/);
+    assert.match(modelSearchBody({ result: found('candidate') }), /Corte C1 \(Youden\) sobre el modelo propuesto/);
   });
 
   it('a candidate: the model, its parameters, the gain, the stability and the cuts with their CI', () => {

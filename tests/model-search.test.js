@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 
 import { generalDose } from '../src/math/general-model.js';
 import { SEARCH_RULES, modelSearch, searchCandidates } from '../src/stats/model-search.js';
+import { actionLevels } from '../src/ui/boards/aggregate.js';
+import { outcomeCase } from '../src/stats/outcomes.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -51,6 +53,7 @@ function study({ persons = 30, days = 6, driver = 'memory', seed = 7, strength =
     return {
       id: `S-${String(r.p).padStart(3, '0')}-${r.d}`, participantId: `P-${String(r.p).padStart(3, '0')}`,
       perSecond: r.s,
+      doses: { none: r.d0 }, // the engine dose D0 stored with the workday
       fatigue: y ? { pre: 10, post: 40, recovery: [{ slot: 'NEXT', at: '2026-12-08T07:00:00.000Z', minutes: 900, value: 30 }] } : { pre: 10, post: 15 },
     };
   });
@@ -76,14 +79,21 @@ describe('model search', () => {
     assert.ok(r.gain.delta > 0 && r.gain.ci[0] > 0, 'better than D0 on persons left out');
     assert.ok(r.chosen.auc > r.d0.auc);
     assert.ok(Number.isFinite(r.cut.c1) && r.cut.c1Ci[0] <= r.cut.c1Ci[1]);
+    assert.equal(r.cut.model, r.chosen.id, 'a candidate gives the cuts of its own dose');
     assert.ok(r.stability.share >= 0 && r.stability.share <= 1);
     assert.equal(r.settings.caseRule, 'CASE_FUNC_v0.1');
     assert.equal(r.ranking.length, 5);
   });
 
-  it('when D0 drives the case, there is no gain from memory', async () => {
-    const r = await modelSearch(study({ driver: 'none', seed: 11 }), { rules: fast });
+  it('when D0 drives the case, there is no gain from memory, and the cuts are those of D0', async () => {
+    const days = study({ driver: 'none', seed: 11 });
+    const r = await modelSearch(days, { rules: fast });
     assert.equal(r.status, 'no-gain');
+    assert.equal(r.cut.model, 'none');
+    // The same cuts as Niveles de acción with the stored D0 and the functional case.
+    const levels = actionLevels(days.map((w) => w.doses.none), days.map((w) => outcomeCase(w, 'caseFunc', 20)));
+    assert.equal(r.cut.c1, levels.c1);
+    assert.equal(r.cut.c2, levels.c2);
   });
 
   it('says how much is missing when the data are not enough', async () => {
