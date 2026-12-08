@@ -18,7 +18,7 @@ Branch: feat/busqueda-modelo · Delivery: single PR (ask-on-risk) · Test runner
 |---|---|---|---|---|
 | T1 | S1 | inline | done (11 tests: 5 models exact, anchor, two states) | b25e680 |
 | T2 | S2, S3, S4 | inline | done (8 tests: finds memory, no-gain, insufficient, curved gate, order, progress, shared doses) | 5fbc98c |
-| T3 | S5, S6 | inline | pending | |
+| T3 | S5, S6 | inline | done (7 view tests; browser: 180 simulated workdays in 3,8 s, page responsive) | 0cc138b |
 | T4 | S1-S6 docs | inline | pending | |
 
 Route evidence: one understood feature, sequential units that depend on each other (T2 needs T1, T3 needs T2); no parallel or context reason for a writer.
