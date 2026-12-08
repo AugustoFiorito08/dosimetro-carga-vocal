@@ -19,7 +19,7 @@ Branch: feat/busqueda-modelo · Delivery: single PR (ask-on-risk) · Test runner
 | T1 | S1 | inline | done (11 tests: 5 models exact, anchor, two states) | b25e680 |
 | T2 | S2, S3, S4 | inline | done (8 tests: finds memory, no-gain, insufficient, curved gate, order, progress, shared doses) | 5fbc98c |
 | T3 | S5, S6 | inline | done (7 view tests; browser: 180 simulated workdays in 3,8 s, page responsive) | 0cc138b |
-| T4 | S1-S6 docs | inline | pending | |
+| T4 | S1-S6 docs | inline | done (§11.6 bis, §12.5, changelog) | 0271bb3 |
 
 Route evidence: one understood feature, sequential units that depend on each other (T2 needs T1, T3 needs T2); no parallel or context reason for a writer.
 
@@ -27,3 +27,4 @@ Route evidence: one understood feature, sequential units that depend on each oth
 
 - **L1** (2026-12-07, user): «bueno, entonces vamos a mejorar la app con esto ultimo que me explicaste»
 - **L2** (2026-12-07): design. Grid β ∈ {1/30, 1/60, 1/120, 1/300, 1/600, 1/1200, 1/1800, 1/3600} s⁻¹, λ ∈ {1, 0.5, 0}, memory strength by the anchor f(1/β) = f* with f* ∈ {1.25, 1.5, 2, 3, 5}, so c = β·(f*^λ − 1)/λ (β·ln f* at λ = 0). Score: out-of-fold log-loss with 5 folds by person. Parsimony: the simplest model within one standard error of the best (D₀ < λ = 1 < λ ≠ 1). Gain over D₀: person-bootstrap CI of the log-loss difference. Stability: share of person-bootstrap resamples choosing the same model (stable from 70 %). Enough data: at least 10 persons and 20 cases and controls; λ ≠ 1 only from 30 cases (10 per parameter).
+- **L3** (2026-12-07): T1-T4 done. Full suite 771/771. Browser: 180 simulated workdays (1 h each) searched in 3,8 s with the page responsive; status «Candidato estable». Not verified: the live wiring in the signed-in analyst view (needs an analyst account). Shared voiced states per β cut the search time from about 17 s to 7,5 s in the tests. Risk: none (exploratory; stored doses, MODEL_DK_v1.0 and database untouched).
