@@ -31,7 +31,20 @@ describe('laboratory sample', () => {
 describe('Analítica «Laboratorio»', () => {
   it('a button turns it on and off', () => {
     assert.match(render({}), /<button type="button" class="btn" data-action="lab-toggle" aria-pressed="false">Laboratorio<\/button>/);
-    assert.match(render({ lab: true }), /data-action="lab-toggle" aria-pressed="true">Laboratorio<\/button>/);
+    assert.match(render({ lab: true }), /data-action="lab-toggle" aria-pressed="true">Salir de Laboratorio<\/button>/);
+  });
+
+  it('without laboratory sessions: says so and keeps the button to go back to the field', () => {
+    const field = days.filter((w) => !w.protocol);
+    const root = { innerHTML: '' };
+    renderAnalytics(root, field, { dose: 'none', lab: true });
+    assert.match(root.innerHTML, /data-action="lab-toggle" aria-pressed="true">Salir de Laboratorio<\/button>/);
+    assert.match(root.innerHTML, /Todavía no hay sesiones de laboratorio/);
+    assert.doesNotMatch(root.innerHTML, /Ninguna persona tiene una jornada válida/);
+    const invalid = { innerHTML: '' };
+    renderAnalytics(invalid, field.map((w) => ({ ...w, validRatio: 0.5 })), { dose: 'none' });
+    assert.match(invalid.innerHTML, /Ninguna persona tiene una jornada válida/);
+    assert.match(invalid.innerHTML, /data-action="lab-toggle" aria-pressed="false">Laboratorio<\/button>/, 'the button is there too');
   });
 
   it('shows the conditions within each person, the within-person model search and β from the recovery', () => {
