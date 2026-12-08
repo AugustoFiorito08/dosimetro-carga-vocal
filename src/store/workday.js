@@ -4,6 +4,7 @@
 // F0·I (src/store/second-series.js), context events, the fatigue VAS (PRE, POST and the
 // recovery points recorded afterwards, src/store/recovery.js) and, when done,
 // the PRE/POST voice assessment (VAS and acoustic measures; spec §23).
+import { validateWork } from './work-activity.js';
 import { describe } from '../stats/descriptive.js';
 import { SCORE_DOSES } from '../ui/score-series.js';
 import { BORG_VALUES, TASKS, TIMEPOINTS, retainsAudio } from './voice-assessment.js';
@@ -126,6 +127,7 @@ export function buildWorkday({ meta, load, series, startedAt, algorithmVersion, 
     ...(load.capture ? { capture: { ...load.capture } } : {}),
     ...(perSecond ? { perSecond } : {}),
     ...(meta.protocol ? { protocol: { mode: meta.protocol.mode, condition: meta.protocol.condition } } : {}),
+    ...(meta.work ? { work: { ...meta.work } } : {}),
   };
   return validateWorkday(workday);
 }
@@ -222,6 +224,7 @@ export function validateWorkday(w) {
   if (w.ownVoiceBaseline !== undefined) validateOwnVoiceBaseline(w.ownVoiceBaseline);
   if (w.capture !== undefined) validateCapture(w.capture);
   if (w.protocol !== undefined) validateProtocol(w.protocol);
+  if (w.work !== undefined) validateWork(w.work);
   if (w.perSecond !== undefined) validateSecondSeries(w.perSecond);
   if (w.sessionUuid !== undefined && !(typeof w.sessionUuid === 'string' && SESSION_UUID_PATTERN.test(w.sessionUuid))) {
     throw new RangeError(`sessionUuid must be a UUID, got "${w.sessionUuid}"`);

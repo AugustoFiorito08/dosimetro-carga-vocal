@@ -104,8 +104,8 @@ describe('dashboard views', () => {
     assert.ok(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 }).includes('Ninguna jornada tiene referencia estable todavía'));
     assert.ok(html.includes('data-exact="reference"'), 'the exact recomputation can use the daily reference');
     const [head, row] = summariesCsv([withBaseline[2]]).trimEnd().split('\r\n');
-    assert.match(head, /,own_voice_daily_dbfs,own_voice_baseline_dbfs,own_voice_daily_minus_baseline_db$/);
-    assert.match(row, /,-28,-31,3$/);
+    assert.match(head, /,own_voice_daily_dbfs,own_voice_baseline_dbfs,own_voice_daily_minus_baseline_db,work_activity,work_other,protocol_mode,lab_condition$/);
+    assert.match(row, /,-28,-31,3,,,field,$/);
   });
 
   it('protocol decisions 3, 4 and 10 are visible in Analítica', () => {
