@@ -7,7 +7,9 @@ import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
-import { exactBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, summariesCsv } from './views.js';
+import { exactBody, modelSearchBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, searchKey, summariesCsv } from './views.js';
+import { modelSearch } from '../../stats/model-search.js';
+import { OUTCOMES } from '../../stats/outcomes.js';
 import { recomputeParams } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 
@@ -36,6 +38,43 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
   let visible = null;
   let units = null; // null: the units of the most recent workday
   const shown = {}; // workdays on screen per tab, for the recomputation panel
+  const searches = new Map(); // automatic model search per data and case threshold (searchKey)
+  let searchShown = null;
+
+  /**
+   * Analítica: the automatic model and cut search runs by itself in the background, once per data
+   * on screen and case threshold; a known result is reused (odd/tasks/busqueda-modelo.md, S5).
+   */
+  function startSearch(list) {
+    const st = state.analytics;
+    const threshold = st.funcThreshold ?? OUTCOMES.caseFunc.defaultThreshold;
+    const key = searchKey(list, threshold);
+    searchShown = key;
+    const show = (entry) => {
+      if (searchShown !== key) return;
+      st.modelSearch = { key, ...entry };
+      const node = roots.analytics.querySelector('[data-model-search]');
+      if (node) node.innerHTML = modelSearchBody(st.modelSearch);
+    };
+    const known = searches.get(key);
+    if (known) return show(known);
+    const entry = { progress: [0, 0] };
+    searches.set(key, entry);
+    show(entry);
+    modelSearch(list, {
+      threshold,
+      pause: () => new Promise((resolve) => { setTimeout(resolve, 0); }), // keep the page responsive
+      onProgress: (done, total) => { entry.progress = [done, total]; show(entry); },
+    }).then((result) => {
+      entry.result = result;
+      delete entry.progress;
+      show(entry);
+    }).catch((error) => {
+      entry.error = error.message;
+      searches.delete(key); // try again next time
+      show(entry);
+    });
+  }
 
   async function workdays() {
     if (source === 'demo') return (demo ??= generateDemoWorkdays());
@@ -90,6 +129,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     if (tab === 'teacher') state.teacher.notificationPermission = globalThis.Notification?.permission ?? 'unsupported';
     shown[tab] = selection.workdays;
     RENDERERS[tab](roots[tab], selection.workdays, state[tab]);
+    if (tab === 'analytics') startSearch(selection.workdays);
   }
 
   async function saveRecovery(tab, root, slot) {

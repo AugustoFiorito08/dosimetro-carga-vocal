@@ -25,6 +25,7 @@ import { recoveryIndices } from '../../stats/recovery.js';
 import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeWorkdays } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
+import { SEARCH_RULES } from '../../stats/model-search.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
 
 export const DOSE_LABELS = Object.freeze({
@@ -299,6 +300,7 @@ export function renderAnalytics(root, workdays, state) {
         ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
       </div></details></section>
       ${referenceDriftPanel(workdays)}
+      ${panel('Búsqueda automática del modelo y el corte (exploratoria)', `<div data-model-search>${modelSearchBody(state.modelSearch?.key === searchKey(workdays, funcThreshold(state)) ? state.modelSearch : null)}</div>`, 'span-2')}
       ${recomputePanel(workdays, state)}
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
@@ -306,6 +308,68 @@ export function renderAnalytics(root, workdays, state) {
         <p class="hint">Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
     </div>
     ${DISCLAIMER}`;
+}
+
+// ------------------------------------------------------------------ automatic model search
+/** Threshold of the functional case on screen (CASE_FUNC_v0.1). */
+const funcThreshold = (state) => state.funcThreshold ?? OUTCOMES.caseFunc.defaultThreshold;
+
+/** The search is cached by the data on screen and the case threshold. */
+export const searchKey = (workdays, threshold) => `${datasetFingerprint(workdays)}:${threshold}`;
+
+const SEARCH_METHOD = `Grilla del modelo general anidado (p = 1, K = ∞, w = 1): β, λ ∈ {1; 0,5; 0} y la fuerza de la memoria por f(1/β) = f*, más D0. Por cada uno, regresión logística del caso funcional (${CASE_FUNC.id}) sobre log(1 + dosis/mediana), evaluada en ${SEARCH_RULES.folds} grupos de personas dejadas afuera (pérdida logarítmica). Se elige el más simple a menos de un error estándar del mejor (agrupado por persona); ganancia frente a D0 y estabilidad con ${SEARCH_RULES.bootstrap} remuestreos por persona; cortes de Youden y C2 (especificidad ≥ 0,90) con IC 95 % por percentiles. λ ≠ 1 solo desde ${SEARCH_RULES.curvedMinCases} casos. En los parámetros, K = null significa sin saturación (∞).`;
+
+const SEARCH_STATUS = Object.freeze({
+  'no-gain': ['zone-neutral', 'Sin diferencia con D0', 'ninguna memoria predice el caso mejor que D0 en las personas dejadas afuera. Por ahora alcanza con D0.'],
+  candidate: ['zone-warning', 'Candidato', 'un modelo con memoria predice mejor que D0, pero el resultado todavía cambia al remuestrear personas.'],
+  stable: ['zone-good', 'Candidato estable', 'un modelo con memoria predice mejor que D0 y se repite al remuestrear personas.'],
+});
+
+const ci2 = (v, ci, d = 2) => `${fmt(v, d)} <span class="ci">(${fmt(ci?.[0], d)}–${fmt(ci?.[1], d)})</span>`;
+const dose = (v) => (Number.isFinite(v) ? `${compact(v)} u` : '—');
+const doseCi = (v, ci) => `${dose(v)} <span class="ci">(${ci?.[0] == null ? '—' : compact(ci[0])}–${ci?.[1] == null ? '—' : compact(ci[1])})</span>`;
+const list = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0] ?? '');
+
+function searchParams(m) {
+  if (!m.params) return 'sin memoria (D0)';
+  const { beta1, lambda, c, fStar } = m.params;
+  return `β = 1/${fmt(1 / beta1, 0)} s⁻¹ · λ = ${fmt(lambda, 1)} · c = ${c?.toExponential?.(2) ?? '—'} · f(1/β) = ${fmt(fStar, 2)}`;
+}
+
+/**
+ * Body of the search panel: waiting, progress, or the result with its state (S4). It proposes
+ * and never applies (S6).
+ * @param {{ progress?: [number, number], result?: object, error?: string } | null} search
+ */
+export function modelSearchBody(search) {
+  const footer = `<p class="hint">Propone, no aplica: las dosis, los paneles y ${MODEL.id} no cambian. Para usar un candidato hay que congelarlo como versión nueva del modelo (decisión 10) y confirmarlo con el análisis definitivo (modelo mixto, en R o Python, desde el informe JSON). Usa las jornadas con serie por segundo y caso funcional ${CASE_FUNC.id} conocido; se vuelve a calcular solo cuando cambian los datos o el umbral del caso.</p>`;
+  if (!search) return `<p class="hint">Preparando la búsqueda…</p>${footer}`;
+  if (search.error) return `<p class="board-empty">No se pudo hacer la búsqueda: ${esc(search.error)}</p>${footer}`;
+  if (!search.result) {
+    const [done, total] = search.progress ?? [0, 0];
+    return `<p class="hint">Buscando el mejor modelo: ${fmt(done, 0)} de ${fmt(total, 0)} modelos probados…</p>${footer}`;
+  }
+  const r = search.result;
+  const data = `${fmt(r.n, 0)} jornadas de ${fmt(r.persons, 0)} personas con serie por segundo: ${fmt(r.cases, 0)} casos y ${fmt(r.controls, 0)} controles (umbral ${fmt(r.settings.threshold, 0)}).`;
+  if (r.status === 'insufficient') {
+    const m = r.missing;
+    const lack = list([m.persons ? `${m.persons} personas` : '', m.cases ? `${m.cases} casos` : '', m.controls ? `${m.controls} controles` : ''].filter(Boolean));
+    return `<p><span class="zone zone-warning">! Datos insuficientes</span> ${data} Para buscar hacen falta al menos ${SEARCH_RULES.minPersons} personas, ${SEARCH_RULES.minCases} casos y ${SEARCH_RULES.minControls} controles: faltan ${lack}.</p>${footer}`;
+  }
+  const [zone, title, text] = SEARCH_STATUS[r.status];
+  const row = (m) => `<tr><th scope="row">${esc(m.label)}</th><td>${fmt(m.cvLoss, 3)}</td><td>${ci2(m.auc, m.aucCi)}</td></tr>`;
+  return `<p><span class="zone ${zone}"><strong>${title}</strong></span> ${text}</p>
+    <p class="hint">${data}${r.curvedAllowed ? '' : ` Con menos de ${SEARCH_RULES.curvedMinCases} casos solo se prueban las memorias en recta (λ = 1).`}</p>
+    <table class="stats"><thead><tr><th>Resultado</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
+      <tr><th scope="row">Modelo propuesto</th><td>${esc(r.chosen.label)}<br><span class="ci">${esc(searchParams(r.chosen))}</span></td></tr>
+      <tr><th scope="row">AUC del propuesto · de D0</th><td>${ci2(r.chosen.auc, r.chosen.aucCi)} · ${ci2(r.d0.auc, r.d0.aucCi)}</td></tr>
+      <tr><th scope="row">Ganancia frente a D0 (pérdida logarítmica, personas afuera)</th><td>${ci2(r.gain.delta, r.gain.ci, 3)}</td></tr>
+      <tr><th scope="row">Estabilidad</th><td>${fmt(100 * r.stability.share, 0)} % de ${fmt(r.stability.bootstrap, 0)} remuestreos eligen la misma memoria (estable desde ${fmt(100 * SEARCH_RULES.stableShare, 0)} %)</td></tr>
+      <tr><th scope="row">Corte C1 (Youden)</th><td>${doseCi(r.cut.c1, r.cut.c1Ci)} · sensibilidad ${fmt(r.cut.sensitivity, 2)}, especificidad ${fmt(r.cut.specificity, 2)}</td></tr>
+      <tr><th scope="row">Corte C2 (especificidad ≥ 0,90)</th><td>${doseCi(r.cut.c2, r.cut.c2Ci)}</td></tr>
+    </tbody></table>
+    <details class="latest-workdays"><summary>Ver los 5 mejores modelos</summary><table class="stats"><thead><tr><th>Modelo</th><th>Pérdida (personas afuera)</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${r.ranking.map(row).join('')}${r.ranking.some((m) => m.id === 'none') ? '' : row(r.d0)}</tbody></table></details>
+    <p class="hint">Caso ${esc(r.settings.caseRule)}. Etapa ${esc(r.settings.stage)}; ${fmt(r.settings.folds, 0)} grupos de personas; el más simple a menos de un error estándar del mejor. Las dosis de esta búsqueda están en unidades de la serie por segundo (u).</p>${footer}`;
 }
 
 /** The reproducible report of the Analítica results on screen, as a JSON file (FR-ICC-10). */
@@ -317,6 +381,11 @@ export function reportFile(workdays, state, now = new Date()) {
   report.results.weeklyProfile = { by: weekly.by, groups: weekly.groups, sessions: weekly.sessions, indicators: weekly.indicators };
   report.results.withinBetween = withinBetweenData(workdays, state.dose, outcome);
   report.methods.weeklyProfile = 'Por día de la semana (o por día medido de cada semana): n, media y media de la diferencia con el promedio propio de cada persona, con IC 95 % t.';
+  const search = state.modelSearch;
+  if (search?.result && search.key === searchKey(workdays, funcThreshold(state))) {
+    report.results.modelSearch = search.result;
+    report.methods.modelSearch = SEARCH_METHOD;
+  }
   report.methods.withinBetween = 'Pendiente dentro de persona: OLS de (y − ȳᵢ) sobre (x − x̄ᵢ) con n − N − 1 gl; entre personas: OLS de ȳᵢ sobre x̄ᵢ con N − 2 gl (Wang y Maxwell, 2015). No es el modelo mixto completo.';
   return { text: JSON.stringify(report, null, 2), name: `informe_analitica_${report.dataset.fingerprint}.json` };
 }
