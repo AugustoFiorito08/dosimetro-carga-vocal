@@ -706,3 +706,13 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .latest-workdays > summary { cursor: pointer; color: var(--accent); font-size: 13px; width: fit-content; }
 .latest-workdays > summary:hover { text-decoration: underline; }
 .latest-workdays[open] > summary { margin-bottom: 10px; }
+
+/* Laboratory mode (odd/tasks/modo-laboratorio.md): the block timer of the live panel. */
+.lab-condition { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.lab-timer { text-align: center; padding: 16px; margin-bottom: 12px; border: 2px solid var(--line); }
+.lab-timer[data-phase="read"] { border-color: var(--status-good); }
+.lab-timer[data-phase="rest"] { border-color: var(--status-warning); }
+.lab-timer-condition { margin: 0; font-size: 13px; color: var(--muted, inherit); }
+.lab-timer-instruction { margin: 6px 0; font-size: 40px; font-weight: 700; line-height: 1.1; }
+.lab-timer[data-phase="waiting"] .lab-timer-instruction, .lab-timer[data-phase="done"] .lab-timer-instruction { font-size: 20px; }
+.lab-timer-detail { margin: 0; font-variant-numeric: tabular-nums; }

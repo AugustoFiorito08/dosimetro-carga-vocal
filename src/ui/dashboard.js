@@ -41,6 +41,7 @@ import { createRemoteSource } from '../store/remote-workdays.js';
 import { replayFrames } from '../stats/frame-recompute.js';
 import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
+import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
 
 const CATEGORY_LABELS = {
   fonacion_atribuida: 'Fonación atribuida',
@@ -490,6 +491,7 @@ function currentWorkday({ lenient = false } = {}) {
     classroom: validateCode('Aula', $('jr-classroom').value.trim()),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
+    ...(labProtocol() ? { protocol: labProtocol() } : {}),
     events: [...workdayEvents, ...detectEvents(scoreSeries)].sort((a, b) => a.t - b.t),
     assessment: assessment.forWorkday(),
   };
@@ -551,7 +553,9 @@ async function saveWorkday() {
     workdaySaved = true;
     refreshReminders();
     setText($('jr-status'), `Guardada ${workday.id}`);
-    say(`Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
+    say(workday.protocol
+      ? `Sesión de laboratorio guardada (condición ${workday.protocol.condition}). En «Mi jornada» registrá la fatiga a los +5, +15 y +30 min de terminar, y mañana entre las 05:00 y las 12:00.`
+      : `Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
     return workday;
   } catch (error) {
     say(`No se pudo guardar la jornada: ${error.message.includes('code of') ? 'completá docente, escuela y aula con códigos (letras, números, «.», «-» o «_», sin espacios).' : error.message}`, 'error');
@@ -1064,10 +1068,66 @@ function renderDiagnostics(session) {
   setAttr(el['d-overruns'], 'data-alert', String(s.overruns > 0));
 }
 
+// Laboratory mode (odd/tasks/modo-laboratorio.md, S1-S2): the condition of the session and the
+// block timer of the live panel, with a sound when it changes between reading and resting.
+for (const [id, c] of Object.entries(LAB_CONDITIONS)) $('lab-condition').append(new Option(c.label, id));
+/** The protocol of the session being prepared or measured, or null outside laboratory mode. */
+function labProtocol() {
+  return $('lab-mode').checked ? { mode: 'lab', condition: $('lab-condition').value } : null;
+}
+function refreshLabCard() {
+  const lab = labProtocol();
+  $('lab-status').textContent = lab ? `Condición ${lab.condition}` : 'Desactivado';
+  $('lab-timer').hidden = !lab;
+}
+$('lab-mode').addEventListener('change', refreshLabCard);
+$('lab-condition').addEventListener('change', refreshLabCard);
+let labAudio = null;
+let labLastPhase = null;
+/** A short tone: higher to read, lower to rest, two to finish. */
+function labBeep(phase) {
+  try {
+    labAudio ??= new AudioContext();
+    const tones = phase === 'read' ? [880] : phase === 'rest' ? [440] : [660, 660];
+    tones.forEach((hz, i) => {
+      const osc = labAudio.createOscillator();
+      const gain = labAudio.createGain();
+      const t0 = labAudio.currentTime + i * 0.35;
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
+      osc.connect(gain).connect(labAudio.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.32);
+    });
+  } catch {
+    // no sound available: the screen still says it
+  }
+}
+function renderLab(session) {
+  const measuring = session?.mode === MODES.MEASURING || session?.mode === MODES.PAUSED;
+  $('lab-mode').disabled = measuring; // the condition is fixed while the session runs
+  $('lab-condition').disabled = measuring || !$('lab-mode').checked;
+  const lab = labProtocol();
+  if (!lab) return;
+  const elapsed = sessionStartedAt ? session?.load?.metrics?.totalTime ?? 0 : -1;
+  const t = labTimerText(lab.condition, elapsed);
+  $('lab-timer').dataset.phase = t.phase;
+  setText($('lab-timer-condition'), `Laboratorio · ${LAB_CONDITIONS[lab.condition].label}`);
+  setText($('lab-timer-instruction'), t.instruction);
+  setText($('lab-timer-detail'), t.detail);
+  if (t.phase !== labLastPhase) {
+    if (labLastPhase !== null && t.phase !== 'waiting') labBeep(t.phase);
+    labLastPhase = t.phase;
+  }
+}
+
 function render() {
   const session = manager.session;
   renderControls(session);
   renderLive(session);
+  renderLab(session);
   renderDiagnostics(session);
   teacher?.render();
   requestAnimationFrame(render);
