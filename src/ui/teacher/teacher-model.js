@@ -3,6 +3,7 @@
 // thresholds yet, so the load is never put in green / yellow / red zones (S2).
 import { MODES } from '../../audio/session-controller.js';
 import { describe } from '../../stats/descriptive.js';
+import { workLabel } from '../../store/work-activity.js';
 
 /** Earlier workdays needed before comparing with the teacher's own history. */
 export const MIN_HISTORY = 5;
@@ -70,3 +71,14 @@ export function comparisonText(c, { scope = 'now' } = {}) {
   }
   return day ? 'Esta jornada estuvo dentro de tu jornada habitual.' : 'Hoy vas dentro de tu jornada habitual a esta hora.';
 }
+
+/** The saved data of the phone as one line, for the summary of «Tus datos». */
+export function codesSummary({ participant, school, classroom, work, lab }) {
+  return [participant, school, classroom, workLabel(work), lab ? `Laboratorio, condición ${lab}` : 'Campo'].join(' · ');
+}
+
+/** Marker of «Tu horario de hoy» saved on this phone: `participant|date`. */
+export const planMarker = (participant, date) => `${participant}|${date}`;
+
+/** Whether today's plan was already saved on this phone by the same participant. */
+export const planDoneToday = (marker, participant, date) => marker === planMarker(participant, date);

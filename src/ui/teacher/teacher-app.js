@@ -7,7 +7,7 @@ import { splFromPressure } from '../../dsp/acoustic-calibration.js';
 import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { validateCode } from '../../store/workday.js';
-import { comparisonText, nextTeacherStep, personalComparison } from './teacher-model.js';
+import { codesSummary, comparisonText, nextTeacherStep, personalComparison, planDoneToday, planMarker } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -151,6 +151,24 @@ export function createTeacherApp(deps) {
     pauseSheet.close();
     render(true);
   });
+  const PLAN_KEY = 'dosimetro.plan-today';
+  const storedPlanMarker = () => {
+    try { return localStorage.getItem(PLAN_KEY); } catch { return null; }
+  };
+  /** «Tus datos»: a summary with «Seguir» when they are already filled in, else the form. */
+  function renderCodes() {
+    const editing = ui.codesEditing || !codesValid();
+    q('[data-codes-summary]').hidden = editing;
+    q('[data-codes-form]').hidden = !editing;
+    if (!editing) {
+      const activity = $('jr-activity').value;
+      setText(q('[data-codes-line]'), codesSummary({
+        participant: $('jr-participant').value.trim(), school: $('jr-school').value.trim(), classroom: $('jr-classroom').value.trim(),
+        work: { activity, ...(activity === 'otra' ? { other: $('jr-activity-other').value.trim() } : {}) },
+        lab: $('lab-mode').checked ? $('lab-condition').value : null,
+      }));
+    }
+  }
   const codesValid = () => {
     try {
       for (const id of ['jr-participant', 'jr-school', 'jr-classroom']) validateCode(id, $(id).value.trim());
@@ -160,7 +178,10 @@ export function createTeacherApp(deps) {
       return false;
     }
   };
-  ui.codesConfirmed = codesValid();
+  // The data are confirmed every time, with one tap when they are already saved: the mode (Campo or
+  // Laboratorio) is chosen for each measurement.
+  ui.codesConfirmed = false;
+  ui.codesEditing = !codesValid();
 
   for (const list of root.querySelectorAll('.t-vas-list')) {
     const timepoint = list.dataset.timepoint;
@@ -262,8 +283,12 @@ export function createTeacherApp(deps) {
     codes: () => {
       if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.', 'error');
       ui.codesConfirmed = true;
+      ui.codesEditing = false;
       plan.draft = null; // reload the plan of this participant
+      // «Tu horario de hoy» already saved today on this phone by this participant: skip it.
+      ui.planConfirmed = planDoneToday(storedPlanMarker(), $('jr-participant').value.trim(), localToday());
     },
+    'codes-edit': () => { ui.codesEditing = true; },
     'plan-add': () => {
       const day = readPlanForm(planBody);
       const from = day.breaks.at(-1)?.end ?? day.start;
@@ -288,6 +313,7 @@ export function createTeacherApp(deps) {
       }
       plan.draft = day;
       ui.planConfirmed = true;
+      try { localStorage.setItem(PLAN_KEY, planMarker(code, localToday())); } catch { /* storage unavailable */ }
       deps.schedules.onSaved?.();
       return true;
     }, 'Horario guardado.'),
@@ -615,6 +641,7 @@ export function createTeacherApp(deps) {
     setText($('t-sub'), step === 'live' ? 'Dosimetría en curso' : 'Dosimetría vocal');
     renderSteps(step);
     renderProgress(session);
+    if (screen === 'codes') renderCodes();
     if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);

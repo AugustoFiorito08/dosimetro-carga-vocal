@@ -61,6 +61,13 @@
 
         <section class="t-screen" data-screen="codes" aria-labelledby="t-codes-title">
           <h2 id="t-codes-title">Tus datos</h2>
+          <div class="t-card t-wide t-codes-summary" data-codes-summary hidden>
+            <h3>Tus datos guardados</h3>
+            <p class="t-value-small" data-codes-line></p>
+            <button type="button" class="t-btn" data-action="codes">Seguir con estos datos</button>
+            <button type="button" class="t-btn secondary" data-action="codes-edit">Cambiar mis datos</button>
+          </div>
+          <div class="t-codes-form" data-codes-form>
           <p class="t-lead">Usá los códigos que te dio el equipo de investigación, nunca tu nombre. Se recuerdan en este celular.</p>
           <label class="t-field">Participante<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
           <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
@@ -74,6 +81,7 @@
           </fieldset>
           <label class="t-field" data-lab-only hidden>Condición<select data-mirror="lab-condition"></select></label>
           <button type="button" class="t-btn" data-action="codes">Continuar</button>
+          </div>
         </section>
 
         <section class="t-screen" data-screen="plan" aria-labelledby="t-plan-title">
@@ -307,9 +315,11 @@
         </div>
 
         <div class="tabs" role="tablist" aria-label="Vistas">
+ <span class="tab-group" aria-hidden="true">Medir</span>
           <button type="button" role="tab" class="tab" id="tab-btn-prep" aria-controls="tab-prep" aria-selected="true">Preparación</button>
           <button type="button" role="tab" class="tab" id="tab-btn-live" aria-controls="tab-live" aria-selected="false" tabindex="-1">Panel en vivo</button>
           <button type="button" role="tab" class="tab" id="tab-btn-close" aria-controls="tab-close" aria-selected="false" tabindex="-1">Cierre</button>
+ <span class="tab-group" aria-hidden="true">Resultados</span>
           <button type="button" role="tab" class="tab" id="tab-btn-score" aria-controls="tab-score" aria-selected="false" tabindex="-1">Partitura vocal</button>
           <button type="button" role="tab" class="tab" id="tab-btn-teacher" aria-controls="tab-teacher" aria-selected="false" tabindex="-1">Mi jornada</button>
           <button type="button" role="tab" class="tab" id="tab-btn-director" aria-controls="tab-director" aria-selected="false" tabindex="-1">Dirección</button>

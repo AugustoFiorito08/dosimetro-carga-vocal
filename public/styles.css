@@ -730,3 +730,7 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .t-pause-sheet::backdrop { background: rgba(19, 35, 58, 0.45); }
 .t-pause-sheet h2 { margin: 0 0 12px; font-size: 20px; }
 .t-pause-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+/* Computadora: tabs in two groups, «Medir» and «Resultados» (odd/tasks/pantallas-voz-laboral.md, S6). */
+.tab-group { align-self: center; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, inherit); padding: 0 6px 0 14px; }
+.tab-group:first-child { padding-left: 0; }
+body[data-tab-group="results"]:not([data-measuring]) .panel.controls { display: none; }
