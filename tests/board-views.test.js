@@ -157,6 +157,14 @@ describe('dashboard views', () => {
     assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, variabilityOpen: true }), /<details class="latest-workdays" data-variability open>/);
   });
 
+  it('the recomputation from the per-second series is hidden by default behind a link', () => {
+    const closed = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
+    assert.match(closed, /<details class="latest-workdays" data-recomputation>\s*<summary>Ver recálculo desde la serie por segundo<\/summary>/);
+    const inside = closed.slice(closed.indexOf('data-recomputation>'));
+    assert.ok(inside.indexOf('Recálculo desde la serie por segundo</h2>') > 0 && inside.indexOf('data-recompute-body') > 0, 'the panel and its body are inside');
+    assert.match(render(renderAnalytics, days, { dose: 'none', caseThreshold: 20, recomputationOpen: true }), /<details class="latest-workdays" data-recomputation open>/);
+  });
+
   it('empty datasets explain what to do', () => {
     assert.match(render(renderTeacher, [], { dose: 'none' }), /Guardar jornada/);
     assert.match(render(renderAnalytics, [], { dose: 'none', caseThreshold: 20 }), /Sin jornadas/);
