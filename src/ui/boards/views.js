@@ -312,7 +312,10 @@ export function renderAnalytics(root, received, state) {
       </div></details></section>
       ${referenceDriftPanel(workdays)}
       ${panel('Búsqueda automática del modelo y el corte (exploratoria)', `<div data-model-search>${modelSearchBody(state.modelSearch?.key === searchKey(workdays, funcThreshold(state)) ? state.modelSearch : null)}</div>`, 'span-2')}
-      ${recomputePanel(workdays, state)}
+      <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-recomputation${state.recomputationOpen ? ' open' : ''}>
+        <summary>Ver recálculo desde la serie por segundo</summary><div class="board-grid">
+        ${recomputePanel(workdays, state)}
+      </div></details></section>
       ${panel('Niveles de acción (provisionales)', levels.c1 !== null ? `<div class="levels"><div class="levels-bar"><span class="lv lv-good" style="width:${pos(levels.c1)}"></span><span class="lv lv-warning" style="width:calc(${pos(levels.c2 ?? levels.c1)} - ${pos(levels.c1)})"></span><span class="lv lv-critical" style="flex:1"></span></div>
         <p class="levels-cuts">C1 = ${compact(levels.c1)} ${unit} (Youden) · C2 = ${levels.c2 === null ? '—' : `${compact(levels.c2)} ${unit}`} (especificidad ≥ 0,90)</p>
         <ul class="levels-list"><li><span class="zone zone-good">▼ Baja</span> ${DOSE_LABELS[dose].split(' ·')[0]} &lt; C1</li><li><span class="zone zone-warning">● Media</span> C1 ≤ dosis &lt; C2: vigilancia y medidas preventivas</li><li><span class="zone zone-critical">▲ Alta</span> dosis ≥ C2</li></ul></div>
