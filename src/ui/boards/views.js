@@ -385,7 +385,7 @@ export function modelSearchBody(search) {
   return `<p><span class="zone ${zone}"><strong>${title}</strong></span> ${text}</p>
     <p class="hint">${data}${r.curvedAllowed ? '' : ` Con menos de ${SEARCH_RULES.curvedMinCases} casos solo se prueban las memorias en recta (λ = 1).`}</p>
     <table class="stats"><thead><tr><th>Resultado</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
-      <tr><th scope="row">Modelo propuesto</th><td>${esc(r.chosen.label)}<br><span class="ci">${esc(searchParams(r.chosen))}</span></td></tr>
+      <tr><th scope="row">${r.status !== 'no-gain' ? 'Modelo propuesto' : r.chosen.params ? 'Mejor modelo con memoria (no supera a D0)' : 'Modelo elegido'}</th><td>${esc(r.chosen.label)}<br><span class="ci">${esc(searchParams(r.chosen))}</span></td></tr>
       <tr><th scope="row">AUC del propuesto · de D0</th><td>${ci2(r.chosen.auc, r.chosen.aucCi)} · ${ci2(r.d0.auc, r.d0.aucCi)}</td></tr>
       <tr><th scope="row">Ganancia frente a D0 (pérdida logarítmica, personas afuera)</th><td>${ci2(r.gain.delta, r.gain.ci, 3)}</td></tr>
       <tr><th scope="row">Estabilidad</th><td>${fmt(100 * r.stability.share, 0)} % de ${fmt(r.stability.bootstrap, 0)} remuestreos eligen la misma memoria (estable desde ${fmt(100 * SEARCH_RULES.stableShare, 0)} %)</td></tr>

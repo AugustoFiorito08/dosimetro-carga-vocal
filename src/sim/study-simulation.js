@@ -2,10 +2,14 @@
 // voice profile and a weekly schedule; each workday is measured as the app measures it: frames
 // logged with createFrameLog, the voice following the schedule (talk in class, near silence in the
 // breaks, other voices in the background), doses by replaying the engine on the frames, and the
-// questionnaires, recovery and marked breaks of the protocol. Every code starts with SIM-, and the
-// same seed gives the same study. Fatigue grows with the load rate (D0 per second) and the
-// teacher's susceptibility plus noise: the memory models are not favoured by construction.
+// questionnaires and the next-morning fatigue of the protocol. Every code starts with SIM-, and the
+// same seed gives the same study. One workday per teacher by default, as the protocol measures.
+// The class alternates phases of more and less talk (each teacher her own length and contrast),
+// so two teachers with the same voiced time can load their voice differently. The effect sets
+// which dose drives the fatigue: 'memory' (default) a known memory dose per second (the "truth"
+// the automatic model search should find), 'none' the dose D0 per second.
 import { CATEGORIES } from '../dsp/frame-classifier.js';
+import { anchoredStrength, generalDose } from '../math/general-model.js';
 import { describe } from '../stats/descriptive.js';
 import { replayFrames } from '../stats/frame-recompute.js';
 import { createFrameLog, decodeFrames } from '../store/frame-record.js';
@@ -19,6 +23,14 @@ const SAMPLE_RATE = 48000;
 const FRAME_SIZE = 2048;
 const DT = FRAME_SIZE / SAMPLE_RATE;
 const BORG = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const SIM_EFFECTS = Object.freeze(['memory', 'none']);
+
+/** The memory dose that drives the fatigue with the 'memory' effect: β = 1/120 s⁻¹, a line, f(1/β) = 5. */
+export const TRUE_MEMORY = Object.freeze({ beta1: 1 / 120, w: 1, c: anchoredStrength({ beta: 1 / 120, lambda: 1, fStar: 5 }), p: 1, K: Infinity, lambda: 1 });
+const NO_MEMORY = Object.freeze({ beta1: 0, w: 1, c: 0, p: 1, K: Infinity, lambda: 1 });
+// Centre and spread of the log dose per second over the default plan (measured on its 120
+// workdays), so both effects give a similar share of cases.
+const DRIVE_REF = Object.freeze({ memory: Object.freeze({ mean: 6.74, sd: 0.77 }), none: Object.freeze({ mean: 5.64, sd: 0.7 }) });
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -41,10 +53,12 @@ const SHIFTS = Object.freeze({
 });
 
 /**
- * @param {{ seed?: number, schools?: number, teachersPerSchool?: number, weeks?: number, hours?: number, firstMonday?: string }} [options]
- *   hours: length of each measured session (4 covers the whole schedule)
+ * @param {{ seed?: number, schools?: number, teachersPerSchool?: number, weeks?: number, hours?: number, firstMonday?: string, workdaysPerTeacher?: number | null, effect?: 'memory' | 'none' }} [options]
+ *   hours: length of each measured session (4 covers the whole schedule); workdaysPerTeacher: how
+ *   many dates each teacher is measured on, spread over the plan (null: every date)
  */
-export function simulationPlan({ seed = 2026, schools = 2, teachersPerSchool = 6, weeks = 2, hours = 4, firstMonday = '2026-11-02' } = {}) {
+export function simulationPlan({ seed = 2026, schools = 4, teachersPerSchool = 30, weeks = 2, hours = 4, firstMonday = '2026-11-02', workdaysPerTeacher = 1, effect = 'memory' } = {}) {
+  if (!SIM_EFFECTS.includes(effect)) throw new RangeError(`effect must be one of ${SIM_EFFECTS.join(', ')}`);
   const rand = mulberry32(seed);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
   const schoolList = Array.from({ length: schools }, (_, s) => ({ schoolId: `${SIM_PREFIX}E${s + 1}` }));
@@ -60,6 +74,8 @@ export function simulationPlan({ seed = 2026, schools = 2, teachersPerSchool = 6
         shift,
         schedule: { validFrom: firstMonday, days: sameEveryDay(structuredClone(SHIFTS[shift])) },
         talk: clamp(0.55 + 0.15 * normal(), 0.25, 0.85), // share of class time talking
+        phaseS: clamp(300 * Math.exp(0.6 * normal()), 90, 1200), // length of a phase of more or less talk
+        contrast: clamp(0.45 + 0.3 * normal(), 0, 0.9), // how much the talk differs between phases
         f0: female ? clamp(215 + 20 * normal(), 170, 270) : clamp(125 + 15 * normal(), 95, 160),
         loud: clamp(3 + 2 * normal(), -1, 8), // dB over her own normal voice while teaching
         a0Rms: clamp(0.03 + 0.01 * normal(), 0.012, 0.06),
@@ -71,7 +87,10 @@ export function simulationPlan({ seed = 2026, schools = 2, teachersPerSchool = 6
   const [y, m, d] = firstMonday.split('-').map(Number);
   const dates = [];
   for (let w = 0; w < weeks; w++) for (let k = 0; k < 5; k++) dates.push(isoDay(new Date(y, m - 1, d + 7 * w + k)));
-  return { seed, hours, schools: schoolList, teachers, dates };
+  const perTeacher = workdaysPerTeacher ?? dates.length;
+  // Each teacher on `perTeacher` dates, spread over the plan so every date has workdays.
+  const workdays = teachers.flatMap((_, t) => Array.from({ length: Math.min(perTeacher, dates.length) }, (__, k) => ({ t, d: (t + k * Math.max(1, Math.floor(dates.length / perTeacher))) % dates.length })));
+  return { seed, hours, effect, schools: schoolList, teachers, dates, workdays };
 }
 
 /**
@@ -93,12 +112,19 @@ export function simulateWorkday(plan, t, d) {
   const log = createFrameLog({ sampleRate: SAMPLE_RATE, frameSize: FRAME_SIZE, pressureScale: { mode: 'own_voice', a0Rms: teacher.a0Rms }, referencePressure: 1, units: 'normalized', algorithmVersion: SIM_ALGORITHM_VERSION });
   const n = Math.round((plan.hours * 3600) / DT);
   const dayLoud = teacher.loud + 1.5 * normal();
+  const firstHigh = rand() < 0.5;
+  // Talk share in class: phases of more and less talk around her mean, each phaseS long.
+  const classShare = (time) => {
+    const high = (Math.floor(time / teacher.phaseS) % 2 === 0) === firstHigh;
+    return clamp(teacher.talk * (high ? 1 + teacher.contrast : 1 - teacher.contrast), 0.03, 0.95);
+  };
   let talking = false;
   let loudBurst = 0;
   for (let i = 0; i < n; i++) {
     const time = i * DT;
     const kind = kindAt(time);
-    const onRate = kind === 'class' ? 0.012 * teacher.talk / (1 - teacher.talk) : 0.0004;
+    const share = kind === 'class' ? classShare(time) : 0;
+    const onRate = kind === 'class' ? (0.012 * share) / (1 - share) : 0.0004;
     talking = talking ? rand() > 0.012 : rand() < onRate;
     if (loudBurst > 0) loudBurst -= 1;
     else if (talking && rand() < 0.0006) loudBurst = 200 + Math.floor(rand() * 600); // raised voice for 10-35 s
@@ -119,20 +145,26 @@ export function simulateWorkday(plan, t, d) {
   const frames = log.encode();
   const replay = replayFrames(frames.header, decodeFrames(frames.header, frames.bytes));
 
-  // Questionnaires: fatigue grows with the load rate and her susceptibility, plus noise.
+  // Questionnaires. The drive is the standardised log of the driving dose per second (the known
+  // memory dose, or D0); the fatigue and the share still felt the next morning grow with it, plus
+  // noise. The effect is strong on purpose: in this population the memory dose and D0 correlate
+  // about 0,98, so a weak effect could not be told apart from D0 with 120 workdays.
   const rate = replay.doses.none / Math.max(1, replay.durationS); // u per second
   const z = rate / 400;
+  const driving = plan.effect === 'memory' ? TRUE_MEMORY : NO_MEMORY;
+  const ref = DRIVE_REF[plan.effect];
+  const drive = (Math.log(Math.max(1e-9, generalDose(replay.perSecond, driving) / Math.max(1, replay.durationS))) - ref.mean) / ref.sd;
   const pre = Math.round(clamp(teacher.basePre + 5 * normal() + 1.5 * (d % 5), 0, 100));
-  const post = Math.round(clamp(pre + 2 + 13 * teacher.susceptibility * z + 6 * normal(), 0, 100));
+  const post = Math.round(clamp(pre + 16 + 14 * drive + 3 * normal(), 0, 100));
   const endMs = startedAt.getTime() + replay.durationS * 1000;
-  const tau = 50 + 60 * z;
-  const recovery = [['R30', 31], ['R60', 62], ['R120', 121], ['R240', 245], ['NEXT', 20 * 60]].map(([slot, minutes]) => ({
-    slot,
-    at: new Date(endMs + minutes * 60000).toISOString(),
-    minutes,
-    value: Math.round(clamp(pre + (post - pre) * Math.exp(-minutes / tau) + 3 * normal(), 0, 100)),
-  }));
-  const breaks = segments.filter((s) => s.kind === 'break' && s.from >= 0 && s.from < replay.durationS);
+  const slowShare = 1 / (1 + Math.exp(-(0.3 + 3 * drive + 0.4 * normal())));
+  const nextMinutes = 20 * 60;
+  const recovery = rand() < 0.05 ? [] : [{
+    slot: 'NEXT',
+    at: new Date(endMs + nextMinutes * 60000).toISOString(),
+    minutes: nextMinutes,
+    value: Math.round(clamp(pre + (post - pre) * ((1 - slowShare) * Math.exp(-nextMinutes / 60) + slowShare * Math.exp(-nextMinutes / 6000)) + 3 * normal(), 0, 100)),
+  }];
   const uuidHex = Array.from({ length: 32 }, () => Math.floor(rand() * 16).toString(16)).join('');
   const sessionUuid = `${uuidHex.slice(0, 8)}-${uuidHex.slice(8, 12)}-4${uuidHex.slice(13, 16)}-a${uuidHex.slice(17, 20)}-${uuidHex.slice(20, 32)}`;
   const levelSummary = describe(replay.levelValues);
@@ -158,8 +190,8 @@ export function simulateWorkday(plan, t, d) {
     ownVoiceRef: { method: 'reading', textId: STANDARD_TEXT_ID, p10Dbfs: 20 * Math.log10(teacher.a0Rms) - 4, p50Dbfs: 20 * Math.log10(teacher.a0Rms), p90Dbfs: 20 * Math.log10(teacher.a0Rms) + 4, durationS: 30, validS: 22 },
     capture: { autoGainControl: false, noiseSuppression: false, echoCancellation: false },
     timeline: minuteTimeline(replay.series),
-    events: breaks.map((b) => ({ t: Math.round(b.from), type: 'recreo', source: 'docente' })),
-    fatigue: { pre, post, recovery },
+    events: [],
+    fatigue: { pre, post, ...(recovery.length ? { recovery } : {}) },
     assessment: {
       textId: STANDARD_TEXT_ID,
       vas: {
