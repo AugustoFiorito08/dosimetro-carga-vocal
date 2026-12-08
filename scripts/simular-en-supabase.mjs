@@ -10,12 +10,16 @@
 //   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs --efecto=d0  # fatigue from D0 only
 //   SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs --borrar  # removes it
 //
+// Instead of SUPABASE_SECRET_KEY, the key can be pasted into clave-simulacion.txt (repository root,
+// ignored by git); delete that file when done.
+//
 // The secret key (Project Settings > API Keys > secret) bypasses the access rules, so it is read
 // only from the environment, never printed and never stored. Only rows with SIM- codes are written
 // or deleted. SUPABASE_URL defaults to the project in src/app-config.js. Times are generated in the
 // study's time zone (America/Argentina/Buenos_Aires), whatever the computer's, so the schedule bar
 // lines up with the voice in the app.
 process.env.TZ = 'America/Argentina/Buenos_Aires';
+import { readFileSync } from 'node:fs';
 import { APP_CONFIG } from '../src/app-config.js';
 import { SIM_PREFIX, simulationPlan, simulateWorkday } from '../src/sim/study-simulation.js';
 import { TABLE_ORDER, planRows, workdayRows } from '../src/sim/simulation-rows.js';
@@ -30,7 +34,17 @@ const url = (process.env.SUPABASE_URL ?? APP_CONFIG.supabaseUrl).replace(/\/+$/,
 // A key pasted into `read` can carry the terminal's bracketed-paste marks (ESC[200~ … ESC[201~),
 // a carriage return or spaces: they are removed before the key is checked or used.
 const cleanKey = (value) => value.replace(/\u001b\[20[01]~/g, '').replace(/[\s\u0000-\u001f]/g, '');
-const key = cleanKey(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+// Without the environment variable, the key can be pasted into clave-simulacion.txt at the root of
+// the repository (git ignores it): a text editor pastes reliably where a terminal prompt may not.
+const KEY_FILE = new URL('../clave-simulacion.txt', import.meta.url);
+function keyFromFile() {
+  try {
+    return readFileSync(KEY_FILE, 'utf8').replace(/^\s*SUPABASE_SECRET_KEY\s*=\s*/, '');
+  } catch {
+    return '';
+  }
+}
+const key = cleanKey(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || keyFromFile());
 const MB = (chars) => `${(chars / 1e6).toFixed(1)} MB`;
 
 function fail(message) {
@@ -82,7 +96,7 @@ async function insertRows(table, rows) {
 async function main() {
   if (dryRun && remove) fail('--dry-run y --borrar no van juntos: la prueba sin subir nunca toca la base. Usá uno de los dos.');
   if (!dryRun) {
-    if (!key) fail('Falta la clave secreta: SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs (o --dry-run para probar sin subir).');
+    if (!key) fail('Falta la clave secreta: pegala en clave-simulacion.txt (en la carpeta del repositorio) o usá SUPABASE_SECRET_KEY=... node scripts/simular-en-supabase.mjs (o --dry-run para probar sin subir).');
     if (!isSecretKey(key)) fail('Esa no es la clave secreta (empieza con sb_secret_ o es la service_role). La clave pública no puede escribir datos simulados.');
     if (!url.startsWith('https://')) fail(`La URL de Supabase tiene que ser https: ${url}`);
   }

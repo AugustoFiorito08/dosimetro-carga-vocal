@@ -24,3 +24,6 @@ exports/
 # Credenciales locales (nunca en el repositorio)
 .env
 .env.*
+
+# Clave secreta para cargar la simulación: nunca se sube al repositorio
+clave-simulacion.txt
