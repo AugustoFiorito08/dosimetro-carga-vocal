@@ -8,7 +8,10 @@ import { RECOMPUTE_GROUPS, paramText, recomputeBody, recomputeState, renderAnaly
 import { MODEL, datasetFingerprint, modelFingerprint } from '../src/stats/analysis-report.js';
 
 const days = generateDemoWorkdays({ seed: 3 });
-const render = (fn, data, state) => { const root = { innerHTML: '' }; fn(root, data, state); return root.innerHTML; };
+// These tests check the Analítica panels over every workday received (repeated persons included,
+// which the ICC and the within-person panels need): the default sample of one workday per person
+// is covered in analysis-sample.test.js.
+const render = (fn, data, state) => { const root = { innerHTML: '' }; fn(root, data, fn === renderAnalytics ? { sampling: 'all', ...state } : state); return root.innerHTML; };
 const clean = (html) => {
   for (const bad of ['NaN', 'undefined', '[object']) assert.ok(!html.includes(bad), `found "${bad}"`);
 };
@@ -55,12 +58,12 @@ describe('dashboard views', () => {
   it('Analítica names the model and the dataset of its results and exports them (FR-ICC-09/10)', () => {
     const html = render(renderAnalytics, days, { dose: 'none', caseThreshold: 20 });
     for (const text of [MODEL.id, modelFingerprint(), datasetFingerprint(days), 'data-action="export-report"', 'Exportar informe (JSON)']) assert.ok(html.includes(text), text);
-    const file = reportFile(days, { dose: 'none', outcome: 'aucF', aucThreshold: 30 }, new Date('2026-12-02T12:00:00Z'));
+    const file = reportFile(days, { sampling: 'all', dose: 'none', outcome: 'aucF', aucThreshold: 30 }, new Date('2026-12-02T12:00:00Z'));
     const report = JSON.parse(file.text);
     assert.deepEqual(report.analysis, { dose: 'none', outcome: 'aucF', threshold: 30 });
     assert.equal(report.generatedAt, '2026-12-02T12:00:00.000Z');
     assert.equal(file.name, `informe_analitica_${datasetFingerprint(days)}.json`);
-    assert.deepEqual(JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text).analysis, { dose: 'none', outcome: 'deltaF', threshold: 20 }, 'defaults as on screen');
+    assert.deepEqual(JSON.parse(reportFile(days, { sampling: 'all', dose: 'none' }, new Date(0)).text).analysis, { dose: 'none', outcome: 'deltaF', threshold: 20 }, 'defaults as on screen');
   });
 
   it('Analítica shows the weekly profile by weekday or by day sequence (FR-ICC-05, AC-ICC-06)', () => {
@@ -79,7 +82,7 @@ describe('dashboard views', () => {
     const panel = html.match(/<h2>Dentro de cada persona y entre personas[\s\S]*?<\/section>/)[0];
     for (const text of ['Dentro de cada persona', 'Entre personas', 'IC 95 %', 'por cada', '<svg']) assert.ok(panel.includes(text), text);
     assert.equal((panel.match(/<span class="ci">/g) ?? []).length, 2);
-    const report = JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text);
+    const report = JSON.parse(reportFile(days, { sampling: 'all', dose: 'none' }, new Date(0)).text);
     assert.ok(Number.isFinite(report.results.withinBetween.within.slope) && Number.isFinite(report.results.withinBetween.between.slope));
     assert.deepEqual(report.results.weeklyProfile.groups, ['mon', 'tue', 'wed', 'thu', 'fri']);
     assert.deepEqual(Object.keys(report.results.weeklyProfile.indicators), ['dk', 'pre', 'deltaF', 't90', 'aucF']);
@@ -111,7 +114,7 @@ describe('dashboard views', () => {
     assert.match(html, /<optgroup label="Primario"><option value="caseFunc">[^<]*<\/option><option value="deltaF" selected>/, 'decisions 4 and 5: the functional case and ΔF are primary, ΔF by default');
     assert.match(html, /<optgroup label="Secundarios">.*value="deltaE".*value="deltaCpps"/s);
     assert.match(html, /D0 \(comparador\)/, 'decision 10: D0 is the comparator');
-    const report = JSON.parse(reportFile(days, { dose: 'none' }, new Date(0)).text);
+    const report = JSON.parse(reportFile(days, { sampling: 'all', dose: 'none' }, new Date(0)).text);
     assert.equal(report.model.comparator, 'none');
     for (const outcome of ['deltaE', 'deltaCpps', 'caseFunc']) clean(render(renderAnalytics, days, { dose: 'none', outcome }));
     const funcHtml = render(renderAnalytics, days, { dose: 'none', outcome: 'caseFunc' });

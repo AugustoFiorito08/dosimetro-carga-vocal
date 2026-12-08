@@ -26,6 +26,7 @@ import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeW
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
 import { SEARCH_RULES } from '../../stats/model-search.js';
+import { firstValidPerPerson } from '../../stats/analysis-sample.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
 
 export const DOSE_LABELS = Object.freeze({
@@ -220,15 +221,22 @@ export function renderDirector(root, summary, state) {
 }
 
 // ---------------------------------------------------------------- Analítica
-export function renderAnalytics(root, workdays, state) {
-  if (!workdays.length) {
+export function renderAnalytics(root, received, state) {
+  if (!received.length) {
     root.innerHTML = panel('Analítica', '<p class="board-empty">Sin jornadas para analizar.</p>');
+    return;
+  }
+  const sample = analyticsSample(received, state);
+  const { workdays } = sample;
+  const samplingSelect = `<label>Muestra <select data-filter="sampling">${Object.entries(SAMPLING_LABELS).map(([v, l]) => `<option value="${v}"${v === sample.rule ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  if (!workdays.length) {
+    root.innerHTML = `<div class="board-filters">${samplingSelect}</div>${panel('Analítica', '<p class="board-empty">Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).</p>')}`;
     return;
   }
   const dose = state.dose;
   const unit = unitOf(dose);
   const k = kpis(workdays);
-  const months = monthlyCounts(workdays).slice(-12);
+  const months = monthlyCounts(received).slice(-12);
   const doses = workdays.map((w) => w.doses[dose]);
   const outcomeKey = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
   const outcome = OUTCOMES[outcomeKey];
@@ -257,11 +265,12 @@ export function renderAnalytics(root, workdays, state) {
   const cases = labels.filter((l) => l === 1).length;
   const controls = labels.filter((l) => l === 0).length;
   const ci = (m) => `${fmt(m.value, 2)} <span class="ci">(${fmt(m.ci[0], 2)}–${fmt(m.ci[1], 2)})</span>`;
-  const latest = [...workdays].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)).slice(0, 10);
+  const latest = [...received].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)).slice(0, 10);
   const scaleMax = Math.max(dDose.p95 * 1.2, levels.c2 ?? 0);
   const pos = (v) => `${Math.min(100, (100 * v) / scaleMax)}%`;
   root.innerHTML = `
     <div class="board-filters">
+      ${samplingSelect}
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
       <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
@@ -271,7 +280,9 @@ export function renderAnalytics(root, workdays, state) {
     <p class="hint board-provenance">Modelo ${esc(MODEL.id)} (${esc(MODEL.status === 'provisional' ? 'provisional' : MODEL.status)}, parámetros ${modelFingerprint()}) · datos ${datasetFingerprint(workdays)} (${fmt(workdays.length, 0)} jornadas) · versión ${esc(APP_VERSION)}. Con los mismos datos y el mismo modelo, los resultados se repiten; el informe guarda ambos, los métodos y las limitaciones.</p>
     <section class="kpis board-kpis">
       ${kpi('Personas (N)', fmt(k.participants, 0))}
-      ${kpi('Sesiones (n)', fmt(k.workdays, 0), `mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
+      ${kpi('Sesiones (n)', fmt(k.workdays, 0), sample.rule === 'first'
+    ? `de ${fmt(received.length, 0)} recibidas: una por persona, la primera válida · quedan afuera ${fmt(sample.repeats, 0)} repetidas y ${fmt(sample.notValid, 0)} no válidas${sample.personsWithoutValid ? ` (${fmt(sample.personsWithoutValid, 0)} personas sin ninguna válida)` : ''}`
+    : `todas las recibidas · mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
       ${kpi('Escuelas (J)', fmt(k.schools, 0))}
       ${kpi('Última recepción', k.lastReception ? new Date(k.lastReception).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—')}
       ${kpi('Calidad global', `${fmt(100 * k.quality, 1)} %`, 'tiempo con clasificación cierta')}
@@ -294,7 +305,7 @@ export function renderAnalytics(root, workdays, state) {
         <tr><th scope="row">VPP</th><td>${ci(perf.ppv)}</td></tr><tr><th scope="row">VPN</th><td>${ci(perf.npv)}</td></tr>
         <tr><th scope="row">Índice de Youden</th><td>${fmt(best.j, 2)}</td></tr></tbody></table>` : '<p class="board-empty">Hacen falta casos y controles con el desenlace elegido.</p>')}
       <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-variability${state.variabilityOpen ? ' open' : ''}>
-        <summary>Ver variabilidad, perfil semanal y efectos dentro y entre personas</summary><div class="board-grid">
+        <summary>Ver variabilidad, perfil semanal y efectos dentro y entre personas</summary>${sample.rule === 'first' ? '<p class="hint">Estos paneles necesitan varias jornadas de la misma persona: con una jornada por persona quedan vacíos. Para verlos, elegí «Todas las jornadas» en Muestra.</p>' : ''}<div class="board-grid">
         ${iccPanel(workdays, dose, unit)}
         ${weeklyPanel(workdays, dose, unit, state.weeklyBy === 'sequence' ? 'sequence' : 'weekday')}
         ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
@@ -308,6 +319,19 @@ export function renderAnalytics(root, workdays, state) {
         <p class="hint">Derivados de los datos en pantalla; deben validarse en una cohorte externa antes de usarse.</p>` : '<p class="board-empty">Sin casos y controles suficientes.</p>')}
     </div>
     ${DISCLAIMER}`;
+}
+
+// ------------------------------------------------------------------ sample of Analítica
+const SAMPLING_LABELS = Object.freeze({ first: 'Una jornada por persona (la primera válida)', all: 'Todas las jornadas' });
+
+/**
+ * The workdays the statistics of Analítica use: by default one per person, the first valid one
+ * (src/stats/analysis-sample.js); «all» keeps every workday received (repeated persons included,
+ * which the ICC and the within-person panels need).
+ */
+export function analyticsSample(received, state) {
+  if (state.sampling === 'all') return { rule: 'all', workdays: received, repeats: 0, notValid: 0, personsWithoutValid: 0 };
+  return { rule: 'first', ...firstValidPerPerson(received) };
 }
 
 // ------------------------------------------------------------------ automatic model search
@@ -373,7 +397,9 @@ export function modelSearchBody(search) {
 }
 
 /** The reproducible report of the Analítica results on screen, as a JSON file (FR-ICC-10). */
-export function reportFile(workdays, state, now = new Date()) {
+export function reportFile(received, state, now = new Date()) {
+  const sample = analyticsSample(received, state);
+  const { workdays } = sample;
   const outcome = OUTCOMES[state.outcome] ? state.outcome : 'deltaF';
   const threshold = state[OUTCOMES[outcome].thresholdKey] ?? OUTCOMES[outcome].defaultThreshold;
   const report = analysisReport(workdays, { dose: state.dose, outcome, threshold, generatedAt: now.toISOString() });
@@ -381,6 +407,12 @@ export function reportFile(workdays, state, now = new Date()) {
   report.results.weeklyProfile = { by: weekly.by, groups: weekly.groups, sessions: weekly.sessions, indicators: weekly.indicators };
   report.results.withinBetween = withinBetweenData(workdays, state.dose, outcome);
   report.methods.weeklyProfile = 'Por día de la semana (o por día medido de cada semana): n, media y media de la diferencia con el promedio propio de cada persona, con IC 95 % t.';
+  if (sample.rule === 'first') {
+    report.limitations = report.limitations.map((l) => (l.startsWith('La regresión y las ROC') ? 'Se analiza una jornada por persona, la primera válida: cada persona cuenta una sola vez. Las jornadas siguientes y las no válidas quedan afuera.' : l));
+  }
+  report.dataset.sampling = sample.rule === 'first'
+    ? { rule: 'first-valid-per-person', received: received.length, repeats: sample.repeats, notValid: sample.notValid, personsWithoutValid: sample.personsWithoutValid }
+    : { rule: 'all', received: received.length };
   const search = state.modelSearch;
   if (search?.result && search.key === searchKey(workdays, funcThreshold(state))) {
     report.results.modelSearch = search.result;
