@@ -83,7 +83,13 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     const here = new Set(local.map(syncKey));
     let stored = [];
     try {
-      stored = await remote.list({ except: here });
+      const count = bar.querySelector('[data-count]');
+      stored = await remote.list({
+        except: here,
+        onProgress: (done, total) => {
+          if (count && total) count.textContent = `Cargando jornadas de la base: ${done} de ${total}…`;
+        },
+      });
       if (remote.skipped?.()) say(`${remote.skipped()} jornada(s) del estudio todavía no tienen todos sus datos por trama: aparecen cuando terminen de llegar.`);
     } catch (error) {
       say(`No se pudieron leer tus jornadas del estudio: ${error.code === 'network' ? 'sin conexión' : error.message}. Se muestran las de este celular.`, 'error');
@@ -118,6 +124,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
   async function render(tab = visible) {
     if (!tab) return;
     if (tab === 'director') return renderDirectorTab();
+    if (source === 'real' && remote) bar.querySelector('[data-count]').textContent = 'Cargando jornadas…';
     const all = await workdays();
     // Doses in different units are on different scales: one units value per view.
     const selection = selectByUnits(all, units);

@@ -165,14 +165,17 @@ export function createRemoteSource({ auth, frames, canRead, myParticipant = () =
     /**
      * Her workdays in the database, except the sync keys in `except` (already on the phone). A
      * workday whose frames are missing or incomplete is left out and counted in skipped().
+     * onProgress(done, total) follows the download and rebuild, which can take minutes.
      */
-    async list({ except = new Set() } = {}) {
+    async list({ except = new Set(), onProgress = () => {} } = {}) {
       skipped = 0;
       if (!canRead()) return [];
       const out = [];
-      for (const entry of await listRemoteWorkdays(auth)) {
+      const entries = (await listRemoteWorkdays(auth)).filter((entry) => !except.has(entry.row.sync_key));
+      onProgress(0, entries.length);
+      for (const [i, entry] of entries.entries()) {
         const key = entry.row.sync_key;
-        if (except.has(key)) continue;
+        if (i > 0) onProgress(i, entries.length);
         let base = computed.get(key);
         if (!base) {
           try {
@@ -190,6 +193,7 @@ export function createRemoteSource({ auth, frames, canRead, myParticipant = () =
         }
         out.push(withDeclared(base, entry));
       }
+      if (entries.length) onProgress(entries.length, entries.length);
       return out;
     },
     /** On sign-out: removes from this device the frames downloaded from the database, and the computed records. */

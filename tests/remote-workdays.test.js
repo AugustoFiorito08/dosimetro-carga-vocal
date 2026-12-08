@@ -151,6 +151,13 @@ describe('remote source of the teacher boards', async () => {
     assert.equal(s.auth.calls.filter((p) => p.startsWith('frames')).length, before, 'not downloaded again');
   });
 
+  it('reports its progress while it downloads and rebuilds the workdays', async () => {
+    const s = await source();
+    const seen = [];
+    await s.remote.list({ onProgress: (done, total) => seen.push([done, total]) });
+    assert.deepEqual(seen, [[0, 1], [1, 1]]);
+  });
+
   it('lists nothing for other roles and leaves out workdays whose frames have not arrived', async () => {
     assert.deepEqual(await (await source({ teacher: false })).remote.list(), []);
     assert.deepEqual(await (await source({ withFrames: false })).remote.list(), []);
