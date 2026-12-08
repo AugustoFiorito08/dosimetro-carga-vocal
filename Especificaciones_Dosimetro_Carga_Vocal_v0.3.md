@@ -903,6 +903,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-12-04 | Analítica (§12.5): la curva dosis-respuesta muestra la respuesta en % de casos: regresión logística con banda al 95 % y el % observado de jornadas caso por tramo de dosis; la regresión lineal queda como texto debajo |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Vista técnica: la preparación deja la columna lateral y pasa a una pestaña «Preparación» con tarjetas numeradas (micrófono, ambiente, hablante, referencia vocal, códigos, evaluación PRE; umbral y calibración como ajustes opcionales; horario y envío a la base); las actividades se marcan arriba del panel en vivo; una pestaña «Cierre» reúne la evaluación POST, el cambio acústico y el guardado. Al iniciar se abre el panel en vivo y al finalizar, el cierre |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): ΔF primario y ΔE y ΔCPPS como desenlaces secundarios (decisión 4); D₀ rotulado como comparador, también en el informe (decisión 10); el recálculo exacto con q y A₀ rotulado como exploración fuera de MODEL_DK_v1.0 (decisión 3) |
+| 0.9.0 (sin cambio de número) | 2026-12-08 | Modo laboratorio (§25): condición A-D de la sesión (`workdays.protocol`), temporizador de bloques con sonido, recuperación a +5, +15 y +30 min (`L5`, `L15`), y botón «Laboratorio» en Analítica con la comparación dentro de cada persona, la búsqueda del modelo con β e IC, y β por la curva de recuperación. Hay que volver a ejecutar `supabase/schema.sql` |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Analítica (§12.5): el recálculo desde la serie por segundo queda oculto por defecto detrás del enlace «Ver recálculo desde la serie por segundo» |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Analítica (§12.5): con «Sin diferencia con D0», los cortes de la búsqueda son los de D₀ y coinciden con los Niveles de acción (Dosis D₀, Desenlace «Caso funcional»); los Niveles de acción dicen su dosis, caso y muestra |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Analítica (§12.5): una jornada por persona, la primera válida, por defecto en toda la estadística, la búsqueda automática y el informe (`dataset.sampling`); el selector «Muestra» permite ver todas las jornadas |
@@ -1060,3 +1061,35 @@ Regla `CASE_FUNC_v0.1`, provisional hasta congelarla junto con el modelo (decisi
 - **Sin dato**: falta el PRE o el POST, o ΔF alcanzó el umbral y falta la mañana siguiente. Nunca se cuenta como control.
 
 El umbral se ajusta en Analítica (`funcThreshold`); la proporción 0,5 es fija en esta versión. El esfuerzo (ΔE) y el cambio acústico (ΔCPPS) no entran en la regla: quedan como desenlaces secundarios para respaldarla. El informe de Analítica guarda la regla y su versión en `caseRule`. «Mi jornada» muestra la fatiga que queda a la mañana y si la jornada es caso.
+
+## 25. Estudio de laboratorio (modo laboratorio)
+
+El estudio de campo no separa bien la memoria de D₀: entre docentes, D₀ varía mucho y la dosis con memoria casi la sigue (correlación cercana a 0,98). En el laboratorio, cada persona lee **lo mismo** en todas sus sesiones y solo cambia **cómo se reparten las pausas**: D₀ queda casi igual, y si la fatiga cambia entre condiciones, D₀ no lo puede explicar y la memoria sí (`odd/tasks/modo-laboratorio.md`).
+
+### 25.1 Condiciones
+
+Sesiones de 60 min con 30 min de lectura en voz alta, al nivel objetivo indicado por el equipo:
+
+| Condición | Lectura / descanso |
+|---|---|
+| A | 30 min seguidos y 30 min de descanso |
+| B | 10 / 10 min, 3 veces |
+| C | 2 / 2 min, 15 veces |
+| D | 30 s / 30 s, 60 veces |
+
+Cada persona hace las cuatro, una por día, con al menos 48 h entre sesiones, a la misma hora y en un orden repartido en cuadrado latino.
+
+### 25.2 Medición
+
+En la vista técnica, la tarjeta **Laboratorio** de Preparación activa el modo y elige la condición, que queda fija mientras se mide y se guarda con la jornada (`protocol: { mode: 'lab', condition }`, columna `workdays.protocol` en la base). Durante la sesión, el panel en vivo dice **«Leé»** o **«Descansá»** con el bloque y el tiempo que queda (del tiempo medido de la sesión), y suena en cada cambio. El PRE y el POST son los de siempre (§23). Después de una sesión de laboratorio, «Mi jornada» pide la fatiga a los **+5, +15 y +30 min** (`L5`, `L15`, `R30`; cada toma se abre 5 min antes y se cierra cuando se abre la siguiente) y la mañana siguiente; fuera del laboratorio no cambia nada (§24.1).
+
+### 25.3 Análisis en Analítica
+
+El botón **Laboratorio** cambia Analítica a las sesiones de laboratorio, todas las de cada persona; sin el botón, el análisis de campo las deja afuera. Muestra:
+
+- **Condiciones dentro de cada persona:** para el desenlace elegido si es continuo (ΔF, ΔE o ΔCPPS; si no, ΔF), la media por condición y la diferencia con A dentro de cada persona, con IC 95 % t; y cuánto cambia D₀ frente a A, que debería ser casi nada.
+- **Búsqueda del modelo en laboratorio (exploratoria):** la misma grilla del modelo general (§11.6 bis). Para cada modelo, el desenlace centrado en la media de cada persona se ajusta sobre el log de la dosis centrado igual, sin intercepto, y se mide el error en cada persona dejada afuera. Se elige el más simple a menos de un error estándar del mejor; la ganancia frente a D₀, la estabilidad y el **IC de β** salen de 200 remuestreos por persona. Hacen falta al menos 6 personas con dos sesiones o más.
+- **β por la curva de recuperación:** la parte del aumento de fatiga que queda a los +5, +15 y +30 min, r(t) = (F(t) − F_pre)/ΔF, se ajusta a e^(−t/τ) por mínimos cuadrados de ln r sobre t sin intercepto; β = 1/τ, con IC por remuestreo de personas. Es una segunda estimación, independiente de la búsqueda.
+
+El resto de Analítica se calcula con las sesiones de laboratorio. Todo es exploratorio y propone sin aplicar: `MODEL_DK_v1.0` no cambia. La confirmación se hace con un modelo mixto en R con los datos exportados. Con 12 personas simuladas, cuya fatiga seguía una memoria de β = 1/120 s⁻¹, la búsqueda encontró exactamente ese modelo, con estabilidad del 85 %.
+
