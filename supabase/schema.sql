@@ -101,9 +101,13 @@ create table if not exists public.workdays (
 alter table public.workdays add column if not exists own_voice_baseline jsonb
   check (own_voice_baseline is null or jsonb_typeof(own_voice_baseline) = 'object');
 -- Laboratory reading study (odd/tasks/modo-laboratorio.md): the session's condition, A-D.
-alter table public.workdays add column if not exists protocol jsonb
-  check (protocol is null or (jsonb_typeof(protocol) = 'object' and protocol ->> 'mode' = 'lab'
-    and protocol ->> 'condition' in ('A', 'B', 'C', 'D') and (protocol - 'mode' - 'condition') = '{}'::jsonb));
+-- Both keys are required: a missing key would make the comparisons null, and a null CHECK passes.
+alter table public.workdays add column if not exists protocol jsonb;
+alter table public.workdays drop constraint if exists workdays_protocol_check;
+alter table public.workdays add constraint workdays_protocol_check
+  check (protocol is null or (jsonb_typeof(protocol) = 'object' and protocol ?& array['mode', 'condition']
+    and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D')
+    and (protocol - 'mode' - 'condition') = '{}'::jsonb));
 create index if not exists workdays_participant on public.workdays (participant_id, work_date);
 create index if not exists workdays_school on public.workdays (school_id, work_date);
 

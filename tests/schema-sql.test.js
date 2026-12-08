@@ -129,6 +129,9 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       assert.deepEqual(await rows(tx, `select slot from public.recovery_points where sync_key = 'KL' order by minutes_after_end`), [{ slot: 'L5' }, { slot: 'L15' }]);
     });
     await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday('KL2', 'P1', 'E1', { protocol: { mode: 'lab', condition: 'Z' } }))), code('23514'), 'a known condition');
+    for (const [i, protocol] of [{ mode: 'lab' }, { condition: 'A' }, {}].entries()) {
+      await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KL3${i}`, 'P1', 'E1', { protocol }))), code('23514'), `incomplete: ${JSON.stringify(protocol)}`);
+    }
     await db.query(`delete from public.workdays where sync_key = 'KL'`); // keep the counts of the later tests
   });
 
