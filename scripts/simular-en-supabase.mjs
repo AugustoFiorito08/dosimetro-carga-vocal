@@ -27,7 +27,10 @@ const dryRun = args.has('--dry-run');
 const remove = args.has('--borrar');
 const effect = args.has('--efecto=d0') ? 'none' : 'memory';
 const url = (process.env.SUPABASE_URL ?? APP_CONFIG.supabaseUrl).replace(/\/+$/, '');
-const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+// A key pasted into `read` can carry the terminal's bracketed-paste marks (ESC[200~ … ESC[201~),
+// a carriage return or spaces: they are removed before the key is checked or used.
+const cleanKey = (value) => value.replace(/\u001b\[20[01]~/g, '').replace(/[\s\u0000-\u001f]/g, '');
+const key = cleanKey(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '');
 const MB = (chars) => `${(chars / 1e6).toFixed(1)} MB`;
 
 function fail(message) {
