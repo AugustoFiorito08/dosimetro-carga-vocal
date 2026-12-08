@@ -169,10 +169,14 @@ create table if not exists public.workday_events (
   sync_key text not null references public.workdays (sync_key) on delete cascade,
   seq      integer not null check (seq >= 0),
   t_s      double precision not null check (t_s >= 0 and t_s <= 86400),
-  type     text not null check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro')),
+  type     text not null check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa')),
   note     text check (char_length(note) <= 200),
   primary key (sync_key, seq)
 );
+-- The pauses marked live came later (odd/tasks/pantallas-voz-laboral.md, S4): existing projects get them here.
+alter table public.workday_events drop constraint if exists workday_events_type_check;
+alter table public.workday_events add constraint workday_events_type_check
+  check (type in ('llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa'));
 
 -- Results of the PRE/POST voice tests: computed on the phone because their audio is deleted
 -- there. No array longer than 100 values (spectra are averaged), never audio.
@@ -838,18 +842,20 @@ begin
     return false;
   end if;
   for k, d in select key, value from jsonb_each(days) loop
-    if k <> all (array['mon', 'tue', 'wed', 'thu', 'fri']) then
+    if k <> all (array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) then
       return false;
     end if;
     continue when jsonb_typeof(d) = 'null';
     if jsonb_typeof(d) <> 'object' or coalesce(d ->> 'start', '') !~ hhmm or coalesce(d ->> 'end', '') !~ hhmm
        or (d ->> 'end') <= (d ->> 'start') or jsonb_typeof(coalesce(d -> 'breaks', '[]'::jsonb)) <> 'array'
-       or jsonb_array_length(coalesce(d -> 'breaks', '[]'::jsonb)) > 8 then
+       or jsonb_array_length(coalesce(d -> 'breaks', '[]'::jsonb)) > 12 then
       return false;
     end if;
     for b in select value from jsonb_array_elements(coalesce(d -> 'breaks', '[]'::jsonb)) loop
       if coalesce(b ->> 'start', '') !~ hhmm or coalesce(b ->> 'end', '') !~ hhmm or (b ->> 'end') <= (b ->> 'start')
-         or (b ->> 'start') < (d ->> 'start') or (b ->> 'end') > (d ->> 'end') then
+         or (b ->> 'start') < (d ->> 'start') or (b ->> 'end') > (d ->> 'end')
+         or (b ? 'type' and coalesce(b ->> 'type', '') <> all (array['recreo', 'refrigerio', 'aseo', 'necesidades',
+           'desayuno', 'almuerzo', 'merienda', 'cena', 'otra'])) then
         return false;
       end if;
     end loop;

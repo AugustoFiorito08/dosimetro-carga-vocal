@@ -51,7 +51,7 @@ describe('workday codes and ids', () => {
   });
 
   it('lists the context event types', () => {
-    assert.deepEqual(EVENT_TYPES, ['llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro']);
+    assert.deepEqual(EVENT_TYPES, ['llamado_atencion', 'explicacion', 'actividad_grupal', 'recreo', 'otro', 'pausa', 'fin_pausa']);
   });
 });
 

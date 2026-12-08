@@ -146,6 +146,16 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await db.query(`delete from public.workdays where sync_key = 'KW1'`); // keep the counts of the later tests
   });
 
+  it('pauses marked live are workday events (odd/tasks/pantallas-voz-laboral.md, S4)', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      const w = workday('KP1', 'P1', 'E1');
+      w.events = [{ tS: 100, type: 'pausa', note: 'almuerzo' }, { tS: 400, type: 'fin_pausa' }];
+      await submit(tx, w);
+      assert.deepEqual(await rows(tx, `select type, note from public.workday_events where sync_key = 'KP1' order by seq`), [{ type: 'pausa', note: 'almuerzo' }, { type: 'fin_pausa', note: null }]);
+    });
+    await db.query(`delete from public.workdays where sync_key = 'KP1'`); // keep the counts of the later tests
+  });
+
   it('a re-sent workday replaces its rows and keeps the recovery points', async () => {
     await as(db, USERS.t1, async (tx) => {
       await submit(tx, workday('KR', 'P1', 'E1'));
@@ -277,7 +287,10 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-11-30', $1::jsonb)`, [days]));
     await as(db, USERS.t1, (tx) => tx.query(`update public.schedules set days = $1::jsonb where participant_id = 'P1'`, [days]));
     await assert.rejects(as(db, USERS.t3, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-01', $1::jsonb)`, [days])), code('42501'), 'another teacher');
-    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-02', '{"sat": null}'::jsonb)`)), code('23514'), 'only Monday to Friday');
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-02', '{"xyz": null}'::jsonb)`)), code('23514'), 'only the days of the week');
+    await as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-04', '{"sat": {"start": "09:00", "end": "13:00", "breaks": [{"start": "11:00", "end": "11:15", "type": "desayuno"}]}, "sun": null}'::jsonb)`));
+    await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-05', '{"mon": {"start": "08:00", "end": "12:00", "breaks": [{"start": "10:00", "end": "10:15", "type": "siesta"}]}}'::jsonb)`)), code('23514'), 'a known pause type');
+    await db.query(`delete from public.schedules where valid_from = '2026-12-04'`); // keep the reads below
     await assert.rejects(as(db, USERS.t1, (tx) => tx.query(`insert into public.schedules (participant_id, valid_from, days) values ('P1', '2026-12-03', '{"mon": {"start": "12:00", "end": "08:00", "breaks": []}}'::jsonb)`)), code('23514'), 'end before start');
     const read = async (user) => (await as(db, user, (tx) => tx.query('select participant_id from public.schedules'))).rows.map((r) => r.participant_id);
     assert.deepEqual(await read(USERS.t1), ['P1']);

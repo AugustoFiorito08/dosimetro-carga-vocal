@@ -43,6 +43,7 @@ import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
 import { WORK_ACTIVITIES } from '../store/work-activity.js';
+import { openPause } from '../store/work-pauses.js';
 
 const CATEGORY_LABELS = {
   fonacion_atribuida: 'Fonación atribuida',
@@ -543,6 +544,17 @@ async function saveFrames(workday) {
     say(`La jornada quedó guardada, pero no sus datos por trama: ${error.message}`, 'error');
   }
 }
+// Pauses marked live from the phone (odd/tasks/pantallas-voz-laboral.md, S4-S5): events only; the
+// session keeps measuring, so the dose counts the voice of the pauses too.
+const pauseTime = () => manager.session?.latest?.timestamp ?? 0; // the score clock, like the other events
+function markPause(type) {
+  if (openPause(workdayEvents)) endPause();
+  workdayEvents.push({ t: pauseTime(), type: 'pausa', source: 'docente', note: type });
+}
+function endPause() {
+  if (openPause(workdayEvents)) workdayEvents.push({ t: pauseTime(), type: 'fin_pausa', source: 'docente' });
+}
+
 /** The starting fatigue of this workday completes the next morning of her previous one, if open. */
 async function carryMorning(workday) {
   try {
@@ -1153,9 +1165,15 @@ function render() {
 teacher = createTeacherApp({
   root: $('teacher-app'),
   $,
+  openPause: () => openPause(workdayEvents),
+  schedules: {
+    list: (code) => scheduleStore.list(code),
+    save: (code, schedule) => scheduleStore.save(code, schedule),
+    onSaved: () => showScorePreview(),
+  },
   actions: {
     connectMicrophone, calibrateAmbient, enrollSpeaker, takeReference, startSession,
-    pauseSession, resumeSession, finishSession, saveWorkday,
+    pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause,
   },
   getSession: () => manager.session,
   referenceStatus,

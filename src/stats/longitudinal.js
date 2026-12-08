@@ -7,7 +7,7 @@
 //   do the days above a person's own exposure bring more response than her own average? and
 //   between, do the persons more exposed on average respond more? Closed-form OLS estimators,
 //   not a mixed model. Inputs are sorted first, so the order of the rows does not matter.
-import { weekdayOf } from '../store/schedule.js';
+import { WORKWEEK, weekdayOf } from '../store/schedule.js';
 import { tQuantile975 } from './inference.js';
 
 const mondayOf = (date) => {
@@ -34,7 +34,8 @@ export function daySequence(workdays) {
 /** Group of a workday: its weekday ('mon'..'fri', null on weekends) or its day sequence. */
 export function weekGroup(w, by, sequences = null) {
   if (by === 'sequence') return sequences?.get(w.id) ?? null;
-  return weekdayOf(w.date);
+  const day = weekdayOf(w.date);
+  return WORKWEEK.includes(day) ? day : null; // the weekly profile is Monday to Friday
 }
 
 const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
