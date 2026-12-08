@@ -7,8 +7,9 @@ import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
 import { syncKey } from '../../store/workday-sync.js';
 import { UNIT_LABELS, selectByUnits } from './aggregate.js';
 import { directorSummary } from '../../stats/director-summary.js';
-import { analyticsSample, exactBody, modelSearchBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, searchKey, summariesCsv } from './views.js';
+import { analyticsSample, exactBody, labSearchBody, labSearchKey, modelSearchBody, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, searchKey, summariesCsv } from './views.js';
 import { modelSearch } from '../../stats/model-search.js';
+import { LAB_OUTCOMES, labModelSearch } from '../../stats/lab-analysis.js';
 import { OUTCOMES } from '../../stats/outcomes.js';
 import { recomputeParams } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
@@ -47,22 +48,31 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
    */
   function startSearch(list) {
     const st = state.analytics;
+    // «Laboratorio» runs the within-person search of the laboratory sessions instead (odd/tasks/modo-laboratorio.md).
+    const lab = Boolean(st.lab);
     const threshold = st.funcThreshold ?? OUTCOMES.caseFunc.defaultThreshold;
-    const key = searchKey(list, threshold);
+    const outcome = LAB_OUTCOMES.includes(st.outcome) ? st.outcome : 'deltaF';
+    const key = lab ? labSearchKey(list, outcome) : searchKey(list, threshold);
     searchShown = key;
     const show = (entry) => {
       if (searchShown !== key) return;
-      st.modelSearch = { key, ...entry };
-      const node = roots.analytics.querySelector('[data-model-search]');
-      if (node) node.innerHTML = modelSearchBody(st.modelSearch);
+      const node = roots.analytics.querySelector(lab ? '[data-lab-search]' : '[data-model-search]');
+      if (lab) {
+        st.labSearch = { key, ...entry };
+        if (node) node.innerHTML = labSearchBody(st.labSearch);
+      } else {
+        st.modelSearch = { key, ...entry };
+        if (node) node.innerHTML = modelSearchBody(st.modelSearch);
+      }
     };
     const known = searches.get(key);
     if (known) return show(known);
     const entry = { progress: [0, 0] };
     searches.set(key, entry);
     show(entry);
-    modelSearch(list, {
+    (lab ? labModelSearch : modelSearch)(list, {
       threshold,
+      outcome,
       pause: () => new Promise((resolve) => { setTimeout(resolve, 0); }), // keep the page responsive
       onProgress: (done, total) => { entry.progress = [done, total]; show(entry); },
     }).then((result) => {
@@ -245,6 +255,10 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     });
     root.addEventListener('click', async (event) => {
       const action = event.target.dataset?.action;
+      if (action === 'lab-toggle') {
+        state[tab].lab = !state[tab].lab;
+        return render(tab);
+      }
       if (action === 'recompute-reset') {
         for (const key of Object.keys(state[tab])) if (key.startsWith('recompute:')) delete state[tab][key];
         return render(tab);

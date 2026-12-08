@@ -6,10 +6,10 @@
 export const LAB_SESSION_S = 3600;
 
 export const LAB_CONDITIONS = Object.freeze({
-  A: Object.freeze({ readS: 1800, restS: 1800, blocks: 1, label: 'A · 30 min seguidos y 30 min de descanso' }),
-  B: Object.freeze({ readS: 600, restS: 600, blocks: 3, label: 'B · 10 min de lectura y 10 de descanso, 3 veces' }),
-  C: Object.freeze({ readS: 120, restS: 120, blocks: 15, label: 'C · 2 min de lectura y 2 de descanso, 15 veces' }),
-  D: Object.freeze({ readS: 30, restS: 30, blocks: 60, label: 'D · 30 s de lectura y 30 s de descanso, 60 veces' }),
+  A: Object.freeze({ readS: 1800, restS: 1800, blocks: 1, short: '30/30 min', label: 'A · 30 min seguidos y 30 min de descanso' }),
+  B: Object.freeze({ readS: 600, restS: 600, blocks: 3, short: '10/10 min ×3', label: 'B · 10 min de lectura y 10 de descanso, 3 veces' }),
+  C: Object.freeze({ readS: 120, restS: 120, blocks: 15, short: '2/2 min ×15', label: 'C · 2 min de lectura y 2 de descanso, 15 veces' }),
+  D: Object.freeze({ readS: 30, restS: 30, blocks: 60, short: '30/30 s ×60', label: 'D · 30 s de lectura y 30 s de descanso, 60 veces' }),
 });
 
 function conditionOf(id) {

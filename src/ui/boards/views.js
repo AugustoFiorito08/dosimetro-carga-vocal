@@ -27,6 +27,8 @@ import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
 import { SEARCH_RULES } from '../../stats/model-search.js';
 import { firstValidPerPerson } from '../../stats/analysis-sample.js';
+import { LAB_OUTCOMES, LAB_RULES, conditionComparison, isLabSession, labSessions, recoveryBeta } from '../../stats/lab-analysis.js';
+import { LAB_CONDITIONS } from '../../lab/lab-protocol.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
 
 export const DOSE_LABELS = Object.freeze({
@@ -270,7 +272,8 @@ export function renderAnalytics(root, received, state) {
   const pos = (v) => `${Math.min(100, (100 * v) / scaleMax)}%`;
   root.innerHTML = `
     <div class="board-filters">
-      ${samplingSelect}
+      <button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">Laboratorio</button>
+      ${state.lab ? '' : samplingSelect}
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
       <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
@@ -280,7 +283,7 @@ export function renderAnalytics(root, received, state) {
     <p class="hint board-provenance">Modelo ${esc(MODEL.id)} (${esc(MODEL.status === 'provisional' ? 'provisional' : MODEL.status)}, parámetros ${modelFingerprint()}) · datos ${datasetFingerprint(workdays)} (${fmt(workdays.length, 0)} jornadas) · versión ${esc(APP_VERSION)}. Con los mismos datos y el mismo modelo, los resultados se repiten; el informe guarda ambos, los métodos y las limitaciones.</p>
     <section class="kpis board-kpis">
       ${kpi('Personas (N)', fmt(k.participants, 0))}
-      ${kpi('Sesiones (n)', fmt(k.workdays, 0), sample.rule === 'first'
+      ${kpi('Sesiones (n)', fmt(k.workdays, 0), sample.rule === 'lab' ? `sesiones de laboratorio, todas las de cada persona (una por condición) · de ${fmt(received.length, 0)} recibidas` : sample.rule === 'first'
     ? `de ${fmt(received.length, 0)} recibidas: una por persona, la primera válida · quedan afuera ${fmt(sample.repeats, 0)} repetidas y ${fmt(sample.notValid, 0)} no válidas${sample.personsWithoutValid ? ` (${fmt(sample.personsWithoutValid, 0)} personas sin ninguna válida)` : ''}`
     : `todas las recibidas · mediana por persona: ${fmt(k.medianSessions, 1)} · válidas: ${fmt(k.valid, 0)} · pérdidas por calidad: ${fmt(k.qualityLosses, 0)}`)}
       ${kpi('Escuelas (J)', fmt(k.schools, 0))}
@@ -311,7 +314,7 @@ export function renderAnalytics(root, received, state) {
         ${withinBetweenPanel(workdays, dose, unit, outcomeKey)}
       </div></details></section>
       ${referenceDriftPanel(workdays)}
-      ${panel('Búsqueda automática del modelo y el corte (exploratoria)', `<div data-model-search>${modelSearchBody(state.modelSearch?.key === searchKey(workdays, funcThreshold(state)) ? state.modelSearch : null)}</div>`, 'span-2')}
+      ${state.lab ? labPanels(workdays, state) : panel('Búsqueda automática del modelo y el corte (exploratoria)', `<div data-model-search>${modelSearchBody(state.modelSearch?.key === searchKey(workdays, funcThreshold(state)) ? state.modelSearch : null)}</div>`, 'span-2')}
       <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-recomputation${state.recomputationOpen ? ' open' : ''}>
         <summary>Ver recálculo desde la serie por segundo</summary><div class="board-grid">
         ${recomputePanel(workdays, state)}
@@ -333,8 +336,71 @@ const SAMPLING_LABELS = Object.freeze({ first: 'Una jornada por persona (la prim
  * which the ICC and the within-person panels need).
  */
 export function analyticsSample(received, state) {
-  if (state.sampling === 'all') return { rule: 'all', workdays: received, repeats: 0, notValid: 0, personsWithoutValid: 0 };
-  return { rule: 'first', ...firstValidPerPerson(received) };
+  // «Laboratorio»: every laboratory session (each person repeats on purpose, one per condition).
+  if (state.lab) return { rule: 'lab', workdays: labSessions(received), repeats: 0, notValid: 0, personsWithoutValid: 0 };
+  const field = received.filter((w) => !isLabSession(w)); // the field analysis leaves the laboratory out
+  if (state.sampling === 'all') return { rule: 'all', workdays: field, repeats: 0, notValid: 0, personsWithoutValid: 0 };
+  return { rule: 'first', ...firstValidPerPerson(field) };
+}
+
+// ------------------------------------------------------------------ laboratory (odd/tasks/modo-laboratorio.md, S4)
+/** The continuous outcome of the laboratory analysis: the one chosen if continuous, else ΔF. */
+const labOutcome = (state) => (LAB_OUTCOMES.includes(state.outcome) ? state.outcome : 'deltaF');
+
+/** The laboratory search is cached by its sessions and outcome. */
+export const labSearchKey = (workdays, outcome) => `lab:${datasetFingerprint(labSessions(workdays))}:${outcome}`;
+
+const betaText = (b) => `1/${fmt(1 / b, 0)} s⁻¹`;
+
+function labPanels(sessions, state) {
+  const outcome = labOutcome(state);
+  const o = OUTCOMES[outcome];
+  const res = conditionComparison(sessions, outcome);
+  const dose = conditionComparison(sessions, 'dose');
+  const ciOf = (m, d = 1) => (m ? `${fmt(m.mean, d)} <span class="ci">(${fmt(m.ci[0], d)}–${fmt(m.ci[1], d)})</span>` : '—');
+  const rows = res.map((r, i) => `<tr><th scope="row">${r.condition}</th><td>${esc(LAB_CONDITIONS[r.condition].short)}</td><td class="num">${fmt(r.n, 0)}</td><td>${ciOf(r)}</td><td>${r.vsA ? ciOf(r.vsA) : 'referencia'}</td><td>${dose[i].vsA && Number.isFinite(dose[0].mean) ? `${fmt((100 * dose[i].vsA.mean) / dose[0].mean, 1)} %` : '—'}</td></tr>`).join('');
+  const table = `<div class="table-scroll"><table class="stats"><thead><tr><th>Condición</th><th>Pausas</th><th>n</th><th>${esc(o.short)} (${esc(o.unit)}, IC 95 %)</th><th>Diferencia con A dentro de cada persona</th><th>D0 frente a A</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">Cada persona se compara consigo misma: la diferencia con A es la media de sus diferencias. Como todas las condiciones leen lo mismo, D0 casi no cambia; si ${esc(o.short)} cambia entre condiciones, D0 no lo puede explicar y la memoria sí. El desenlace es el elegido arriba si es continuo (ΔF, ΔE o ΔCPPS); si no, ΔF.</p>`;
+  const key = labSearchKey(sessions, outcome);
+  const rb = recoveryBeta(sessions);
+  const recovery = rb.beta === null
+    ? `<p class="board-empty">Hacen falta al menos 6 tomas de recuperación (+5, +15 o +30 min) de 3 personas con aumento de fatiga: hay ${fmt(rb.points, 0)} de ${fmt(rb.persons, 0)} personas.</p>`
+    : `<p><strong>β = ${rb.beta > 0 ? betaText(rb.beta) : '0'}</strong> (τ = ${fmt(rb.tauMin, 1)} min) · IC 95 %: ${rb.ci[0] > 0 ? betaText(rb.ci[0]) : '0'} a ${rb.ci[1] > 0 ? betaText(rb.ci[1]) : '0'}</p>
+      <p class="hint">Con ${fmt(rb.points, 0)} tomas de ${fmt(rb.persons, 0)} personas: la parte del aumento de fatiga que queda a los +5, +15 y +30 min, r(t) = (F(t) − F_pre)/ΔF, ajustada a e^(−t/τ); β = 1/τ. Es una estimación independiente de la búsqueda: si las dos dan un β parecido, el resultado es más creíble.</p>`;
+  return `${panel('Laboratorio: condiciones dentro de cada persona', table, 'span-2')}
+    ${panel('Búsqueda del modelo en laboratorio (exploratoria)', `<div data-lab-search>${labSearchBody(state.labSearch?.key === key ? state.labSearch : null)}</div>`, 'span-2')}
+    ${panel('β por la curva de recuperación', recovery, 'span-2')}`;
+}
+
+/**
+ * Body of the laboratory search panel (src/stats/lab-analysis.js labModelSearch): waiting,
+ * progress, or the result with the model, its β and how sure it is. It proposes, never applies.
+ */
+export function labSearchBody(search) {
+  const footer = `<p class="hint">Exploratoria: compara a cada persona consigo misma, con validación dejando personas afuera y ${fmt(LAB_RULES.bootstrap, 0)} remuestreos por persona. Propone y no aplica: ${MODEL.id} no cambia. La confirmación se hace con un modelo mixto en R, desde los datos exportados.</p>`;
+  if (!search) return `<p class="hint">Preparando la búsqueda…</p>${footer}`;
+  if (search.error) return `<p class="board-empty">No se pudo hacer la búsqueda: ${esc(search.error)}</p>${footer}`;
+  if (!search.result) {
+    const [done, total] = search.progress ?? [0, 0];
+    return `<p class="hint">Buscando el mejor modelo: ${fmt(done, 0)} de ${fmt(total, 0)} modelos probados…</p>${footer}`;
+  }
+  const r = search.result;
+  const data = `${fmt(r.sessions, 0)} sesiones de ${fmt(r.persons, 0)} personas con al menos dos sesiones y serie por segundo · desenlace ${esc(OUTCOMES[r.outcome]?.short ?? r.outcome)}.`;
+  if (r.status === 'insufficient') return `<p><span class="zone zone-warning">! Datos insuficientes</span> ${data} Hacen falta al menos ${LAB_RULES.minPersons} personas con dos sesiones o más: faltan ${r.missing.persons} personas.</p>${footer}`;
+  const [zone, title, text] = SEARCH_STATUS[r.status];
+  const beta = r.beta
+    ? `<strong>β = ${betaText(r.beta.value)} (τ = ${fmt(1 / r.beta.value / 60, 1)} min)</strong> · IC 95 %: ${betaText(r.beta.ci[0])} a ${betaText(r.beta.ci[1])}`
+    : 'sin memoria (D0)';
+  const row = (m) => `<tr><th scope="row">${esc(m.label)}</th><td>${fmt(m.mse, 2)}</td></tr>`;
+  return `<p><span class="zone ${zone}"><strong>${title}</strong></span> ${text.replace('en las personas dejadas afuera', 'dentro de cada persona')}</p>
+    <p class="hint">${data}</p>
+    <div class="table-scroll"><table class="stats"><thead><tr><th>Resultado</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
+      <tr><th scope="row">${r.status === 'no-gain' ? (r.chosen.params ? 'Mejor modelo con memoria (no supera a D0)' : 'Modelo elegido') : 'Modelo propuesto'}</th><td>${esc(r.chosen.label)}</td></tr>
+      <tr><th scope="row">Velocidad de recuperación</th><td>${beta}</td></tr>
+      <tr><th scope="row">Ganancia frente a D0 (error dentro de cada persona)</th><td>${ci2(r.gain.delta, r.gain.ci, 2)}</td></tr>
+      <tr><th scope="row">Estabilidad</th><td>${fmt(100 * r.stability.share, 0)} % de ${fmt(r.stability.bootstrap, 0)} remuestreos eligen la misma memoria</td></tr>
+    </tbody></table></div>
+    <details class="latest-workdays"><summary>Ver los 5 mejores modelos</summary><table class="stats"><thead><tr><th>Modelo</th><th>Error (personas afuera)</th></tr></thead><tbody>${r.ranking.map(row).join('')}${r.ranking.some((m) => m.id === 'none') ? '' : row(r.d0)}</tbody></table></details>${footer}`;
 }
 
 // ------------------------------------------------------------------ automatic model search
@@ -417,7 +483,7 @@ export function reportFile(received, state, now = new Date()) {
   }
   report.dataset.sampling = sample.rule === 'first'
     ? { rule: 'first-valid-per-person', received: received.length, repeats: sample.repeats, notValid: sample.notValid, personsWithoutValid: sample.personsWithoutValid }
-    : { rule: 'all', received: received.length };
+    : { rule: sample.rule, received: received.length };
   const search = state.modelSearch;
   if (search?.result && search.key === searchKey(workdays, funcThreshold(state))) {
     report.results.modelSearch = search.result;
