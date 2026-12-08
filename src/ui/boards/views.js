@@ -231,8 +231,12 @@ export function renderAnalytics(root, received, state) {
   const sample = analyticsSample(received, state);
   const { workdays } = sample;
   const samplingSelect = `<label>Muestra <select data-filter="sampling">${Object.entries(SAMPLING_LABELS).map(([v, l]) => `<option value="${v}"${v === sample.rule ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const labButton = `<button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">${state.lab ? 'Salir de Laboratorio' : 'Laboratorio'}</button>`;
   if (!workdays.length) {
-    root.innerHTML = `<div class="board-filters">${samplingSelect}</div>${panel('Analítica', '<p class="board-empty">Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).</p>')}`;
+    const empty = state.lab
+      ? 'Todavía no hay sesiones de laboratorio. Se graban en la vista técnica, activando «Laboratorio» en Preparación. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
+      : 'Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).';
+    root.innerHTML = `<div class="board-filters">${labButton}${state.lab ? '' : samplingSelect}</div>${panel('Analítica', `<p class="board-empty">${empty}</p>`)}`;
     return;
   }
   const dose = state.dose;
@@ -272,7 +276,7 @@ export function renderAnalytics(root, received, state) {
   const pos = (v) => `${Math.min(100, (100 * v) / scaleMax)}%`;
   root.innerHTML = `
     <div class="board-filters">
-      <button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">Laboratorio</button>
+      ${labButton}
       ${state.lab ? '' : samplingSelect}
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
       <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>

@@ -716,3 +716,5 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .lab-timer-instruction { margin: 6px 0; font-size: 40px; font-weight: 700; line-height: 1.1; }
 .lab-timer[data-phase="waiting"] .lab-timer-instruction, .lab-timer[data-phase="done"] .lab-timer-instruction { font-size: 20px; }
 .lab-timer-detail { margin: 0; font-variant-numeric: tabular-nums; }
+/* The «Laboratorio» button of Analítica shows when it is on. */
+.btn[data-action="lab-toggle"][aria-pressed="true"] { border-color: var(--status-good); box-shadow: inset 0 0 0 1px var(--status-good); }
