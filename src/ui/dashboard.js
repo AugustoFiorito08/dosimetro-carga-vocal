@@ -451,6 +451,8 @@ function selectTab(index) {
   });
   if (tabs[index].key === 'score') score.refresh();
   boards.show(tabs[index].board ?? null);
+  // «Medir» or «Resultados» (odd/tasks/pantallas-voz-laboral.md, S6): the session buttons belong to measuring.
+  document.body.dataset.tabGroup = ['prep', 'live', 'close'].includes(tabs[index].key) ? 'measure' : 'results';
 }
 
 // ---------- workday form (codes, VAS, context events, save) ----------
@@ -975,6 +977,8 @@ function renderControls(session) {
   el.threshold.disabled = mode === MODES.MEASURING || mode === MODES.PAUSED;
   el.reference.disabled = !idle || session.profile === null;
   el.start.disabled = !idle || session.profile === null || (session.acousticCalibration === null && session.voiceReference === null);
+  // While a session runs, its buttons stay at hand in every tab.
+  document.body.toggleAttribute('data-measuring', mode === MODES.MEASURING || mode === MODES.PAUSED);
   el.pause.disabled = mode !== MODES.MEASURING;
   el.resume.disabled = mode !== MODES.PAUSED;
   el.finish.disabled = mode !== MODES.MEASURING && mode !== MODES.PAUSED;

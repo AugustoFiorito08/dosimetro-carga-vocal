@@ -21,4 +21,13 @@ describe('names of the screens and fields', () => {
   it('no teacher or school words outside the consent text', () => {
     for (const word of ['Vista docente', 'Vista técnica', 'Docente<input', 'Escuela<input', 'Aula<input', 'de la docente', 'como hablás en clase']) assert.ok(!outsideConsent.includes(word), word);
   });
+
+  it('the computer tabs are in two groups, Medir and Resultados (S6)', () => {
+    const bar = html.slice(html.indexOf('role="tablist"'), html.indexOf('</div>', html.indexOf('role="tablist"')));
+    assert.ok(bar.indexOf('>Medir<') < bar.indexOf('tab-btn-prep') && bar.indexOf('tab-btn-close') < bar.indexOf('>Resultados<') && bar.indexOf('>Resultados<') < bar.indexOf('tab-btn-score'));
+  });
+
+  it('the phone shows the saved data as a summary with «Seguir» and «Cambiar» (S6)', () => {
+    assert.match(html, /data-codes-summary[\s\S]*Seguir con estos datos[\s\S]*Cambiar mis datos/);
+  });
 });
