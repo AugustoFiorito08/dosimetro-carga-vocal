@@ -8,9 +8,10 @@ import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { validateCode } from '../../store/workday.js';
 import { comparisonText, nextTeacherStep, personalComparison } from './teacher-model.js';
+import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 
 const PREP_STEPS = [
-  ['codes', 'Datos'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
+  ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
   ['enrol', 'Tu voz'], ['reference', 'Voz habitual'], ['pre', 'Antes'],
 ];
 /** VAS of the protocol with the words of each end of the line (response sheet). */
@@ -83,7 +84,7 @@ export function createTeacherApp(deps) {
   const navButtons = [...root.querySelectorAll('[data-tab]')];
   const toastNode = $('t-toast');
   const ui = {
-    view: 'technical', tab: 'flow', codesConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
+    view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
   };
   const placeholders = new Map();
@@ -117,6 +118,25 @@ export function createTeacherApp(deps) {
   }
   q('[data-mirror="jr-activity"]').addEventListener('input', syncMode);
   syncMode();
+  // Today's work plan (odd/tasks/pantallas-voz-laboral.md, S4): from the saved schedule, saved back.
+  const planBody = q('[data-plan-body]');
+  const plan = { draft: null, loading: false };
+  const localToday = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  function showPlan(day) {
+    plan.draft = day;
+    planBody.innerHTML = planFormHtml(day);
+  }
+  async function loadPlan() {
+    plan.loading = true;
+    try {
+      showPlan(planForToday(await deps.schedules.list($('jr-participant').value.trim()).catch(() => []), localToday()));
+    } finally {
+      plan.loading = false;
+    }
+  }
   const codesValid = () => {
     try {
       for (const id of ['jr-participant', 'jr-school', 'jr-classroom']) validateCode(id, $(id).value.trim());
@@ -228,7 +248,35 @@ export function createTeacherApp(deps) {
     codes: () => {
       if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.', 'error');
       ui.codesConfirmed = true;
+      plan.draft = null; // reload the plan of this participant
     },
+    'plan-add': () => {
+      const day = readPlanForm(planBody);
+      const from = day.breaks.at(-1)?.end ?? day.start;
+      day.breaks.push({ start: from, end: from, type: 'recreo' });
+      showPlan(day);
+    },
+    'plan-remove': (target) => {
+      const day = readPlanForm(planBody);
+      day.breaks.splice(Number(target.dataset.index), 1);
+      showPlan(day);
+    },
+    plan: () => run(async () => {
+      const day = readPlanForm(planBody);
+      const code = $('jr-participant').value.trim();
+      try {
+        await deps.schedules.save(code, scheduleWithToday(await deps.schedules.list(code), localToday(), day));
+      } catch (error) {
+        toast(error instanceof RangeError
+          ? 'Revisá el horario: el trabajo y cada pausa tienen que terminar después de empezar, y las pausas ir dentro del horario, en orden y sin superponerse.'
+          : `No se pudo guardar el horario: ${error.message}`, 'error');
+        return false;
+      }
+      plan.draft = day;
+      ui.planConfirmed = true;
+      deps.schedules.onSaved?.();
+      return true;
+    }, 'Horario guardado.'),
     connect: () => run(actions.connectMicrophone, 'Micrófono conectado.'),
     ambient: () => run(actions.calibrateAmbient, 'Listo: silencio medido.'),
     enrol: () => run(actions.enrollSpeaker, enrolResult),
@@ -279,7 +327,7 @@ export function createTeacherApp(deps) {
   root.addEventListener('click', (event) => {
     const target = event.target.closest('button');
     if (!target || !root.contains(target)) return;
-    if (target.dataset.action) handlers[target.dataset.action]?.();
+    if (target.dataset.action) handlers[target.dataset.action]?.(target);
     else if (target.dataset.click) $(target.dataset.click).click();
     else if (target.dataset.go) selectTab(target.dataset.go);
     else if (target.dataset.tab) selectTab(target.dataset.tab);
@@ -348,6 +396,7 @@ export function createTeacherApp(deps) {
   function flowState(session) {
     return {
       codesOk: ui.codesConfirmed,
+      planOk: ui.planConfirmed || $('lab-mode').checked, // the laboratory session has its own timing
       connected: Boolean(session),
       ambientDone: session?.noiseFloorRms != null,
       enrolled: Boolean(session?.profile) && (!lowProfile(session) || ui.enrolAccepted),
@@ -543,6 +592,7 @@ export function createTeacherApp(deps) {
     setText($('t-sub'), step === 'live' ? 'Dosimetría en curso' : 'Dosimetría vocal');
     renderSteps(step);
     renderProgress(session);
+    if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);

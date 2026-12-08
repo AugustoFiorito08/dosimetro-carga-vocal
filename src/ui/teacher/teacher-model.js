@@ -13,16 +13,17 @@ const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol'
 /**
  * Screen the teacher should be on: the first missing preparation step, then the live panel,
  * POST (finished, not saved) and the summary (saved).
- * @param {{ codesOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
+ * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
  *   recordCount: number, saved: boolean }} s
- * @returns {'codes' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
+ * @returns {'codes' | 'plan' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
  */
 export function nextTeacherStep(s) {
   if (s.mode === MODES.MEASURING || s.mode === MODES.PAUSED) return 'live';
   if (TASK_SCREEN[s.mode]) return TASK_SCREEN[s.mode];
   if (s.recordCount > 0) return s.saved ? 'summary' : 'post';
   if (!s.codesOk) return 'codes';
+  if (!s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
   if (!s.connected) return 'microphone';
   if (!s.ambientDone) return 'ambient';
   if (!s.enrolled) return 'enrol';

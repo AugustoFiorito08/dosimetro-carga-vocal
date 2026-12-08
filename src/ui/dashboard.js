@@ -1153,6 +1153,11 @@ function render() {
 teacher = createTeacherApp({
   root: $('teacher-app'),
   $,
+  schedules: {
+    list: (code) => scheduleStore.list(code),
+    save: (code, schedule) => scheduleStore.save(code, schedule),
+    onSaved: () => showScorePreview(),
+  },
   actions: {
     connectMicrophone, calibrateAmbient, enrollSpeaker, takeReference, startSession,
     pauseSession, resumeSession, finishSession, saveWorkday,

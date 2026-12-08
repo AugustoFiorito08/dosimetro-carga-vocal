@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { MIN_HISTORY, comparisonText, nextTeacherStep, personalComparison } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
-  codesOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
+  codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
   preDone: true, mode: 'idle', recordCount: 0, saved: false,
 };
 
@@ -14,6 +14,7 @@ describe('next step of the guided flow', () => {
   it('walks the preparation in order', () => {
     const steps = [
       [{ codesOk: false }, 'codes'],
+      [{ planOk: false }, 'plan'],
       [{ connected: false }, 'microphone'],
       [{ ambientDone: false }, 'ambient'],
       [{ enrolled: false }, 'enrol'],
