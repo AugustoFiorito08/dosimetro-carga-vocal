@@ -17,7 +17,7 @@ Branch: feat/pantallas-voz-laboral, then one branch per stage · Delivery: one P
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | inline | done (naming test; browser: Celular at 375 px) | see commit |
-| T2 | S2, S3 | inline | pending | |
+| T2 | S2, S3 | inline | done (work-activity, schema-sql; browser: phone codes screen) | see L3 |
 | T3 | S4, S5 | inline | pending | |
 | T4 | S6 | inline | pending | |
 
@@ -27,3 +27,4 @@ Route evidence: sequential stages on shared files (index.html, teacher-app.js, d
 
 - **L1** (2026-12-08, user): «vamos a mejorar las pantallas Vista tecnica (pc/notebook) y Vista docente (celular). Lo que necesito lograr es simplicidad y usabilidad. El dosimetro es usando el celular, entonces Vista docente debería dejar de llamarse docente, porque mi intensión es medir cualquier tipo de trabajo que use la voz para su desarrollo de trabajo diario. Entonces, lo que si debemos tener es en cuenta, que vamos a tener uno que es Laboratorio y otro para Campo (donde voy a medir dosimetrias de voz en distintas actividades). Para determinar la dosis lo que si deben tener todas es horario inicio trabajo, horario fin y pausas (recreos, refrigerio, aseo, necesidades fisiológicas, desayuno, almuerzo, merienda, cena, otros) porque este es uno de los principales requisitos para obtener la dosis laboral. Bueno, mejoremos todas las pantallas, deben ser muy intuitivas y fáciles de navegar.»
 - **L2** (2026-12-08, user answers): pauses «Cuenta todo»; recording «Plan antes y ajuste en vivo (Recomendado)»; activity «Lista cerrada + Otra (Recomendado)»; names «Celular / Computadora (Recomendado)».
+- **L3** (2026-12-08): T1 merged? No: PR #40 opened, not merged (the user said «subila y seguí»). T2 on branch feat/actividad-y-modo, stacked on T1: `work` {activity, other} validated in the record, sync schema, upload, remote read-back and `workdays.work` (named CHECK with every key required, «otra» needs 1-40 characters; tests per invalid case); both views ask the activity (technical «Trabajo», phone «Tu trabajo» + «¿Cuál?»), the phone chooses Campo or Laboratorio (drives the technical lab mode) and shows the condition only for the laboratory; the lab timer is adopted into the phone's live screen; the codes step requires the activity. Analítica «Trabajo» filter (field only), CSV columns work_activity, work_other, protocol_mode, lab_condition, report dataset.sampling.activity. Note for T3: the current «Pausar» stops the measurement (frames are not stepped while PAUSED), which contradicts S5 «Cuenta todo»: the new «Estoy en pausa» must only mark the pause and keep measuring. Suite 818/818.

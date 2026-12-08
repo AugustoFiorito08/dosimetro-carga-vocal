@@ -92,16 +92,36 @@ export function createTeacherApp(deps) {
   // ---------- codes and VAS mirror the technical view's fields ----------
   for (const input of root.querySelectorAll('[data-mirror]')) {
     const original = $(input.dataset.mirror);
+    if (input.tagName === 'SELECT') input.replaceChildren(...[...original.options].map((o) => new Option(o.text, o.value)));
     input.value = original.value;
     input.addEventListener('input', () => {
       original.value = input.value.trim();
       original.dispatchEvent(new Event('change'));
     });
   }
+  // Campo or Laboratorio (odd/tasks/pantallas-voz-laboral.md, S2): the phone drives the lab mode of the
+  // technical view, and shows the condition only for the laboratory; «Otra» asks for the job's word.
+  const modeRadios = [...root.querySelectorAll('input[name="t-mode"]')];
+  const syncMode = () => {
+    const lab = $('lab-mode').checked;
+    for (const r of modeRadios) r.checked = r.value === (lab ? 'lab' : 'field');
+    q('[data-lab-only]').hidden = !lab;
+    q('[data-activity-other]').hidden = $('jr-activity').value !== 'otra';
+  };
+  for (const r of modeRadios) {
+    r.addEventListener('change', () => {
+      $('lab-mode').checked = r.value === 'lab';
+      $('lab-mode').dispatchEvent(new Event('change'));
+      syncMode();
+    });
+  }
+  q('[data-mirror="jr-activity"]').addEventListener('input', syncMode);
+  syncMode();
   const codesValid = () => {
     try {
       for (const id of ['jr-participant', 'jr-school', 'jr-classroom']) validateCode(id, $(id).value.trim());
-      return true;
+      const activity = $('jr-activity').value;
+      return Boolean(activity) && (activity !== 'otra' || Boolean($('jr-activity-other').value.trim()));
     } catch {
       return false;
     }
@@ -206,7 +226,7 @@ export function createTeacherApp(deps) {
   };
   const handlers = {
     codes: () => {
-      if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos: letras, números, «.», «-» o «_», sin espacios.', 'error');
+      if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.', 'error');
       ui.codesConfirmed = true;
     },
     connect: () => run(actions.connectMicrophone, 'Micrófono conectado.'),

@@ -135,6 +135,17 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await db.query(`delete from public.workdays where sync_key = 'KL'`); // keep the counts of the later tests
   });
 
+  it('the workday keeps the job activity, from a closed list or «Otra» with a word (odd/tasks/pantallas-voz-laboral.md)', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      await submit(tx, workday('KW1', 'P1', 'E1', { work: { activity: 'otra', other: 'guía' } }));
+      assert.deepEqual((await rows(tx, `select work from public.workdays where sync_key = 'KW1'`))[0].work, { activity: 'otra', other: 'guía' });
+    });
+    for (const [i, work] of [{ activity: 'piloto' }, { activity: 'otra' }, { activity: 'canto', other: 'coro' }, {}, { activity: 'canto', x: 1 }].entries()) {
+      await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KW2${i}`, 'P1', 'E1', { work }))), code('23514'), JSON.stringify(work));
+    }
+    await db.query(`delete from public.workdays where sync_key = 'KW1'`); // keep the counts of the later tests
+  });
+
   it('a re-sent workday replaces its rows and keeps the recovery points', async () => {
     await as(db, USERS.t1, async (tx) => {
       await submit(tx, workday('KR', 'P1', 'E1'));

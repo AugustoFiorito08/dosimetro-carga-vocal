@@ -42,6 +42,7 @@ import { replayFrames } from '../stats/frame-recompute.js';
 import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
+import { WORK_ACTIVITIES } from '../store/work-activity.js';
 
 const CATEGORY_LABELS = {
   fonacion_atribuida: 'Fonación atribuida',
@@ -452,7 +453,19 @@ function selectTab(index) {
 }
 
 // ---------- workday form (codes, VAS, context events, save) ----------
-const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom'];
+// Job activity (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, «Otra» asks for a word.
+$('jr-activity').append(new Option('Elegí tu trabajo…', ''), ...Object.entries(WORK_ACTIVITIES).map(([id, label]) => new Option(label, id)));
+const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-activity-other'];
+const refreshActivity = () => { $('jr-activity-other-wrap').hidden = $('jr-activity').value !== 'otra'; };
+$('jr-activity').addEventListener('change', refreshActivity);
+/** The job activity chosen, or null when none (or «Otra» without its word). */
+function currentWork() {
+  const activity = $('jr-activity').value;
+  if (!activity) return null;
+  if (activity !== 'otra') return { activity };
+  const other = $('jr-activity-other').value.trim().slice(0, 40);
+  return other ? { activity, other } : null;
+}
 let workdayEvents = [];
 let workdaySaved = false;
 for (const id of WORKDAY_FIELDS) {
@@ -461,6 +474,7 @@ for (const id of WORKDAY_FIELDS) {
     try { localStorage.setItem(`dosimetro.${id}`, $(id).value.trim()); } catch { /* storage unavailable */ }
   });
 }
+refreshActivity();
 const vasValue = (id) => {
   const raw = $(id).value.trim();
   if (raw === '') return null;
@@ -492,6 +506,7 @@ function currentWorkday({ lenient = false } = {}) {
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
     ...(labProtocol() ? { protocol: labProtocol() } : {}),
+    ...(currentWork() ? { work: currentWork() } : {}),
     events: [...workdayEvents, ...detectEvents(scoreSeries)].sort((a, b) => a.t - b.t),
     assessment: assessment.forWorkday(),
   };
@@ -1107,6 +1122,7 @@ function labBeep(phase) {
 }
 function renderLab(session) {
   const measuring = session?.mode === MODES.MEASURING || session?.mode === MODES.PAUSED;
+  $('lab-timer').hidden = !$('lab-mode').checked; // also when the phone view holds it
   $('lab-mode').disabled = measuring; // the condition is fixed while the session runs
   $('lab-condition').disabled = measuring || !$('lab-mode').checked;
   const lab = labProtocol();
@@ -1148,7 +1164,7 @@ teacher = createTeacherApp({
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
   getInterruption: () => manager.interruption,
   scoreSeries,
-  adopt: { score: $('tab-score'), 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel') },
+  adopt: { score: $('tab-score'), 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer') },
   boards,
   repository: workdayRepository,
   outbox,

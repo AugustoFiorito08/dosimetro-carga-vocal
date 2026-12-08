@@ -27,6 +27,7 @@ import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
 import { SEARCH_RULES } from '../../stats/model-search.js';
 import { firstValidPerPerson } from '../../stats/analysis-sample.js';
+import { WORK_ACTIVITIES } from '../../store/work-activity.js';
 import { LAB_OUTCOMES, LAB_RULES, conditionComparison, isLabSession, labSessions, recoveryBeta } from '../../stats/lab-analysis.js';
 import { LAB_CONDITIONS } from '../../lab/lab-protocol.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
@@ -231,12 +232,14 @@ export function renderAnalytics(root, received, state) {
   const sample = analyticsSample(received, state);
   const { workdays } = sample;
   const samplingSelect = `<label>Muestra <select data-filter="sampling">${Object.entries(SAMPLING_LABELS).map(([v, l]) => `<option value="${v}"${v === sample.rule ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const activities = Object.keys(WORK_ACTIVITIES).filter((a) => received.some((w) => w.work?.activity === a));
+  const activitySelect = activities.length ? `<label>Trabajo <select data-filter="activity"><option value="">Todos</option>${activities.map((a) => `<option value="${a}"${a === state.activity ? ' selected' : ''}>${esc(WORK_ACTIVITIES[a])}</option>`).join('')}</select></label>` : '';
   const labButton = `<button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">${state.lab ? 'Salir de Laboratorio' : 'Laboratorio'}</button>`;
   if (!workdays.length) {
     const empty = state.lab
       ? 'Todavía no hay sesiones de laboratorio. Se graban en la vista Computadora, activando «Laboratorio» en Preparación. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
       : 'Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).';
-    root.innerHTML = `<div class="board-filters">${labButton}${state.lab ? '' : samplingSelect}</div>${panel('Analítica', `<p class="board-empty">${empty}</p>`)}`;
+    root.innerHTML = `<div class="board-filters">${labButton}${state.lab ? '' : samplingSelect + activitySelect}</div>${panel('Analítica', `<p class="board-empty">${empty}</p>`)}`;
     return;
   }
   const dose = state.dose;
@@ -277,7 +280,7 @@ export function renderAnalytics(root, received, state) {
   root.innerHTML = `
     <div class="board-filters">
       ${labButton}
-      ${state.lab ? '' : samplingSelect}
+      ${state.lab ? '' : samplingSelect + activitySelect}
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
       <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
@@ -342,7 +345,8 @@ const SAMPLING_LABELS = Object.freeze({ first: 'Una jornada por persona (la prim
 export function analyticsSample(received, state) {
   // «Laboratorio»: every laboratory session (each person repeats on purpose, one per condition).
   if (state.lab) return { rule: 'lab', workdays: labSessions(received), repeats: 0, notValid: 0, personsWithoutValid: 0 };
-  const field = received.filter((w) => !isLabSession(w)); // the field analysis leaves the laboratory out
+  // The field analysis leaves the laboratory out, and keeps only the job activity chosen, if any.
+  const field = received.filter((w) => !isLabSession(w) && (!state.activity || w.work?.activity === state.activity));
   if (state.sampling === 'all') return { rule: 'all', workdays: field, repeats: 0, notValid: 0, personsWithoutValid: 0 };
   return { rule: 'first', ...firstValidPerPerson(field) };
 }
@@ -488,6 +492,7 @@ export function reportFile(received, state, now = new Date()) {
   report.dataset.sampling = sample.rule === 'first'
     ? { rule: 'first-valid-per-person', received: received.length, repeats: sample.repeats, notValid: sample.notValid, personsWithoutValid: sample.personsWithoutValid }
     : { rule: sample.rule, received: received.length };
+  report.dataset.sampling.activity = state.lab ? null : state.activity || null;
   const search = state.modelSearch;
   if (search?.result && search.key === searchKey(workdays, funcThreshold(state))) {
     report.results.modelSearch = search.result;
@@ -734,7 +739,8 @@ export function summariesCsv(workdays) {
     'd_0', 'd_l', 'd_p', 'd_e', 'd_s', 'd_d', 'd_t', 'd_c', 'hMax', 'f0_p50', 'level_p50', 'units', 'fatigue_pre', 'fatigue_post', 'source', 'algorithmVersion', 'own_voice_ref_dbfs',
     'recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f', 'recovery_horizon_min',
     'effort_borg_pre', 'effort_borg_post', 'dryness_pre', 'dryness_post', 'discomfort_pre', 'discomfort_post',
-    'own_voice_daily_dbfs', 'own_voice_baseline_dbfs', 'own_voice_daily_minus_baseline_db'];
+    'own_voice_daily_dbfs', 'own_voice_baseline_dbfs', 'own_voice_daily_minus_baseline_db',
+    'work_activity', 'work_other', 'protocol_mode', 'lab_condition'];
   const cell = (v) => (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : /[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
   const rows = workdays.map((w) => [w, recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] })]).map(([w, r]) => [w.id, w.participantId, w.schoolId, w.classroom, w.date, w.durationS, w.phonationS, w.validRatio,
     w.doses.none, w.doses.linear, w.doses.power, w.doses.exponential, w.doses.saturating, w.doses.distance, w.doses.time, w.doses.cycle,
@@ -742,6 +748,7 @@ export function summariesCsv(workdays) {
     (w.fatigue.recovery ?? []).length, r.t50Min, r.t90Min, r.aucF, r.horizonMin,
     w.assessment?.effortBorg?.pre, w.assessment?.effortBorg?.post, w.assessment?.vas?.dryness?.pre, w.assessment?.vas?.dryness?.post,
     w.assessment?.vas?.discomfort?.pre, w.assessment?.vas?.discomfort?.post,
-    w.ownVoiceRef?.p50Dbfs, w.ownVoiceBaseline?.levelDbfs, (w.ownVoiceRef?.p50Dbfs ?? NaN) - (w.ownVoiceBaseline?.levelDbfs ?? NaN)].map(cell).join(','));
+    w.ownVoiceRef?.p50Dbfs, w.ownVoiceBaseline?.levelDbfs, (w.ownVoiceRef?.p50Dbfs ?? NaN) - (w.ownVoiceBaseline?.levelDbfs ?? NaN),
+    w.work?.activity, w.work?.other, w.protocol?.mode ?? 'field', w.protocol?.condition].map(cell).join(','));
   return [cols.join(','), ...rows].join('\r\n') + '\r\n';
 }

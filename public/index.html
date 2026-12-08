@@ -65,6 +65,14 @@
           <label class="t-field">Participante<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
           <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
           <label class="t-field">Sector<input data-mirror="jr-classroom" type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" /></label>
+          <label class="t-field">Tu trabajo<select data-mirror="jr-activity"></select></label>
+          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" /></label>
+          <fieldset class="t-field t-mode">
+            <legend>Tipo de medición</legend>
+            <label><input type="radio" name="t-mode" value="field" checked /> Campo: mi jornada de trabajo</label>
+            <label><input type="radio" name="t-mode" value="lab" /> Laboratorio: estudio de lectura</label>
+          </fieldset>
+          <label class="t-field" data-lab-only hidden>Condición<select data-mirror="lab-condition"></select></label>
           <button type="button" class="t-btn" data-action="codes">Continuar</button>
         </section>
 
@@ -160,6 +168,7 @@
         </section>
 
         <section class="t-screen" data-screen="live" aria-labelledby="t-live-title">
+          <div data-slot="lab-timer"></div>
           <div class="t-hero">
             <h2 id="t-live-title">Dosimetría en curso</h2>
             <p class="t-hero-clock" id="t-live-clock">00:00:00</p>
@@ -341,6 +350,8 @@
               <label>Participante<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
               <label>Lugar de trabajo<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
               <label>Sector<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>Trabajo<select id="jr-activity"></select></label>
+              <label id="jr-activity-other-wrap" hidden>¿Cuál?<input id="jr-activity-other" type="text" maxlength="40" autocomplete="off" /></label>
             </div>
             <p class="hint">Usá códigos, nunca nombres: el registro es seudónimo.</p>
             </li>

@@ -718,3 +718,6 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .lab-timer-detail { margin: 0; font-variant-numeric: tabular-nums; }
 /* The «Laboratorio» button of Analítica shows when it is on. */
 .btn[data-action="lab-toggle"][aria-pressed="true"] { border-color: var(--status-good); box-shadow: inset 0 0 0 1px var(--status-good); }
+.t-mode { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.t-mode legend { font-weight: 600; margin-bottom: 4px; }
+.t-mode label { display: flex; gap: 8px; align-items: center; font-weight: 400; }

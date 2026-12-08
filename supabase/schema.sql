@@ -108,6 +108,20 @@ alter table public.workdays add constraint workdays_protocol_check
   check (protocol is null or (jsonb_typeof(protocol) = 'object' and protocol ?& array['mode', 'condition']
     and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D')
     and (protocol - 'mode' - 'condition') = '{}'::jsonb));
+-- Job activity of the person measured (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, or
+-- «otra» with a word of 1-40 characters. Every key is required where it applies (a missing key
+-- would make the comparisons null, and a null CHECK passes).
+alter table public.workdays add column if not exists work jsonb;
+alter table public.workdays drop constraint if exists workdays_work_check;
+alter table public.workdays add constraint workdays_work_check
+  check (work is null or (jsonb_typeof(work) = 'object' and work ? 'activity'
+    and work ->> 'activity' in ('docente_inicial', 'docente_primaria', 'docente_secundaria', 'docente_universitaria',
+      'call_center', 'ventas_atencion', 'locucion_medios', 'canto', 'salud', 'otra')
+    and (work - 'activity' - 'other') = '{}'::jsonb
+    and case when work ->> 'activity' = 'otra'
+      then work ? 'other' and jsonb_typeof(work -> 'other') = 'string'
+        and char_length(btrim(work ->> 'other')) between 1 and 40
+      else not (work ? 'other') end));
 create index if not exists workdays_participant on public.workdays (participant_id, work_date);
 create index if not exists workdays_school on public.workdays (school_id, work_date);
 
@@ -358,7 +372,7 @@ declare
   my_school text;
   owner text;
   allowed constant text[] := array['syncKey', 'workdayId', 'participantId', 'schoolId', 'classroom', 'date',
-    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'ownVoiceBaseline', 'capture', 'protocol'];
+    'startedAt', 'durationS', 'deviceId', 'appVersion', 'algorithmVersion', 'checkpointStatus', 'ownVoiceRef', 'ownVoiceBaseline', 'capture', 'protocol', 'work'];
   bad_key text;
   el jsonb;
   n integer := 0;
@@ -404,12 +418,12 @@ begin
 
   insert into public.workdays as x (
     sync_key, workday_id, participant_id, school_id, classroom, work_date, started_at, duration_s,
-    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, own_voice_baseline, capture, protocol
+    device_id, app_version, algorithm_version, checkpoint_status, own_voice_ref, own_voice_baseline, capture, protocol, work
   ) values (
     key, w ->> 'workdayId', me, my_school, w ->> 'classroom', (w ->> 'date')::date,
     (w ->> 'startedAt')::timestamptz, (w ->> 'durationS')::double precision, w ->> 'deviceId',
     w ->> 'appVersion', w ->> 'algorithmVersion', w ->> 'checkpointStatus', w -> 'ownVoiceRef',
-    w -> 'ownVoiceBaseline', w -> 'capture', w -> 'protocol'
+    w -> 'ownVoiceBaseline', w -> 'capture', w -> 'protocol', w -> 'work'
   )
   on conflict (sync_key) do update set
     workday_id = excluded.workday_id,
@@ -425,6 +439,7 @@ begin
     own_voice_baseline = excluded.own_voice_baseline,
     capture = excluded.capture,
     protocol = excluded.protocol,
+    work = excluded.work,
     updated_at = now()
   where x.participant_id = me; -- a concurrent claim of the same key by another teacher changes nothing
   if not found then

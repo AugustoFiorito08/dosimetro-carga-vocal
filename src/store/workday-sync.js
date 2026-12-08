@@ -3,6 +3,7 @@
 // envelope and their validation, usable on both ends (the browser builds, the backend
 // checks). The envelope is the JSON export one (vd-des-workdays/1), so a manual export and
 // a sync carry the same format and either can be loaded the same way.
+import { MAX_OTHER_CHARS, WORK_ACTIVITIES } from './work-activity.js';
 import { BORG_VALUES, MAX_DERIVED_VALUES } from './voice-assessment.js';
 import { RECOVERY_SLOTS } from './recovery.js';
 import { MAX_SERIES_SECONDS } from './second-series.js';
@@ -28,7 +29,7 @@ export const SYNC_FIELDS = Object.freeze([
   'schema', 'id', 'sessionUuid', 'deviceId',
   'participantId', 'schoolId', 'classroom',
   'date', 'startedAt', 'durationS', 'phonationS', 'validRatio',
-  'doses', 'hMax', 'f0', 'level', 'units', 'ownVoiceRefDbfs', 'ownVoiceRef', 'ownVoiceBaseline', 'capture', 'protocol',
+  'doses', 'hMax', 'f0', 'level', 'units', 'ownVoiceRefDbfs', 'ownVoiceRef', 'ownVoiceBaseline', 'capture', 'protocol', 'work',
   'timeline', 'perSecond', 'events', 'fatigue', 'assessment',
   'algorithmVersion', 'source', 'checkpoint',
 ]);
@@ -167,6 +168,12 @@ export const WORKDAY_SYNC_JSON_SCHEMA = Object.freeze({
     level: percentiles,
     units: { enum: ['calibrated', 'normalized', 'relative'] },
     ownVoiceRefDbfs: numberOrNull,
+    work: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['activity'],
+      properties: { activity: { enum: Object.keys(WORK_ACTIVITIES) }, other: { type: 'string', minLength: 1, maxLength: MAX_OTHER_CHARS } },
+    },
     protocol: {
       type: 'object',
       additionalProperties: false,
