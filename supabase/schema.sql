@@ -838,18 +838,20 @@ begin
     return false;
   end if;
   for k, d in select key, value from jsonb_each(days) loop
-    if k <> all (array['mon', 'tue', 'wed', 'thu', 'fri']) then
+    if k <> all (array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) then
       return false;
     end if;
     continue when jsonb_typeof(d) = 'null';
     if jsonb_typeof(d) <> 'object' or coalesce(d ->> 'start', '') !~ hhmm or coalesce(d ->> 'end', '') !~ hhmm
        or (d ->> 'end') <= (d ->> 'start') or jsonb_typeof(coalesce(d -> 'breaks', '[]'::jsonb)) <> 'array'
-       or jsonb_array_length(coalesce(d -> 'breaks', '[]'::jsonb)) > 8 then
+       or jsonb_array_length(coalesce(d -> 'breaks', '[]'::jsonb)) > 12 then
       return false;
     end if;
     for b in select value from jsonb_array_elements(coalesce(d -> 'breaks', '[]'::jsonb)) loop
       if coalesce(b ->> 'start', '') !~ hhmm or coalesce(b ->> 'end', '') !~ hhmm or (b ->> 'end') <= (b ->> 'start')
-         or (b ->> 'start') < (d ->> 'start') or (b ->> 'end') > (d ->> 'end') then
+         or (b ->> 'start') < (d ->> 'start') or (b ->> 'end') > (d ->> 'end')
+         or (b ? 'type' and coalesce(b ->> 'type', '') <> all (array['recreo', 'refrigerio', 'aseo', 'necesidades',
+           'desayuno', 'almuerzo', 'merienda', 'cena', 'otra'])) then
         return false;
       end if;
     end loop;

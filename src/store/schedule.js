@@ -1,11 +1,26 @@
-// Weekly schedule of a teacher (odd/tasks/horario-semanal.md, T1, S1, S3): for each weekday from
-// Monday to Friday, the start and end of the workday and its breaks, in local time (HH:MM), or null
-// for a day without classes. A schedule is valid from a date; a new one replaces it from its own
+// Weekly work schedule (odd/tasks/horario-semanal.md, T1, S1, S3; odd/tasks/pantallas-voz-laboral.md,
+// S4): for each day of the week, Saturday and Sunday included, the start and end of work and its
+// pauses (each one may say its type: recreo, almuerzo, …), in local time (HH:MM), or null for a day
+// without work. A schedule is valid from a date; a new one replaces it from its own
 // date on, and older workdays keep the previous one. Each workday uses the day of its weekday.
 // Declared data, like the questionnaires: no computation reads it but the workday bar of the score.
 
-export const WEEKDAYS = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri']);
-export const MAX_BREAKS = 8;
+export const WEEKDAYS = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+/** Monday to Friday: what «todos los días iguales» copies. */
+export const WORKWEEK = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri']);
+export const MAX_BREAKS = 12;
+/** Types of pause (odd/tasks/pantallas-voz-laboral.md, S4). */
+export const PAUSE_TYPES = Object.freeze({
+  recreo: 'Recreo',
+  refrigerio: 'Refrigerio',
+  aseo: 'Aseo',
+  necesidades: 'Necesidades fisiológicas',
+  desayuno: 'Desayuno',
+  almuerzo: 'Almuerzo',
+  merienda: 'Merienda',
+  cena: 'Cena',
+  otra: 'Otra',
+});
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -33,7 +48,8 @@ export function validateDay(day, name = 'day') {
       throw new RangeError(`${name}.breaks[${i}] must be inside the workday, in order and apart from the others`);
     }
     previousEnd = minutesOf(be);
-    return { start: bs, end: be };
+    if (b.type !== undefined && !Object.hasOwn(PAUSE_TYPES, b.type)) throw new RangeError(`${name}.breaks[${i}].type must be one of ${Object.keys(PAUSE_TYPES).join(', ')}`);
+    return b.type === undefined ? { start: bs, end: be } : { start: bs, end: be, type: b.type };
   });
   return { start, end, breaks: out };
 }
@@ -42,21 +58,21 @@ export function validateDay(day, name = 'day') {
 export function validateSchedule(schedule) {
   if (typeof schedule?.validFrom !== 'string' || !DATE.test(schedule.validFrom)) throw new RangeError('validFrom must be a date YYYY-MM-DD');
   const unknown = Object.keys(schedule.days ?? {}).find((d) => !WEEKDAYS.includes(d));
-  if (unknown) throw new RangeError(`unknown weekday "${unknown}" (Monday to Friday only)`);
+  if (unknown) throw new RangeError(`unknown weekday "${unknown}"`);
   const days = Object.fromEntries(WEEKDAYS.map((d) => [d, validateDay(schedule.days?.[d], d)]));
   return { validFrom: schedule.validFrom, days };
 }
 
-/** One day copied to the five weekdays ("todos los días iguales"). */
+/** One day copied from Monday to Friday ("todos los días iguales"); the weekend without work. */
 export function sameEveryDay(day) {
-  return Object.fromEntries(WEEKDAYS.map((d) => [d, day === null ? null : structuredClone(day)]));
+  return Object.fromEntries(WEEKDAYS.map((d) => [d, day === null || !WORKWEEK.includes(d) ? null : structuredClone(day)]));
 }
 
-/** Weekday key of a date YYYY-MM-DD ('mon'..'fri'), or null on a weekend. */
+/** Day key of a date YYYY-MM-DD ('mon'..'sun'). */
 export function weekdayOf(date) {
   const [y, m, d] = date.split('-').map(Number);
   const js = new Date(y, m - 1, d).getDay(); // 0 Sunday .. 6 Saturday
-  return js >= 1 && js <= 5 ? WEEKDAYS[js - 1] : null;
+  return WEEKDAYS[(js + 6) % 7];
 }
 
 /** The day of the schedule valid on `date` (the latest validFrom not after it), or null. */
@@ -80,7 +96,7 @@ export function segmentsOf(day, date, startDate) {
   let cursor = day.start;
   for (const b of day.breaks) {
     out.push({ kind: 'class', from: at(cursor), to: at(b.start) });
-    out.push({ kind: 'break', from: at(b.start), to: at(b.end) });
+    out.push({ kind: 'break', from: at(b.start), to: at(b.end), ...(b.type ? { type: b.type } : {}) });
     cursor = b.end;
   }
   out.push({ kind: 'class', from: at(cursor), to: at(day.end) });

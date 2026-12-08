@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { WEEKDAYS, sameEveryDay, scheduleFor, segmentsOf, validateSchedule, weekdayOf } from '../src/store/schedule.js';
+import { PAUSE_TYPES, WEEKDAYS, WORKWEEK, sameEveryDay, scheduleFor, segmentsOf, validateSchedule, weekdayOf } from '../src/store/schedule.js';
 
 const day = (start, end, breaks = []) => ({ start, end, breaks: breaks.map(([s, e]) => ({ start: s, end: e })) });
 const MON = day('08:00', '12:00', [['10:00', '10:15']]);
@@ -23,17 +23,36 @@ describe('weekly schedule', () => {
       { mon: day('08:00', '12:00', [['10:00', '10:30'], ['10:20', '10:40']]) },
       { mon: day('08:00', '12:00', [['11:00', '11:10'], ['10:00', '10:10']]) },
       { mon: day('08:00', '12:00', [['10:00', '10:00']]) },
-      { sat: day('08:00', '12:00') },
+      { xyz: day('08:00', '12:00') },
+      { mon: { start: '08:00', end: '12:00', breaks: [{ start: '10:00', end: '10:15', type: 'siesta' }] } },
     ];
     for (const days of bad) assert.throws(() => validateSchedule({ validFrom: '2026-11-30', days }), RangeError, JSON.stringify(days));
     assert.throws(() => validateSchedule({ validFrom: '30/11/2026', days: { mon: MON } }), RangeError);
-    assert.throws(() => validateSchedule({ validFrom: '2026-11-30', days: { mon: day('08:00', '18:00', Array.from({ length: 9 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:10`])) } }), RangeError, 'at most 8 breaks');
+    assert.throws(() => validateSchedule({ validFrom: '2026-11-30', days: { mon: day('04:00', '23:00', Array.from({ length: 13 }, (_, i) => [`${String(5 + i).padStart(2, '0')}:00`, `${String(5 + i).padStart(2, '0')}:10`])) } }), RangeError, 'at most 12 breaks');
   });
 
-  it('the same every day copies one day to the five', () => {
+  it('every day of the week, Saturday and Sunday included (odd/tasks/pantallas-voz-laboral.md, S4)', () => {
+    assert.deepEqual(WEEKDAYS, ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+    const s = validateSchedule({ validFrom: '2026-12-07', days: { sat: day('09:00', '13:00'), sun: null } });
+    assert.equal(s.days.sat.start, '09:00');
+    assert.equal(weekdayOf('2026-12-12'), 'sat');
+    assert.equal(weekdayOf('2026-12-13'), 'sun');
+    assert.deepEqual(scheduleFor([s], '2026-12-12'), s.days.sat);
+  });
+
+  it('each pause may say what it is; an old one without a type keeps its shape', () => {
+    assert.deepEqual(Object.keys(PAUSE_TYPES), ['recreo', 'refrigerio', 'aseo', 'necesidades', 'desayuno', 'almuerzo', 'merienda', 'cena', 'otra']);
+    const typed = { start: '08:00', end: '17:00', breaks: [{ start: '12:00', end: '13:00', type: 'almuerzo' }] };
+    assert.deepEqual(validateSchedule({ validFrom: '2026-12-07', days: { mon: typed } }).days.mon, typed);
+    assert.deepEqual(validateSchedule({ validFrom: '2026-12-07', days: { mon: MON } }).days.mon, MON);
+    assert.deepEqual(segmentsOf(typed, '2026-12-07', new Date(2026, 11, 7, 8, 0)).map((x) => x.type ?? null), [null, 'almuerzo', null]);
+  });
+
+  it('the same every day copies one day to Monday-Friday, the weekend stays free', () => {
     const days = sameEveryDay(MON);
-    assert.deepEqual(Object.keys(days), WEEKDAYS);
-    for (const d of WEEKDAYS) assert.deepEqual(days[d], MON);
+    assert.deepEqual(WORKWEEK, ['mon', 'tue', 'wed', 'thu', 'fri']);
+    for (const d of WORKWEEK) assert.deepEqual(days[d], MON);
+    assert.equal(days.sat ?? null, null);
     days.mon.breaks.push({ start: '11:00', end: '11:10' });
     assert.equal(days.tue.breaks.length, 1, 'independent copies');
   });
@@ -46,7 +65,7 @@ describe('weekly schedule', () => {
     assert.deepEqual(scheduleFor(list, '2026-12-01'), MON);
     assert.equal(scheduleFor(list, '2026-12-04'), null, 'no classes that Friday');
     assert.equal(scheduleFor(list, '2026-11-27').start, '07:30', 'before the new one, the old one');
-    assert.equal(scheduleFor(list, '2026-12-05'), null, 'Saturday');
+    assert.equal(scheduleFor(list, '2026-12-05'), null, 'Saturday without work');
     assert.equal(scheduleFor(list, '2026-02-27'), null, 'before any schedule');
   });
 
