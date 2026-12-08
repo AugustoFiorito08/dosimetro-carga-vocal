@@ -44,8 +44,14 @@ describe('model search panel', () => {
     assert.match(html, /faltan 6 personas, 17 casos y 11 controles/);
   });
 
-  it('no gain over D0', () => {
-    assert.match(modelSearchBody({ result: { ...found('no-gain'), chosen: model('none', 'D0 · sin memoria', null, 0.7) } }), /Sin diferencia con D0/);
+  it('no gain over D0: a memory model that does not beat D0 is not called a proposal', () => {
+    const d0 = modelSearchBody({ result: { ...found('no-gain'), chosen: model('none', 'D0 · sin memoria', null, 0.7) } });
+    assert.match(d0, /Sin diferencia con D0/);
+    assert.match(d0, /<th scope="row">Modelo elegido<\/th>/);
+    const memory = modelSearchBody({ result: found('no-gain') });
+    assert.match(memory, /<th scope="row">Mejor modelo con memoria \(no supera a D0\)<\/th>/);
+    assert.doesNotMatch(memory, /Modelo propuesto/);
+    assert.match(modelSearchBody({ result: found('candidate') }), /<th scope="row">Modelo propuesto<\/th>/);
   });
 
   it('a candidate: the model, its parameters, the gain, the stability and the cuts with their CI', () => {
