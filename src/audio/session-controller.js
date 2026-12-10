@@ -12,7 +12,7 @@ import {
   formatFrameRow,
   serializeParameters,
 } from '../export/csv-exporter.js';
-import { createVocalLoadState, resolveDistanceDoseOptions, stepVocalLoad } from '../vocal-load.js';
+import { createVocalLoadState, stepVocalLoad } from '../vocal-load.js';
 
 export const MODES = Object.freeze({
   IDLE: 'idle',
@@ -90,8 +90,6 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
   let postCalibration = null;
   let drift = null;
   let recordedParameters = null; // parameters at start(); the post calibration appends to them
-  let distanceDoseInput = null; // options for the distance dose, applied at the next start()
-  let distanceDoseOptions = null; // the same, resolved
   const stats = {
     framesReceived: 0,
     framesProcessed: 0,
@@ -337,26 +335,12 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     similarityThreshold = value;
   }
 
-  /**
-   * Distance dose (Titze, Švec & Popolo, 2003) for the next start(); null disables it.
-   * @param {{ profile: 'male' | 'female', spl50cmOffsetDb?: number, mouthDistanceM?: number } | null} options
-   */
-  function setDistanceDoseOptions(options) {
-    distanceDoseOptions = options === null ? null : resolveDistanceDoseOptions(options);
-    distanceDoseInput = options === null ? null : { ...options };
-  }
-
   function start() {
     if (mode !== MODES.IDLE) throw new Error(`cannot start measuring while ${mode}`);
     if (profile === null) throw new Error('enrol the speaker before starting a session');
     if (acousticCalibration === null && voiceReference === null) {
       throw Object.assign(new Error('take the voice reference (standard text, habitual voice) before starting'), {
         code: 'voice_reference_required',
-      });
-    }
-    if (distanceDoseOptions !== null && acousticCalibration === null) {
-      throw Object.assign(new Error('the distance dose needs an acoustic calibration first'), {
-        code: 'distance_dose_needs_calibration',
       });
     }
     const identity = { ...classifierConfig?.identity, ...identityThresholds() };
@@ -372,7 +356,7 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     classifier = createFrameClassifier({ profile, config: { ...classifierConfig, identity, ...calibration }, noiseFloorRms });
     load = createVocalLoadState(
       calibrated
-        ? { referencePressure: cfg.calibratedReferencePressure, ...loadOptions, calibrated: true, distanceDose: distanceDoseInput ?? undefined, capture: captureSettings }
+        ? { referencePressure: cfg.calibratedReferencePressure, ...loadOptions, calibrated: true, capture: captureSettings }
         : { ...loadOptions, ownVoiceReference: voiceReference, ownVoiceBaseline: stableReference, capture: captureSettings },
     );
     const ref = load.ownVoiceReference;
@@ -415,10 +399,6 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
         noisePeriodicityMax,
         minVocalBandRatio,
         highPassHz: highPass.cutoffHz,
-        ddProfile: distanceDoseOptions?.profile,
-        ddOffsetDb: distanceDoseOptions?.offsetDb,
-        ddOffsetSource: distanceDoseOptions?.offsetSource,
-        ddMouthDistanceM: distanceDoseOptions?.mouthDistanceM,
         calRefDbSpl: sessionCalibration?.referenceDbSpl,
         calCoefficient: sessionCalibration?.coefficient,
       }),
@@ -509,7 +489,6 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     exportCsv,
     exportCsvChunks,
     setSimilarityThreshold,
-    setDistanceDoseOptions,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -521,7 +500,6 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
     get sessionCalibration() { return sessionCalibration; },
     get postCalibration() { return postCalibration; },
     get calibrationDrift() { return drift; },
-    get distanceDoseOptions() { return distanceDoseOptions; },
     get profile() { return profile; },
     get voiceReference() { return voiceReference; },
     get stableReference() { return stableReference; },

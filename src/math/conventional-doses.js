@@ -10,7 +10,6 @@ export const createConventionalDoses = () => ({ time: 0, cycle: 0 });
  * Per-frame increments:
  *   time dose  D_t: Phi_k * Delta_t          (s)
  *   cycle dose D_c: Phi_k * F0_k * Delta_t   (vibratory cycles)
- * The distance dose needs calibrated SPL and is left for the calibration phase.
  * @returns {{ time: number, cycle: number }}
  */
 export function conventionalDoseIncrements({ f0, phi, dt }) {

@@ -39,9 +39,8 @@ export const DOSE_LABELS = Object.freeze({
   power: 'DP · potencial',
   exponential: 'DE · exponencial',
   saturating: 'DS · saturante',
-  distance: 'Dd · distancia (m)',
 });
-const MODEL_COLORS = { none: SERIES[0], linear: SERIES[1], power: SERIES[2], exponential: SERIES[3], saturating: SERIES[4], distance: SERIES[5] };
+const MODEL_COLORS = { none: SERIES[0], linear: SERIES[1], power: SERIES[2], exponential: SERIES[3], saturating: SERIES[4] };
 export const EVENT_LABELS = Object.freeze({
   llamado_atencion: 'Llamado de atención',
   explicacion: 'Explicación',
@@ -63,7 +62,7 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmt = (v, d = 1) => (Number.isFinite(v) ? v.toLocaleString('es-AR', { maximumFractionDigits: d }) : '—');
-const unitOf = (dose) => (dose === 'distance' ? 'm' : 'u');
+const unitOf = () => 'u';
 const clock = (iso) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
 const minutes = (s) => `${fmt(s / 60, 0)} min`;
@@ -73,8 +72,7 @@ const statsTable = (d, unit) => `<table class="stats"><tbody>${[
   ['n', fmt(d.n, 0)], ['Media', compact(d.mean)], ['Mediana', compact(d.p50)], ['DE', compact(d.sd)],
   ['P25', compact(d.p25)], ['P75', compact(d.p75)], ['P95', compact(d.p95)],
 ].map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}${k === 'n' ? '' : ` ${unit}`}</td></tr>`).join('')}</tbody></table>`;
-const doseOptions = (selected, workdays) => Object.entries(DOSE_LABELS)
-  .filter(([k]) => k !== 'distance' || workdays.some((w) => Number.isFinite(w.doses.distance)))
+const doseOptions = (selected) => Object.entries(DOSE_LABELS)
   .map(([k, v]) => `<option value="${k}"${k === selected ? ' selected' : ''}>${v}</option>`).join('');
 
 const DISCLAIMER = '<p class="board-disclaimer">Valores provisionales · sin umbrales sanitarios validados. La carga acústica no identifica por sí sola la actividad ni diagnostica fatiga.</p>';
@@ -221,7 +219,7 @@ export function renderDirector(root, summary, state) {
   root.innerHTML = `${filters}${counts}
     <div class="board-grid">
       ${panel(`Mapa de carga por sector y día · ${DOSE_LABELS[dose]}`, (heat.classrooms.length ? heatmapTable({ rows: heat.classrooms, cols: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), cells: heat.cells, caption: `Promedio de la jornada completa (${unit})` }) : '<p class="board-empty">Ningún sector alcanza el mínimo de participantes.</p>') + (heat.suppressed.length ? `<p class="hint">Sectores con menos de ${MIN_GROUP} participantes no se muestran: ${heat.suppressed.map(esc).join(', ')}.</p>` : ''), 'span-2')}
-      ${panel('Carga vocal por sector', `<table class="board-table"><thead><tr><th>Sector</th><th>Participantes</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'} prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zoneLabel(r.zone)}</td></tr>`).join('')}</tbody></table>`)}
+      ${panel('Carga vocal por sector', `<table class="board-table"><thead><tr><th>Sector</th><th>Participantes</th><th>Dosis prom.</th><th>Fatiga post</th><th>Estado</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.classroom)}</td><td class="num">${r.teachers}</td><td class="num">${r.suppressed ? 'oculto' : compact(r.meanDose)}</td><td class="num">${r.suppressed ? '—' : fmt(r.meanPost, 0)}</td><td>${r.suppressed ? '<span class="zone">grupo &lt; 3</span>' : zoneLabel(r.zone)}</td></tr>`).join('')}</tbody></table>`)}
       ${panel('Distribución de fatiga (EVA 0-100)', barChart({ labels: (s.histPre.edges.length ? s.histPre.edges : s.histPost.edges).slice(0, -1).map((e) => `${e}`), series: [{ name: 'Prejornada', values: s.histPre.counts, color: SERIES[0] }, { name: 'Postjornada', values: s.histPost.counts, color: SERIES[1] }], height: 190, yLabel: 'Jornadas', label: 'Distribución de fatiga pre y post' }) + '<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-f0)"></span>Prejornada <span class="dot-swatch" style="background:var(--score-level)"></span>Postjornada</p>')}
       ${panel('Evolución semanal · fatiga prejornada', lineChart({ xs: days.map((d, i) => `${WEEKDAYS[i]} ${dayLabel(d)}`), series: [{ name: 'P90', values: s.daily.p90, color: SERIES[1] }, { name: 'Mediana', values: s.daily.p50, color: SERIES[3] }, { name: 'P10', values: s.daily.p10, color: SERIES[2] }], yLabel: 'EVA', label: 'Percentiles de fatiga prejornada por día' }) + `<p class="legend-inline"><span class="dot-swatch" style="background:var(--score-level)"></span>P90 <span class="dot-swatch" style="background:var(--score-rate)"></span>Mediana <span class="dot-swatch" style="background:var(--score-h)"></span>P10</p><p class="hint">Los días con menos de 5 participantes con dato quedan en blanco.</p>`)}
     </div>
@@ -271,7 +269,7 @@ export function renderAnalytics(root, received, state) {
     : ` ${withRecovery} de ${workdays.length} jornadas tienen datos de recuperación.${outcomeKey === 'aucF' ? ' AUC_F se calcula de 0 a 4 h y necesita el registro de +4 h.' : ` ${censored} con T₉₀ censurado (90 % no alcanzado en el seguimiento) quedan fuera de la distribución y de la regresión; en la ROC cuentan como caso si se siguieron hasta el umbral.`}`;
   const fit = linearRegression(doses, changes);
   const rho = spearman(doses, changes);
-  const models = Object.keys(DOSE_LABELS).filter((m) => m !== 'distance' || workdays.some((w) => Number.isFinite(w.doses.distance)));
+  const models = Object.keys(DOSE_LABELS);
   const rocs = Object.fromEntries(models.map((m) => [m, rocCurve(workdays.map((w) => w.doses[m]), labels)]));
   const best = youden(rocs[dose]);
   const perf = best ? confusionAt(doses, labels, best.threshold) : null;
@@ -310,7 +308,7 @@ export function renderAnalytics(root, received, state) {
         ${panel(`Distribución de ${outcome.label}`, `<div class="with-stats">${histogramChart({ ...hChange, color: SERIES[1], xLabel: `${outcome.short} (${outcome.unit})`, marker: { x: outcome.drop ? -threshold : threshold, label: `caso: ${outcome.caseText(threshold)}` } })}${statsTable(dChange, outcome.unit)}</div>${outcomeNote ? `<p class="hint">${esc(outcomeNote.trim())}</p>` : ''}`)}
       </div></details></section>
       <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-latest${state.latestOpen ? ' open' : ''}>
-        <summary>Ver últimas jornadas recibidas</summary><div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Lugar de trabajo</th><th>Duración</th><th>${dose === 'distance' ? 'Dd' : 'Dosis'}</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div></details></section>
+        <summary>Ver últimas jornadas recibidas</summary><div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Lugar de trabajo</th><th>Duración</th><th>Dosis</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div></details></section>
       ${panel(`Curva dosis-respuesta (% de casos: ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
       ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por participante pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
       ${panel(`Desempeño de ${DOSE_LABELS[dose]} en el corte de Youden`, perf ? `<table class="stats"><thead><tr><th>Métrica</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
@@ -741,14 +739,14 @@ export function exactBody(result, state) {
 /** CSV of the workday summaries (one row per workday, no audio, codes only). */
 export function summariesCsv(workdays) {
   const cols = ['id', 'participantId', 'schoolId', 'classroom', 'date', 'durationS', 'phonationS', 'validRatio',
-    'd_0', 'd_l', 'd_p', 'd_e', 'd_s', 'd_d', 'd_t', 'd_c', 'hMax', 'f0_p50', 'level_p50', 'units', 'fatigue_pre', 'fatigue_post', 'source', 'algorithmVersion', 'own_voice_ref_dbfs',
+    'd_0', 'd_l', 'd_p', 'd_e', 'd_s', 'd_t', 'd_c', 'hMax', 'f0_p50', 'level_p50', 'units', 'fatigue_pre', 'fatigue_post', 'source', 'algorithmVersion', 'own_voice_ref_dbfs',
     'recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f', 'recovery_horizon_min',
     'effort_borg_pre', 'effort_borg_post', 'dryness_pre', 'dryness_post', 'discomfort_pre', 'discomfort_post',
     'own_voice_daily_dbfs', 'own_voice_baseline_dbfs', 'own_voice_daily_minus_baseline_db',
     'work_activity', 'work_other', 'protocol_mode', 'lab_condition'];
   const cell = (v) => (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : /[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
   const rows = workdays.map((w) => [w, recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] })]).map(([w, r]) => [w.id, w.participantId, w.schoolId, w.classroom, w.date, w.durationS, w.phonationS, w.validRatio,
-    w.doses.none, w.doses.linear, w.doses.power, w.doses.exponential, w.doses.saturating, w.doses.distance, w.doses.time, w.doses.cycle,
+    w.doses.none, w.doses.linear, w.doses.power, w.doses.exponential, w.doses.saturating, w.doses.time, w.doses.cycle,
     w.hMax, w.f0?.p50, w.level?.p50, w.units, w.fatigue.pre, w.fatigue.post, w.source, w.algorithmVersion, w.ownVoiceRefDbfs,
     (w.fatigue.recovery ?? []).length, r.t50Min, r.t90Min, r.aucF, r.horizonMin,
     w.assessment?.effortBorg?.pre, w.assessment?.effortBorg?.post, w.assessment?.vas?.dryness?.pre, w.assessment?.vas?.dryness?.post,

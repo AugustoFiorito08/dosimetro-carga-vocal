@@ -353,7 +353,6 @@ Interpretación y límites:
 - No permite un TLV de intensidad absoluto. Los límites transferibles en unidades físicas se derivan de `D_t` y `D_c`, que no dependen de la calibración.
 - Un error en `L_ref` multiplica toda la jornada por `10^(error/10)`: 1 dB equivale a ×1,26 y 3 dB a ×2. Por eso hay que mantener estable la colocación de la diadema y enrolar con la voz habitual, no forzada. Conviene analizar `log(D_k)` y vigilar la estabilidad de `L_ref` de cada participante entre días.
 - La normalización supone que el celular no aplica control automático de ganancia. Si lo aplica, el nivel deja de reflejar el esfuerzo (§4.2). La captura pide desactivar el control automático de ganancia, la supresión de ruido y la cancelación de eco. Desde 0.9.0, lo que el navegador informa para la pista (`getSettings()`) se guarda con cada sesión: en la jornada, `capture` (`autoGainControl`, `noiseSuppression`, `echoCancellation`: `true`, `false` o `null` si el navegador no lo informa), y en los parámetros del CSV, `agc`, `noiseSuppression` y `echoCancellation` (`on`, `off` o `unknown`). El navegador no expone la ganancia del micrófono, así que no se registra. Un `false` informado no garantiza que el fabricante del celular no procese la señal por debajo del navegador.
-- La dosis de distancia `D_d` necesita SPL absoluto (sonómetro) y no está disponible en este protocolo. Su motor se conserva, pero la interfaz la oculta.
 - Los tableros nunca mezclan unidades. Si hay jornadas guardadas con unidades distintas (`normalized`, `calibrated` o `relative`, por ejemplo jornadas de prueba anteriores a la 0.7.0), la barra de datos muestra un selector de unidades. Por defecto se muestran las de la jornada más reciente, y el contador indica cuántas jornadas quedaron fuera. Los registros sin unidades se toman como `relative`. El CSV de los tableros sigue exportando todas las jornadas, con su columna `units`.
 
 ## 11. Modelos matemáticos implementados
@@ -475,42 +474,9 @@ D_c,k = D_c,k-1 + Phi_k * F0_k * Delta_t     (dosis de ciclos, ciclos vibratorio
 
 No dependen de la presión ni de `H`. Permiten construir condiciones experimentales con dosis convencional equivalente y distinta distribución temporal de pausas.
 
-### 11.8 Dosis de distancia
+### 11.8 Dosis de distancia (retirada)
 
-Siguiendo a Titze, Švec y Popolo (2003, *JSLHR* 46:919-932), la dosis de distancia vibratoria estima la distancia total recorrida por los pliegues vocales en su trayectoria oscilatoria. Es otra forma de expresar la dosis, sensible a la vez a `F0` y a la intensidad:
-
-```text
-D_d = 4 * ∫ k_v * A * F0 dt                          (m)          ec. 22
-A    = 0.05 * L0 * [(P_L - P_th) / P_th]^(1/2)       (m)          ec. 14
-P_th = 0.14 + 0.06 * (F0 / F0N)^2                    (kPa)        ec. 15
-P_L  = P_th + 10^((SPL_0.5m - 78.5) / 27.3)          (kPa)        ec. 16
-```
-
-Con `k_v = Phi_k` y la forma discreta `D_d,k = D_d,k-1 + 4 * Phi_k * A_k * F0_k * Delta_t`. Los parámetros dependen del perfil del modelo:
-
-| Perfil | `L0` | `F0N` |
-|---|---|---|
-| Masculino | 16 mm | 120 Hz |
-| Femenino | 10 mm | 190 Hz |
-
-`A`, `P_th` y `P_L` son reglas empíricas del trabajo citado (amplitud medida en laringes caninas extirpadas; umbral y presión pulmonar de Titze y Sundberg, 1992). No son mediciones del participante.
-
-**Referencia del SPL.** La ecuación 16 usa el SPL a 0,5 m de la boca. El micrófono de diadema mide mucho más cerca, por lo que se resta una diferencia `SPL_mic - SPL_0.5m`:
-
-- **medida** (preferida, como en el trabajo citado): se graba una vocal sostenida a la vez con el micrófono de diadema y con un sonómetro a 50 cm, y se ingresa la diferencia en dB;
-- **estimada por distancia** (aproximación): `20 * log10(0,5 / r)`, con `r` la distancia boca-micrófono en metros. Supone propagación esférica desde una fuente puntual, lo que no se cumple bien cerca de la boca, así que el resultado debe rotularse como aproximado.
-
-**Aclaración: entradas en esta implementación.** `D_d` se calcula con las señales que ya produce el dosímetro, no con las del trabajo original:
-
-| | Titze, Švec y Popolo (2003) | Este dosímetro |
-|---|---|---|
-| `F0` | Electroglotógrafo (EGG), un valor por ciclo vibratorio | Estimador YIN sobre la señal del micrófono, un valor por trama (§5) |
-| `k_v` | Sonoridad detectada en el EGG, por ciclo | `Phi_k = V_k * W_k * Q_k`: voz, hablante verificado y calidad (§6.3) |
-| SPL | RMS por ciclo del micrófono de diadema, referido a 50 cm con un sonómetro | RMS por trama del micrófono calibrado (§5.1), referido a 50 cm con la diferencia medida o estimada |
-
-Por eso `D_d` es comparable en orden de magnitud con los valores publicados, pero no idéntica: los errores de octava de `F0`, la resolución por trama y la atribución del hablante se trasladan a la dosis.
-
-`D_d` solo se calcula en sesiones con calibración acústica (§5.1) y con un perfil elegido. Pedirla en una sesión sin calibrar es un error explícito; nunca se ignora en silencio. El trabajo citado menciona, como punto de partida tomado de la vibración transmitida a la mano, un límite de unos 520 m; no es un límite validado para los pliegues vocales y la aplicación no lo usa como zona ni umbral.
+La dosis de distancia `D_d` (Titze, Švec y Popolo, 2003) se retiró de la aplicación el 2026-12-10: no se usa en el estudio. El campo `doses.distance` se conserva en las jornadas y en la base, siempre vacío, para que los registros anteriores sigan siendo válidos.
 
 ## 12. Interfaz
 
@@ -535,7 +501,6 @@ La pantalla funcional incluye:
 - silencio;
 - estado `H`;
 - valores de los cinco modelos;
-- dosis de distancia, con perfil y referencia del SPL a 50 cm;
 - gráfico temporal;
 - zonas provisionales;
 - exportación CSV.
@@ -553,7 +518,7 @@ La solapa **Partitura vocal** muestra la evolución temporal de toda la sesión 
 | 3. `L_p` | nivel medio en la fonación, en dB SPL si la sesión está calibrada (40-110) o en dBFS (−70 a 0) | escala ampliada solo por los percentiles 2-98 de los datos |
 | 4. `H(t)` (s) | estado de carga reciente | estado matemático del modelo, no fatiga medida |
 | 5. `ΔD/Δt` | dosis ganada en cada columna dividida por el tiempo que cubre, por minuto | picos de acumulación; cero en las pausas |
-| 6. `D` | dosis acumulada elegida: `D_0`, `D_L`, `D_P`, `D_E`, `D_S` o `D_d` (si la sesión la calcula) | siempre creciente o plana; mesetas en las pausas |
+| 6. `D` | dosis acumulada elegida: `D_0`, `D_L`, `D_P`, `D_E` o `D_S` | siempre creciente o plana; mesetas en las pausas |
 
 - Las pausas de 2 s o más se sombrean en todas las pistas; los intervalos con la sesión en pausa se muestran como huecos, nunca como datos.
 - Al pasar el cursor, una línea vertical recorre las seis pistas y un recuadro muestra la hora y el valor de cada pista en ese instante.
@@ -569,7 +534,7 @@ El paso **Jornada (tableros)** guarda un resumen de cada sesión (`vd-des-workda
 
 - códigos seudónimos de docente, escuela y aula (letras, números, `.`, `-` o `_`, sin espacios ni nombres);
 - fecha, inicio, duración y tiempo de fonación;
-- todas las dosis (`D_0`, `D_L`, `D_P`, `D_E`, `D_S`, `D_d` si se calculó, `D_t`, `D_c`) y `H` final;
+- todas las dosis (`D_0`, `D_L`, `D_P`, `D_E`, `D_S`, `D_t`, `D_c`) y `H` final;
 - percentiles 10, 50 y 90 de `F0` y del nivel;
 - proporción de tiempo clasificado con certeza (calidad de la jornada);
 - dosis acumuladas al final de cada minuto (línea de tiempo);
@@ -670,7 +635,7 @@ Las AUC son aparentes (misma muestra); la validación agrupada por docente, los 
 
 ### 12.6 Vista docente (celular)
 
-La docente usa una vista propia, pensada para el celular, con el mismo motor de medición que la vista técnica. Se abre sola en pantallas de hasta 760 px de ancho; el botón «Vista técnica» / «Vista docente» cambia de una a otra y la elección queda guardada en el navegador. La vista técnica conserva la calibración acústica, la dosis de distancia, el umbral de similitud, la exportación del CSV y los tableros de Dirección y Analítica.
+La docente usa una vista propia, pensada para el celular, con el mismo motor de medición que la vista técnica. Se abre sola en pantallas de hasta 760 px de ancho; el botón «Vista técnica» / «Vista docente» cambia de una a otra y la elección queda guardada en el navegador. La vista técnica conserva la calibración acústica, el umbral de similitud, la exportación del CSV y los tableros de Dirección y Analítica.
 
 **Recorrido guiado**, una pantalla por vez, con el avance marcado arriba: datos (códigos seudónimos, que se recuerdan), micrófono (diadema a 2–3 cm de la boca), silencio del ambiente (5 s), reconocimiento de la voz (15 s: primero voz normal y, desde la mitad, voz de clase; si la app reconoce menos del 60 % de la voz de prueba, se ofrece repetir o seguir), voz habitual (lectura del texto estándar, 30 s; la primera vez con ese celular y esa diadema, tres lecturas con una pausa entre cada una, §10.1; no hace falta si la sesión está calibrada), y cómo está la voz antes de empezar, en el orden del protocolo de §23.1: primero las pruebas acústicas, obligatorias porque son el dato objetivo de la voz (/a/ sostenida y lectura del texto estándar, que se muestra en la misma pantalla); después el esfuerzo (Borg CR10, eligiendo una de las diez frases; obligatorio), la fatiga vocal (EVA, obligatoria) y la sequedad y la molestia (EVA), cada una con su consigna y los textos de los extremos de la hoja de respuesta. La primera vez, antes de todo, se muestran los tres ejemplos de referencia del esfuerzo. Después viene el inicio.
 
@@ -719,10 +684,9 @@ La aplicación exporta un archivo CSV por trama. Debe incluir, como mínimo:
 - parámetros usados;
 - dosis de tiempo (`d_t`);
 - dosis de ciclos (`d_c`);
-- presión eficaz en Pa (`pressure_pa`) y nivel en dB SPL (`spl_db`), vacíos si la sesión no está calibrada;
-- dosis de distancia en metros (`d_d`), vacía si no se calcula (§11.8).
+- presión eficaz en Pa (`pressure_pa`) y nivel en dB SPL (`spl_db`), vacíos si la sesión no está calibrada.
 
-Con dosis de distancia, los parámetros incluyen `ddProfile`, `ddOffsetDb`, `ddOffsetSource` (`measured` o `inverse_distance`) y, si corresponde, `ddMouthDistanceM`. Con calibración, los parámetros incluyen `calRefDbSpl` y `calCoefficient`. Tras la verificación posterior se agregan `calPostCoefficient`, `calDriftPct`, `calDriftDb` y `calWithinTolerance`, que se incluyen al exportar.
+Con calibración, los parámetros incluyen `calRefDbSpl` y `calCoefficient`. Tras la verificación posterior se agregan `calPostCoefficient`, `calDriftPct`, `calDriftDb` y `calWithinTolerance`, que se incluyen al exportar.
 
 **Parámetros una sola vez (desde 0.8.0).** La columna `parameters` conserva su posición, pero solo la primera fila de datos trae el valor; en las demás filas la celda queda vacía. Los parámetros son los mismos para toda la sesión, así que para cada fila valen los de la primera. Antes de 0.8.0 se repetían en todas las filas, unos 500 caracteres por trama: en una jornada de 8 h el CSV y la memoria de la sesión pasaban de unos 490 MB a unos 140 MB con este cambio. Quien lea los parámetros de una fila cualquiera, por ejemplo después de filtrar, debe tomarlos de la primera fila. La versión del algoritmo (`algorithm_version`) permite distinguir ambos formatos.
 
@@ -903,6 +867,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-12-04 | Analítica (§12.5): la curva dosis-respuesta muestra la respuesta en % de casos: regresión logística con banda al 95 % y el % observado de jornadas caso por tramo de dosis; la regresión lineal queda como texto debajo |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Vista técnica: la preparación deja la columna lateral y pasa a una pestaña «Preparación» con tarjetas numeradas (micrófono, ambiente, hablante, referencia vocal, códigos, evaluación PRE; umbral y calibración como ajustes opcionales; horario y envío a la base); las actividades se marcan arriba del panel en vivo; una pestaña «Cierre» reúne la evaluación POST, el cambio acústico y el guardado. Al iniciar se abre el panel en vivo y al finalizar, el cierre |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): ΔF primario y ΔE y ΔCPPS como desenlaces secundarios (decisión 4); D₀ rotulado como comparador, también en el informe (decisión 10); el recálculo exacto con q y A₀ rotulado como exploración fuera de MODEL_DK_v1.0 (decisión 3) |
+| 0.9.0 (sin cambio de número) | 2026-12-10 | Se retira la dosis de distancia `D_d` (§11.8): sin paso, tarjeta ni opción de gráfico, sin columna `d_d` en el CSV de tramas ni en el resumen; `doses.distance` queda siempre vacío. `D_t` y `D_c` no cambian |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 4: en el celular, «Tus datos» muestra un resumen de lo guardado con «Seguir con estos datos» y «Cambiar mis datos», y «Tu horario de hoy» se saltea si ya se guardó hoy en ese celular para esa persona; en la computadora, las pestañas se agrupan en «Medir» y «Resultados», y los botones de la sesión se ocultan en «Resultados» salvo mientras se mide |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 3: el horario cubre de lunes a domingo y cada pausa tiene tipo (recreo, refrigerio, aseo, necesidades fisiológicas, desayuno, almuerzo, merienda, cena, otra), hasta 12 por día; en Campo, el celular pide «Tu horario de hoy» (inicio, fin y pausas previstas) y lo guarda para la próxima vez; durante la medición, «Estoy en pausa» (con su tipo) y «Vuelvo al trabajo» marcan la pausa sin detener la medición: la dosis laboral cuenta toda la voz de la jornada (eventos `pausa` y `fin_pausa`). «Continuar la medición» queda solo para una captura que el celular pausó solo. Hay que volver a ejecutar `supabase/schema.sql` |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 2: tipo de trabajo de una lista cerrada más «Otra» con una palabra (`work` en la jornada, `workdays.work` en la base), elegido en las dos vistas; en el celular, «Tipo de medición»: Campo o Laboratorio con su condición, y el temporizador de laboratorio también en la pantalla de medición; Analítica filtra por trabajo, y el CSV y el informe llevan el trabajo y el modo. Hay que volver a ejecutar `supabase/schema.sql` |

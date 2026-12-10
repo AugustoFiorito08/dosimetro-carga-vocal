@@ -2,8 +2,8 @@
 // reduced to one bucket per pixel column before drawing (a workday is ~675 000 frames).
 // Pure and DOM-free, so it is tested in Node.
 
-/** Doses selectable for the rate and accumulated tracks; `distance` is D_d (m). */
-export const SCORE_DOSES = Object.freeze(['none', 'linear', 'power', 'exponential', 'saturating', 'distance']);
+/** Doses selectable for the rate and accumulated tracks. */
+export const SCORE_DOSES = Object.freeze(['none', 'linear', 'power', 'exponential', 'saturating']);
 
 /** Minimum non-phonation run shaded as a pause in the score, s. */
 export const DEFAULT_PAUSE_SECONDS = 2;
@@ -42,7 +42,7 @@ export function createScoreSeries({ initialCapacity = 4096 } = {}) {
 
   /**
    * @param {{ t: number, dt: number, phi: 0 | 1, f0: number | null, level: number | null, h: number,
-   *   doses: object, distanceDose: number | null }} frame values after the frame (doses are cumulative)
+   *   doses: object }} frame values after the frame (doses are cumulative)
    */
   function push(frame) {
     if (size === capacity) grow();
@@ -54,7 +54,6 @@ export function createScoreSeries({ initialCapacity = 4096 } = {}) {
     cols.level[i] = num(frame.level);
     cols.h[i] = num(frame.h);
     for (const d of MODEL_DOSES) cols.dose[d][i] = num(frame.doses?.[d]);
-    cols.dose.distance[i] = num(frame.distanceDose);
   }
 
   function reset() {
