@@ -38,7 +38,7 @@ describe('simulated workdays', () => {
       const tl = w.timeline.doses.none;
       assert.ok(tl.every((v, i) => i === 0 || v >= tl[i - 1]));
       assert.ok(Math.abs(tl.at(-1) - w.doses.none) < 1e-6 * w.doses.none);
-      assert.ok(w.doses.distance > 0);
+      assert.equal(w.doses.distance, null, 'the distance dose is not used');
     }
   });
 

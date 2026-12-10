@@ -82,7 +82,7 @@ describe('buildWorkday (summary only, never audio or frames)', () => {
     assert.deepEqual([w.participantId, w.schoolId, w.classroom, w.date], ['P-0421', 'E-25', '2B', '2026-11-12']);
     assert.equal(w.durationS, 120);
     assert.equal(w.phonationS, 90);
-    assert.deepEqual(w.doses, { ...load.doses, distance: load.distanceDose, time: 90, cycle: 16500 });
+    assert.deepEqual(w.doses, { ...load.doses, distance: null, time: 90, cycle: 16500 }); // D_d removed: the field stays, always null
     assert.deepEqual(w.fatigue, { pre: 12, post: 46 });
     assert.equal(w.units, 'calibrated');
     assert.equal(w.ownVoiceRefDbfs, null, 'calibrated sessions have no own-voice reference');

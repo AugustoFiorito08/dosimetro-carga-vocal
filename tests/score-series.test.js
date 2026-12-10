@@ -12,7 +12,7 @@ const fill = (series, frames) => { frames.forEach((f) => series.push(f)); return
 
 describe('score series storage', () => {
   it('lists the selectable doses', () => {
-    assert.deepEqual(SCORE_DOSES, ['none', 'linear', 'power', 'exponential', 'saturating', 'distance']);
+    assert.deepEqual(SCORE_DOSES, ['none', 'linear', 'power', 'exponential', 'saturating']);
   });
 
   it('grows past its initial capacity and keeps every frame', () => {
@@ -59,14 +59,6 @@ describe('bucketize (one bucket per pixel column)', () => {
   it('empty buckets are NaN, not zero', () => {
     const b = s.bucketize({ from: 0, to: 8, buckets: 4, dose: 'none' });
     assert.ok(Number.isNaN(b.phi[3]) && Number.isNaN(b.h[3]) && Number.isNaN(b.dose[3]) && Number.isNaN(b.rate[3]));
-  });
-
-  it('distance dose is NaN while the session does not compute it, and readable when it does', () => {
-    assert.ok(Number.isNaN(s.bucketize({ from: 0, to: 4, buckets: 1, dose: 'distance' }).dose[0]));
-    const d = fill(createScoreSeries(), [frame(0, { distance: 0.1 }), frame(0.5, { distance: 0.3 })]);
-    const b = d.bucketize({ from: 0, to: 1, buckets: 1, dose: 'distance' });
-    assert.equal(b.dose[0], 0.3);
-    assert.ok(Math.abs(b.rate[0] - 0.3 * 60) < 1e-12);
   });
 
   it('rejects an unknown dose', () => {

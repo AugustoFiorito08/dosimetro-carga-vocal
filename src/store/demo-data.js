@@ -2,7 +2,6 @@
 // reproducible. The simulated fatigue follows the protocol's null hypothesis (H0: the
 // memory term adds nothing): it depends on D_0, the teacher's susceptibility and noise
 // only, so no memory model is favoured by construction. The demo is not evidence.
-import { vibrationAmplitude } from '../math/distance-dose.js';
 import { WORKDAY_SCHEMA, workdayId } from './workday.js';
 
 function mulberry32(seed) {
@@ -75,7 +74,7 @@ export function generateDemoWorkdays({ seed = 2026, schools = 3, classroomsPerSc
           power: none * (1.1 + 0.6 * burstiness),
           exponential: none * (1.2 + 0.9 * burstiness),
           saturating: none * (1.4 + 0.4 * burstiness),
-          distance: 4 * vibrationAmplitude(f0, level - 20, t.profile) * f0 * phonationS,
+          distance: null, // the distance dose is not used (removed from the app)
           time: phonationS,
           cycle: f0 * phonationS,
         };

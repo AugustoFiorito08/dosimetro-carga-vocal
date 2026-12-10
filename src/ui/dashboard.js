@@ -89,8 +89,6 @@ const DOSE_UNITS_TEXT = {
 const START_ERRORS = {
   stable_reference_required:
     'No se inició la sesión: falta la referencia estable de tu voz en este celular y esta diadema. Tomá las tres lecturas del texto.',
-  distance_dose_needs_calibration:
-    'No se inició la sesión: la dosis de distancia necesita la calibración acústica. Calibrá con el tono de referencia o elegí «Sin dosis de distancia».',
 };
 const INTERRUPTION_LABELS = {
   track_ended: 'el micrófono se desconectó o se revocó el permiso',
@@ -116,7 +114,6 @@ const $ = (id) => document.getElementById(id);
 const el = Object.fromEntries(
   [
     'device', 'connect', 'device-info', 'cal-ref', 'cal-pre', 'cal-post', 'cal-status', 'cal-drift', 'step-acoustic',
-    'dd-profile', 'dd-method', 'dd-value', 'dd-unit', 'dd-status', 'step-distance', 'kpi-distance', 'kpi-distance-note',
     'calibrate', 'enroll', 'reference', 'reference-status', 'step-reference', 'threshold', 'threshold-value',
     'noise-floor', 'enrolment', 'step-calibrate', 'step-enroll', 'progress', 'progress-label',
     'progress-value', 'progress-bar', 'message', 'start', 'pause', 'resume', 'finish', 'export',
@@ -185,7 +182,7 @@ async function populateDevices() {
 // ---------- vocal-load score tab ----------
 const SCORE_DOSE_NAMES = {
   none: 'D<sub>0</sub>', linear: 'D<sub>L</sub>', power: 'D<sub>P</sub>',
-  exponential: 'D<sub>E</sub>', saturating: 'D<sub>S</sub>', distance: 'D<sub>d</sub>',
+  exponential: 'D<sub>E</sub>', saturating: 'D<sub>S</sub>',
 };
 const scoreSeries = createScoreSeries();
 /** Per-second phonated time and F0·I of the session, kept in the workday (perSecond). */
@@ -197,7 +194,7 @@ const scoreDose = $('score-dose');
 
 function applyScoreDose() {
   const dose = scoreDose.value;
-  const unit = dose === 'distance' ? 'm' : 'u';
+  const unit = 'u';
   $('score-dose-name').innerHTML = SCORE_DOSE_NAMES[dose];
   setText($('score-dose-unit'), unit);
   setText($('score-rate-unit'), `${unit}/min`);
@@ -208,9 +205,6 @@ scoreDose.addEventListener('change', applyScoreDose);
 function resetScore(load, startDate) {
   scoreSeries.reset();
   secondSeries.reset();
-  const distanceOption = scoreDose.querySelector('option[value="distance"]');
-  distanceOption.disabled = load.distanceDose === null;
-  if (distanceOption.disabled && scoreDose.value === 'distance') scoreDose.value = 'none';
   const levelUnit = load.units === 'calibrated' ? 'dB SPL' : 'dBFS';
   setText($('score-level-unit'), levelUnit);
   $('score-empty').hidden = false;
@@ -222,7 +216,7 @@ function recordScoreFrame({ analysis: a, load, timestamp }) {
   const level = load.units === 'calibrated' && a.pressure > 0 ? splFromPressure(a.pressure) : a.levelDb;
   scoreSeries.push({
     t: timestamp, dt: a.dt, phi: a.phi, f0: a.phi ? a.f0 : null, level: a.phi ? level : null,
-    h: load.h, doses: load.doses, distanceDose: load.distanceDose,
+    h: load.h, doses: load.doses,
   });
   secondSeries.push({ dt: a.dt, phi: load.lastFrame?.phi ?? a.phi, f0: a.f0, intensity: load.lastFrame?.intensity ?? 0 });
   frameLog?.push(a, timestamp);
@@ -240,7 +234,7 @@ async function openPastScore(w) {
   try {
     const got = await framesOfWorkday(w);
     if (!got) return say('Esta jornada no tiene datos por trama: no se puede dibujar su partitura.', 'error');
-    resetScore({ distanceDose: null, units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
+    resetScore({ units: got.header.units, params: { beta: DEFAULT_MODEL_PARAMS.beta } }, new Date(w.startedAt));
     showScoreSchedule(w.participantId, new Date(w.startedAt), w.date);
     replayFrames(got.header, got.frames, { series: scoreSeries });
     $('score-empty').hidden = scoreSeries.length > 0;
@@ -767,29 +761,6 @@ async function takeReference() {
 el.reference.addEventListener('click', takeReference);
 $('jr-participant').addEventListener('input', () => { baselineReadings = []; }); // another teacher: her own readings
 
-/** Why D_d is (not) shown, so an empty value is never silent. */
-function distanceDoseNote(load) {
-  if (load.distanceDose !== null) {
-    return load.distanceDoseOptions.offsetSource === 'measured' ? 'SPL a 50 cm medido' : 'SPL a 50 cm estimado por distancia (aprox.)';
-  }
-  return load.units === 'calibrated' ? 'Sin perfil: elegilo antes de iniciar' : 'Sesión sin calibración acústica';
-}
-
-function distanceDoseOptionsFromForm() {
-  const profile = el['dd-profile'].value;
-  if (!profile) return null;
-  const value = Number(el['dd-value'].value);
-  return el['dd-method'].value === 'measured'
-    ? { profile, spl50cmOffsetDb: value }
-    : { profile, mouthDistanceM: value / 100 };
-}
-
-el['dd-method'].addEventListener('change', () => {
-  const measured = el['dd-method'].value === 'measured';
-  setText(el['dd-unit'], measured ? 'dB' : 'cm');
-  el['dd-value'].value = measured ? '20' : '5';
-});
-
 // ---------- capture lifecycle (microphone, AudioContext, visibility, exit) ----------
 let openGap = null; // workday event of the interruption in course, closed when audio returns
 function onLifecycleEvent(event) {
@@ -881,7 +852,6 @@ async function startSession() {
     }
   }
   try {
-    manager.session.setDistanceDoseOptions(distanceDoseOptionsFromForm());
     const stable = applyStableReference();
     if (!stable && !manager.session.acousticCalibration) throw Object.assign(new Error('stable reference required'), { code: 'stable_reference_required' });
     baselineStore.flush(baselineWhere().participantId).catch(() => {}); // a reference still waiting to go up
@@ -969,10 +939,6 @@ function renderControls(session) {
   el['cal-ref'].disabled = !idle;
   el['cal-pre'].disabled = !idle;
   el['cal-post'].disabled = !idle || !session?.sessionCalibration || !session.recordCount;
-  const ddOn = Boolean(el['dd-profile'].value);
-  el['dd-profile'].disabled = !idle;
-  el['dd-method'].disabled = !idle || !ddOn;
-  el['dd-value'].disabled = !idle || !ddOn;
   el.enroll.disabled = !idle || session.noiseFloorRms === null;
   el.threshold.disabled = mode === MODES.MEASURING || mode === MODES.PAUSED;
   el.reference.disabled = !idle || session.profile === null;
@@ -1003,8 +969,6 @@ function renderControls(session) {
       setText(el['cal-drift'], `Deriva post: ${fixed(drift.db, 2)} dB (${fixed(drift.percent, 1)} %) · tolerancia ±${drift.toleranceDb} dB`);
       setAttr(el['cal-drift'], 'data-alert', String(!drift.withinTolerance));
     }
-    setText(el['dd-status'], !ddOn ? 'Desactivada' : cal ? 'Lista' : 'Falta calibrar');
-    setAttr(el['step-distance'], 'data-done', String(ddOn && cal !== null));
     setText(el['noise-floor'], session.noiseFloorRms === null ? 'Sin medir' : `${fixed(toDb(session.noiseFloorRms), 1)} dBFS`);
     setAttr(el['step-calibrate'], 'data-done', String(session.noiseFloorRms !== null));
     setAttr($('step-mic'), 'data-done', 'true');
@@ -1070,8 +1034,6 @@ function renderLive(session) {
   setText(el['kpi-nonphonation-time'], duration(m.nonPhonationTime));
   setText(el['kpi-total-time'], duration(m.totalTime));
   setText(el['kpi-episodes'], String(m.episodes.count));
-  setText(el['kpi-distance'], fixed(load.distanceDose, 2));
-  setText(el['kpi-distance-note'], distanceDoseNote(load));
   setText(el['kpi-pause'], m.pauses.count ? fixed(meanDuration(m.pauses), 1) : '—');
   setText(el['kpi-h'], fixed(load.h, 1));
   setText(el['kpi-zone'], zoneFor(load.h, load.params.beta).label.toLowerCase());
