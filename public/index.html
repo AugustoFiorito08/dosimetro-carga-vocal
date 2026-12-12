@@ -54,32 +54,43 @@
           <button type="button" class="t-link" id="to-technical">Computadora</button>
         </div>
       </header>
+      <p class="t-offline" id="t-offline" role="status" hidden>Sin conexión a internet. La medición sigue igual: no necesita internet.</p>
       <p class="t-toast" id="t-toast" role="status" aria-live="polite" hidden></p>
 
       <main class="t-main">
-        <ol class="t-steps" id="t-steps" aria-label="Preparación"></ol>
+        <div class="t-stepper" id="t-stepper" hidden>
+          <div class="t-stepper-head">
+            <p class="t-stepper-count" id="t-step-count" aria-live="polite"></p>
+            <button type="button" class="t-back" data-action="back" hidden>Volver</button>
+          </div>
+          <div class="t-stepper-track" id="t-step-track" role="progressbar" aria-label="Avance de la preparación" aria-valuemin="0" aria-valuemax="7"><div class="t-stepper-bar" id="t-step-bar"></div></div>
+          <p class="t-purpose" id="t-step-purpose"></p>
+        </div>
 
         <section class="t-screen" data-screen="codes" aria-labelledby="t-codes-title">
           <h2 id="t-codes-title">Tus datos</h2>
           <div class="t-card t-wide t-codes-summary" data-codes-summary hidden>
             <h3>Tus datos guardados</h3>
             <p class="t-value-small" data-codes-line></p>
+            <p class="t-hint">Si la app se cerró, retomás desde acá: tus datos y tu horario de hoy quedaron guardados. El micrófono y el reconocimiento de tu voz se preparan de nuevo.</p>
             <button type="button" class="t-btn" data-action="codes">Seguir con estos datos</button>
             <button type="button" class="t-btn secondary" data-action="codes-edit">Cambiar mis datos</button>
           </div>
           <div class="t-codes-form" data-codes-form>
           <p class="t-lead">Usá los códigos que te dio el equipo de investigación, nunca tu nombre. Se recuerdan en este celular.</p>
-          <label class="t-field">Participante<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Sector<input data-mirror="jr-classroom" type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Tu trabajo<select data-mirror="jr-activity"></select></label>
-          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" /></label>
+          <p class="t-hint" id="t-codes-help">Códigos con letras, números, «.», «-» o «_», sin espacios.</p>
+          <label class="t-field">Participante<input data-mirror="jr-participant" data-code type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" data-code type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Sector<input data-mirror="jr-classroom" data-code type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Tu trabajo<select data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
+          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" aria-describedby="t-codes-error" /></label>
           <fieldset class="t-field t-mode">
             <legend>Tipo de medición</legend>
             <label><input type="radio" name="t-mode" value="field" checked /> Campo: mi jornada de trabajo</label>
             <label><input type="radio" name="t-mode" value="lab" /> Laboratorio: estudio de lectura</label>
           </fieldset>
           <label class="t-field" data-lab-only hidden>Condición<select data-mirror="lab-condition"></select></label>
+          <p class="t-field-error" id="t-codes-error" role="alert"></p>
           <button type="button" class="t-btn" data-action="codes">Continuar</button>
           </div>
         </section>
@@ -98,6 +109,7 @@
             <li>Conectalo al celular.</li>
             <li>No lo muevas durante toda la jornada.</li>
           </ol>
+          <p class="t-alert" id="t-mic-alert" role="alert" hidden>No se pudo conectar el micrófono. Revisá que el navegador tenga permiso para usar el micrófono (en la configuración del sitio) y que la diadema esté bien conectada, y volvé a intentar.</p>
           <button type="button" class="t-btn" data-action="connect">Conectar micrófono</button>
           <p class="t-hint" id="t-device-info">Se usa el micrófono conectado al celular.</p>
         </section>
@@ -183,10 +195,11 @@
 
         <section class="t-screen" data-screen="live" aria-labelledby="t-live-title">
           <div data-slot="lab-timer"></div>
-          <div class="t-hero">
-            <h2 id="t-live-title">Dosimetría en curso</h2>
-            <p class="t-hero-clock" id="t-live-clock">00:00:00</p>
-            <p class="t-hero-state" id="t-live-state">Midiendo</p>
+          <div class="t-hero" id="t-hero" data-state="measuring">
+            <h2 id="t-live-title" class="visually-hidden">Dosimetría en curso</h2>
+            <p class="t-hero-state" role="status" aria-live="polite"><span class="t-rec" aria-hidden="true"></span><span id="t-live-state">Midiendo tu jornada</span></p>
+            <p class="t-hero-clock" id="t-live-clock" aria-describedby="t-live-clock-label">00:00:00</p>
+            <p class="t-hero-clock-label" id="t-live-clock-label">Tiempo transcurrido</p>
           </div>
           <ul class="t-chips" aria-label="Estado de la medición">
             <li id="t-chip-mic">Micrófono</li>
@@ -196,21 +209,34 @@
           <div class="t-cards">
             <article class="t-card"><h3>Hablaste</h3><p class="t-value" id="t-phonation">—</p><p class="t-sub-value" id="t-phonation-pct">—</p></article>
             <article class="t-card"><h3>Pausa actual</h3><p class="t-value" id="t-pause">—</p><p class="t-sub-value">sin hablar</p></article>
-            <article class="t-card"><h3>Tono (F0)</h3><p class="t-value" id="t-f0">—</p><p class="t-sub-value" id="t-f0-mean">—</p></article>
-            <article class="t-card"><h3>Volumen</h3><p class="t-value" id="t-level">—</p><p class="t-sub-value" id="t-level-note">—</p></article>
+            <article class="t-card t-wide">
+              <h3>Carga vocal acumulada</h3>
+              <p class="t-value" id="t-dose">—</p>
+              <p class="t-sub-value">Vibraciones de tus cuerdas vocales, pesadas por el volumen. En las pausas no baja: deja de crecer.</p>
+              <div class="t-compare-box"><p class="t-compare" id="t-compare">—</p></div>
+              <details class="t-help">
+                <summary>¿Con qué se compara?</summary>
+                <p>Con tus propias jornadas anteriores, a la misma hora de la jornada. No es un límite ni un diagnóstico: solo te muestra cómo va el día respecto de lo que te suele pasar.</p>
+              </details>
+            </article>
           </div>
-          <article class="t-card t-wide">
-            <h3>Carga vocal acumulada</h3>
-            <p class="t-value" id="t-dose">—</p>
-            <p class="t-sub-value">Vibraciones de tus cuerdas vocales, pesadas por el volumen. En las pausas no baja: deja de crecer.</p>
-            <p class="t-compare" id="t-compare">—</p>
-          </article>
-          <div class="t-actions">
-            <button type="button" class="t-btn secondary" data-action="pause-start">Estoy en pausa</button>
-            <button type="button" class="t-btn" data-action="pause-end" hidden>Vuelvo al trabajo</button>
-            <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
-            <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
-            <p class="t-hint" id="t-pause-state"></p>
+          <details class="t-details">
+            <summary>Ver detalles: tono y volumen</summary>
+            <div class="t-details-body">
+              <article class="t-card"><h3>Tono (F0)</h3><p class="t-value" id="t-f0">—</p><p class="t-sub-value" id="t-f0-mean">—</p>
+                <details class="t-help"><summary>¿Qué es el tono?</summary><p>Cuántas veces por segundo vibran tus cuerdas vocales mientras hablás, en hercios (Hz). Se muestra solo cuando la app reconoce tu voz.</p></details>
+              </article>
+              <article class="t-card"><h3>Volumen</h3><p class="t-value" id="t-level">—</p><p class="t-sub-value" id="t-level-note">—</p></article>
+            </div>
+          </details>
+          <div class="t-live-actions">
+            <p class="t-hint" id="t-pause-state" aria-live="polite"></p>
+            <div class="t-btn-row">
+              <button type="button" class="t-btn secondary" data-action="pause-start">Estoy en pausa</button>
+              <button type="button" class="t-btn" data-action="pause-end" hidden>Vuelvo al trabajo</button>
+              <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
+              <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
+            </div>
           </div>
         </section>
 
@@ -254,7 +280,7 @@
           <h2 id="t-summary-title">Resumen de la jornada</h2>
           <div class="t-cards" id="t-summary-cards"></div>
           <article class="t-card t-wide"><h3>Comparada con tus jornadas</h3><p class="t-compare" id="t-summary-compare">—</p></article>
-          <article class="t-card t-wide"><h3>Envío de datos</h3><p class="t-compare" id="t-summary-sync">—</p></article>
+          <article class="t-card t-wide"><div class="t-sync-head"><h3>Envío de datos</h3><span class="t-badge" id="t-summary-sync-badge" hidden></span></div><p class="t-compare" id="t-summary-sync" aria-live="polite">—</p></article>
           <div class="t-actions">
             <button type="button" class="t-btn" data-go="journal">Seguimiento de la recuperación</button>
             <button type="button" class="t-btn secondary" data-action="new-day">Empezar otra jornada</button>
