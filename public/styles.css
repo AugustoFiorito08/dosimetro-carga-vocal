@@ -663,7 +663,7 @@ body[data-view='teacher'] > .layout { display: none; }
 
 .t-nav {
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 10;
-  width: min(520px, 100%); display: grid; grid-template-columns: repeat(3, 1fr);
+  width: min(520px, 100%); display: grid; grid-template-columns: repeat(2, 1fr);
   background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
 .t-nav button { min-height: 60px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
@@ -734,3 +734,6 @@ body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0
 .tab-group { align-self: center; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, inherit); padding: 0 6px 0 14px; }
 .tab-group:first-child { padding-left: 0; }
 body[data-tab-group="results"]:not([data-measuring]) .panel.controls { display: none; }
+
+/* The phone view has no Partitura: Mi jornada does not offer to open one. */
+body[data-view='teacher'] [data-action="score-open"] { display: none; }

@@ -76,7 +76,6 @@ export function initialView({ storage = globalThis.localStorage, matchMedia = gl
  * @param {{ list(): Promise<object[]> }} deps.outbox
  * @param {() => boolean} deps.isSyncEnabled
  * @param {(view: string) => void} deps.onView
- * @param {() => void} deps.onScoreShown
  */
 export function createTeacherApp(deps) {
   const { root, $, actions } = deps;
@@ -635,9 +634,6 @@ export function createTeacherApp(deps) {
     const step = nextTeacherStep(flowState(session));
     const screen = ui.tab === 'flow' ? step : ui.tab;
     for (const [name, node] of Object.entries(screens)) node.hidden = name !== screen;
-    // The partitura draws at its visible width: redraw it once its screen is shown.
-    if (screen === 'score' && ui.shown !== 'score') deps.onScoreShown();
-    ui.shown = screen;
     setText($('t-sub'), step === 'live' ? 'Dosimetría en curso' : 'Dosimetría vocal');
     renderSteps(step);
     renderProgress(session);
@@ -650,7 +646,7 @@ export function createTeacherApp(deps) {
 
   return {
     setView,
-    /** Opens a tab of the teacher view ('score' shows the score loaded from Mi jornada). */
+    /** Opens a tab of the teacher view. */
     showTab: selectTab,
     render,
     toast,
