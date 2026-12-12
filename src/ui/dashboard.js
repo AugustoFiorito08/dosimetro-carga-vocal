@@ -239,8 +239,7 @@ async function openPastScore(w) {
     replayFrames(got.header, got.frames, { series: scoreSeries });
     $('score-empty').hidden = scoreSeries.length > 0;
     score.invalidate();
-    if (teacher?.view === 'teacher') teacher.showTab('score');
-    else selectTab(tabIndex('score'));
+    selectTab(tabIndex('score'));
     say(`Partitura de la jornada del ${new Date(w.startedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}.`);
   } catch (error) {
     say(`No se pudo cargar la partitura: ${error.code === 'network' ? 'sin conexión' : error.message}`, 'error');
@@ -1151,13 +1150,12 @@ teacher = createTeacherApp({
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
   getInterruption: () => manager.interruption,
   scoreSeries,
-  adopt: { score: $('tab-score'), 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer') },
+  adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer') },
   boards,
   repository: workdayRepository,
   outbox,
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
-  onScoreShown: () => score.refresh(),
 });
 $('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
 
