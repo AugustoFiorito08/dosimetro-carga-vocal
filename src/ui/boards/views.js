@@ -219,7 +219,6 @@ export function renderTeacher(root, workdays, state) {
       ${panel('Tasa de acumulación (ΔD/Δt)', rateBars(w, dose))}
       ${breakdownPanel(w, own, dose)}
       ${recoveryPanel(w, (state.now ?? (() => new Date()))(), state.notificationPermission)}
-      ${panel('Eventos de la jornada', events.length ? `<table class="board-table"><thead><tr><th>Hora</th><th>Evento</th><th>Duración</th><th>Origen</th></tr></thead><tbody>${events.map((e) => `<tr><td>${clock(new Date(new Date(w.startedAt).getTime() + e.t * 1000).toISOString())}</td><td><span class="dot-swatch" style="background:${EVENT_COLORS[e.type]}"></span>${esc(eventText(e))}${e.detail ? ` · ${esc(e.detail)}` : ''}</td><td>${e.durationS ? `${fmt(e.durationS, 0)} s` : '—'}</td><td>${e.source === 'docente' ? 'Docente' : 'Algoritmo'}</td></tr>`).join('')}</tbody></table>` : '<p class="board-empty">Sin eventos registrados.</p>')}
     </div>
     ${DISCLAIMER}`;
 }
