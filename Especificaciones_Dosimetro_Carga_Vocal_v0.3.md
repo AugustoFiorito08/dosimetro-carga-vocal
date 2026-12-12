@@ -558,6 +558,17 @@ Las jornadas se exportan e importan como JSON (`vd-des-workdays/1`) para reunir 
 
 Vista del docente para una jornada elegida: fonación, tiempo observado, porcentaje de fonación, dosis de la jornada frente a su propia mediana, EVA pre y post, dosis acumulada y tasa por minuto con los eventos marcados, la recuperación después de la jornada (registro de la EVA en cada horario fijo, R(t), T₅₀, T₉₀ y AUC_F; §24) y la lista de eventos.
 
+**Desglose de la dosis.** Como la dosis es un producto, se separa en forma exacta en cuatro factores, `D = D_t × F0̄ × Ī × f̄`:
+
+| Factor | Cálculo | Qué informa |
+|---|---|---|
+| Tiempo de fonación | `D_t = Σ Φ·Δt` | cuánto se habló |
+| Frecuencia media | `F0̄ = D_c / D_t` | vibraciones por segundo de voz |
+| Intensidad media | `Ī = D_0 / D_c` | intensidad ponderada por ciclos; con unidades `normalized`, 1 es la voz normal de la referencia y se muestra también en dB (`10·log10 Ī`) |
+| Peso de la carga reciente | `f̄ = D / D_0` | cuánto pesó la falta de pausas según el modelo elegido; con `D_0` no aplica |
+
+Cada factor se compara con el rango habitual de la misma persona: P25–P75 de sus jornadas que empezaron antes (la intensidad, solo con jornadas en las mismas unidades). Por encima del P75 es «por encima de lo habitual», por debajo del P25 «por debajo»; con menos de 3 jornadas anteriores no hay rango. El panel informa un desvío respecto de la voz cotidiana, no una causa de fatiga: esa relación se estudia en Analítica.
+
 Con una cuenta de docente (sus jornadas) o de analista (las de sus escuelas, solo para leer), la lista junta las jornadas del celular con las de la base que no están en él (de otro celular o anteriores a un borrado). Las de la base se rearman al leerlas: las dosis, H, la carga por minuto, F0, el nivel y los avisos automáticos se recalculan desde sus tramas con las reglas del motor, y las encuestas, la recuperación y las actividades se leen de sus tablas. Las tramas se bajan una sola vez y quedan en el celular; una jornada cuyas tramas todavía no llegaron completas se cuenta en un aviso y aparece cuando llegan. La recuperación de una jornada que está solo en la base se escribe directamente en ella. «Ver partitura» dibuja en la partitura una jornada pasada, reproducida trama por trama; no se puede durante una sesión ni antes de guardarla.
 
 ### 12.4 Dirección
@@ -868,6 +879,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-12-04 | Analítica (§12.5): la curva dosis-respuesta muestra la respuesta en % de casos: regresión logística con banda al 95 % y el % observado de jornadas caso por tramo de dosis; la regresión lineal queda como texto debajo |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Vista técnica: la preparación deja la columna lateral y pasa a una pestaña «Preparación» con tarjetas numeradas (micrófono, ambiente, hablante, referencia vocal, códigos, evaluación PRE; umbral y calibración como ajustes opcionales; horario y envío a la base); las actividades se marcan arriba del panel en vivo; una pestaña «Cierre» reúne la evaluación POST, el cambio acústico y el guardado. Al iniciar se abre el panel en vivo y al finalizar, el cierre |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): ΔF primario y ΔE y ΔCPPS como desenlaces secundarios (decisión 4); D₀ rotulado como comparador, también en el informe (decisión 10); el recálculo exacto con q y A₀ rotulado como exploración fuera de MODEL_DK_v1.0 (decisión 3) |
+| 0.9.0 (sin cambio de número) | 2026-12-12 | «Mi jornada» (§12.3): panel «Desglose de la dosis» con tiempo, frecuencia media, intensidad media y peso de la carga reciente, cuyo producto es la dosis, comparados con el rango habitual P25–P75 de las jornadas anteriores de la persona |
 | 0.9.0 (sin cambio de número) | 2026-12-12 | Las dosis convencionales `D_t` y `D_c` se muestran en pantalla: tarjetas «Dosis de tiempo» y «Dosis de ciclos» en la sesión de la vista técnica y en «Mi jornada», con su ecuación |
 | 0.9.0 (sin cambio de número) | 2026-12-10 | Se retira la dosis de distancia `D_d` (§11.8): sin paso, tarjeta ni opción de gráfico, sin columna `d_d` en el CSV de tramas ni en el resumen; `doses.distance` queda siempre vacío. `D_t` y `D_c` no cambian |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 4: en el celular, «Tus datos» muestra un resumen de lo guardado con «Seguir con estos datos» y «Cambiar mis datos», y «Tu horario de hoy» se saltea si ya se guardó hoy en ese celular para esa persona; en la computadora, las pestañas se agrupan en «Medir» y «Resultados», y los botones de la sesión se ocultan en «Resultados» salvo mientras se mide |

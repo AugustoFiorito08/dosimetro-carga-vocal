@@ -22,6 +22,7 @@ import {
 } from './aggregate.js';
 import { CASE_FUNC, OUTCOMES, outcomeCase, outcomeValue } from '../../stats/outcomes.js';
 import { recoveryIndices } from '../../stats/recovery.js';
+import { BREAKDOWN_RULES, doseBreakdown } from '../../stats/dose-breakdown.js';
 import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeWorkdays } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
@@ -141,6 +142,33 @@ function recoveryPanel(w, now, notificationPermission = 'unsupported') {
     <p class="hint">R(t) es la parte del aumento de fatiga ya recuperada. Si la fatiga no subió durante la jornada, no hay nada que recuperar y T₅₀ y T₉₀ quedan vacíos.</p>`, 'span-2');
 }
 
+const FACTOR_VIEW = {
+  time: { label: 'Tiempo de fonación', symbol: 'D<sub>t</sub> = Σ Φ·Δt', show: (v) => minutes(v) },
+  f0: { label: 'Frecuencia media', symbol: 'F0̄ = D<sub>c</sub> / D<sub>t</sub>', show: (v) => `${fmt(v, 0)} Hz` },
+  intensity: { label: 'Intensidad media', symbol: 'Ī = D₀ / D<sub>c</sub>', show: (v, units) => (units === 'normalized' ? `×${fmt(v, 2)} de tu voz normal (${v >= 1 ? '+' : ''}${fmt(10 * Math.log10(v), 1)} dB)` : units === 'calibrated' ? `${fmt(v, 3)} (P / 1 Pa)²` : `${fmt(v, 2)} (relativa)`) },
+  memory: { label: 'Peso de la carga reciente', symbol: 'f̄ = D / D₀', show: (v) => `×${fmt(v, 2)}` },
+};
+const FACTOR_STATUS = {
+  above: ['▲ Por encima de lo habitual', 'var(--status-warning)'],
+  below: ['▼ Por debajo de lo habitual', 'var(--muted)'],
+  within: ['= Dentro de lo habitual', 'var(--status-good)'],
+  'no-history': [`Sin historial suficiente (hacen falta ${BREAKDOWN_RULES.minHistory} jornadas anteriores)`, 'var(--muted)'],
+  'not-applicable': ['No aplica: D₀ no tiene memoria', 'var(--muted)'],
+};
+
+/** Breakdown of the workday dose into time × F0 × intensity × memory, against the person's habitual range. */
+function breakdownPanel(w, workdays, dose) {
+  const b = doseBreakdown(w, workdays, dose);
+  const rows = b.factors.map((f) => {
+    const view = FACTOR_VIEW[f.id];
+    const [text, color] = FACTOR_STATUS[f.status];
+    const range = Number.isFinite(f.p25) ? `${view.show(f.p25, b.units)} – ${view.show(f.p75, b.units)}` : '—';
+    return `<tr data-factor="${f.id}" data-status="${f.status}"><td>${esc(view.label)}<br><small>${view.symbol}</small></td><td>${Number.isFinite(f.value) ? view.show(f.value, b.units) : '—'}</td><td>${range}</td><td><span class="dot-swatch" style="background:${color}"></span>${esc(text)}</td></tr>`;
+  }).join('');
+  return panel(`Desglose de la dosis ${DOSE_LABELS[dose]}`, `<table class="board-table"><thead><tr><th>Factor</th><th>Hoy</th><th>Tu habitual (P25–P75)</th><th>Comparación</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="hint">La dosis es el producto de los cuatro factores: D = D<sub>t</sub> × F0̄ × Ī × f̄. «Tu habitual» sale de tus ${b.history} jornadas anteriores${b.units === 'normalized' ? '; en la intensidad, 1 es tu voz normal de la referencia' : ''}. Un factor por encima de lo habitual indica un desvío respecto de tu voz cotidiana, no que sea la causa de la fatiga: esa relación se estudia en Analítica.</p>`, 'span-2');
+}
+
 // ---------------------------------------------------------------- Mi jornada
 export function renderTeacher(root, workdays, state) {
   const teachers = [...new Set(workdays.map((w) => w.participantId))].sort();
@@ -175,6 +203,7 @@ export function renderTeacher(root, workdays, state) {
     <div class="board-grid">
       ${panel(`Dosis acumulada ${DOSE_LABELS[dose]}`, timelineChart({ minutes: w.timeline.minutes, values: w.timeline.doses[dose] ?? [], events: eventMarks(events), color: 'var(--score-dose)', startDate: new Date(w.startedAt), yLabel: unitOf(dose) }) + '<p class="hint">Los picos de la tasa no hacen bajar la dosis acumulada: en las pausas se mantiene.</p>')}
       ${panel('Tasa de acumulación (ΔD/Δt)', rateBars(w, dose))}
+      ${breakdownPanel(w, own, dose)}
       ${recoveryPanel(w, (state.now ?? (() => new Date()))(), state.notificationPermission)}
       ${panel('Eventos de la jornada', events.length ? `<table class="board-table"><thead><tr><th>Hora</th><th>Evento</th><th>Duración</th><th>Origen</th></tr></thead><tbody>${events.map((e) => `<tr><td>${clock(new Date(new Date(w.startedAt).getTime() + e.t * 1000).toISOString())}</td><td><span class="dot-swatch" style="background:${EVENT_COLORS[e.type]}"></span>${esc(eventText(e))}${e.detail ? ` · ${esc(e.detail)}` : ''}</td><td>${e.durationS ? `${fmt(e.durationS, 0)} s` : '—'}</td><td>${e.source === 'docente' ? 'Docente' : 'Algoritmo'}</td></tr>`).join('')}</tbody></table>` : '<p class="board-empty">Sin eventos registrados.</p>')}
     </div>
