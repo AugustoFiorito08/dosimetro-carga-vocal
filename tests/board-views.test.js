@@ -36,6 +36,18 @@ describe('dashboard views', () => {
     clean(html);
   });
 
+  it('Mi jornada breaks the dose into time, F0, intensity and memory against the habitual range', () => {
+    const state = { dose: 'linear' };
+    const html = render(renderTeacher, days, state);
+    for (const text of ['Desglose de la dosis', 'Tiempo de fonación', 'Frecuencia media', 'Intensidad media', 'Peso de la carga reciente', 'Tu habitual (P25–P75)', 'no que sea la causa de la fatiga']) assert.ok(html.includes(text), text);
+    assert.equal((html.match(/data-factor="/g) ?? []).length, 4);
+    clean(html);
+    const own = days.filter((w) => w.participantId === state.participant).map((w) => ({ ...w, units: 'normalized' }));
+    assert.match(render(renderTeacher, own, { ...state }), /×[\d,]+ de tu voz normal \([+−-]?[\d,]+ dB\)/);
+    const d0 = render(renderTeacher, days, { dose: 'none' });
+    assert.match(d0, /data-factor="memory" data-status="not-applicable"/);
+  });
+
   it('Dirección shows aggregates only: the heat map, classroom table and no teacher code', () => {
     const state = { dose: 'exponential', caseThreshold: 20 };
     const html = render(renderDirector, directorSummary(days, state), state);
