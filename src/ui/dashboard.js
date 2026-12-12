@@ -119,7 +119,7 @@ const el = Object.fromEntries(
     'progress-value', 'progress-bar', 'message', 'start', 'pause', 'resume', 'finish', 'export',
     'mode-dot', 'mode-label', 'session-clock', 'status-card', 'kpi-category', 'kpi-reason', 'kpi-f0',
     'kpi-snr', 'kpi-score', 'kpi-level', 'kpi-level-unit', 'kpi-phonation-pct', 'kpi-phonation-time',
-    'kpi-nonphonation-time', 'kpi-total-time', 'kpi-episodes', 'kpi-pause', 'kpi-h', 'kpi-zone', 'dose-units',
+    'kpi-nonphonation-time', 'kpi-dose-time', 'kpi-dose-cycle', 'kpi-total-time', 'kpi-episodes', 'kpi-pause', 'kpi-h', 'kpi-zone', 'dose-units',
     'd-received', 'd-processed', 'd-dropped', 'd-discontinuities', 'd-overruns', 'd-max-ms', 'd-format',
   ].map((id) => [id, $(id)]),
 );
@@ -1032,6 +1032,8 @@ function renderLive(session) {
   setText(el['kpi-phonation-pct'], fixed(phonationPercentage(m), 1));
   setText(el['kpi-phonation-time'], duration(m.phonationTime));
   setText(el['kpi-nonphonation-time'], duration(m.nonPhonationTime));
+  setText(el['kpi-dose-time'], fixed(load.conventionalDoses?.time, 0));
+  setText(el['kpi-dose-cycle'], isNum(load.conventionalDoses?.cycle) ? Math.round(load.conventionalDoses.cycle).toLocaleString('es-AR') : '—');
   setText(el['kpi-total-time'], duration(m.totalTime));
   setText(el['kpi-episodes'], String(m.episodes.count));
   setText(el['kpi-pause'], m.pauses.count ? fixed(meanDuration(m.pauses), 1) : '—');
