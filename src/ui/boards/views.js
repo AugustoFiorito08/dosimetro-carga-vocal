@@ -30,7 +30,6 @@ import { recoverySchedule } from '../../store/recovery.js';
 import { SEARCH_RULES } from '../../stats/model-search.js';
 import { firstValidPerPerson } from '../../stats/analysis-sample.js';
 import { WORK_ACTIVITIES } from '../../store/work-activity.js';
-import { PAUSE_TYPES } from '../../store/schedule.js';
 import { LAB_OUTCOMES, LAB_RULES, conditionComparison, isLabSession, labSessions, recoveryBeta } from '../../stats/lab-analysis.js';
 import { LAB_CONDITIONS } from '../../lab/lab-protocol.js';
 import { SERIES, barChart, compact, heatmapTable, histogramChart, lineChart, proportionChart, rocChart, scatterChart, timelineChart } from './charts.js';
@@ -43,23 +42,6 @@ export const DOSE_LABELS = Object.freeze({
   saturating: 'DS · saturante',
 });
 const MODEL_COLORS = { none: SERIES[0], linear: SERIES[1], power: SERIES[2], exponential: SERIES[3], saturating: SERIES[4] };
-export const EVENT_LABELS = Object.freeze({
-  llamado_atencion: 'Llamado de atención',
-  explicacion: 'Explicación',
-  actividad_grupal: 'Actividad grupal',
-  recreo: 'Recreo',
-  otro: 'Otro',
-  fonacion_sostenida: 'Fonación sostenida',
-  nivel_elevado: 'Nivel elevado',
-  pausa: 'Pausa',
-  fin_pausa: 'Vuelta al trabajo',
-});
-/** «Pausa: Almuerzo» for a pause marked live, else the label of the event. */
-const eventText = (e) => (e.type === 'pausa' ? `Pausa: ${PAUSE_TYPES[e.note] ?? e.note ?? 'otra'}` : EVENT_LABELS[e.type] ?? e.type);
-const EVENT_COLORS = {
-  llamado_atencion: 'var(--status-critical)', explicacion: 'var(--status-serious)', actividad_grupal: 'var(--status-warning)',
-  recreo: 'var(--status-good)', otro: 'var(--muted)', fonacion_sostenida: 'var(--score-dose)', nivel_elevado: 'var(--score-level)', pausa: 'var(--status-good)', fin_pausa: 'var(--muted)',
-};
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -85,10 +67,6 @@ function zone(value, levels) {
   if (levels.c2 !== null && value >= levels.c2) return '<span class="zone zone-critical">▲ Alta</span>';
   if (value >= levels.c1) return '<span class="zone zone-warning">● Media</span>';
   return '<span class="zone zone-good">▼ Baja</span>';
-}
-
-function eventMarks(events) {
-  return events.map((e) => ({ t: e.t, label: `${eventText(e)}${e.detail ? ` (${e.detail})` : ''}`, color: EVENT_COLORS[e.type] ?? 'var(--muted)' }));
 }
 
 function rateBars(w, dose) {
@@ -196,7 +174,6 @@ export function renderTeacher(root, workdays, state) {
   state.workdayId = w.id;
   const dose = state.dose;
   const reference = describe(own.map((x) => x.doses[dose]));
-  const events = [...w.events].sort((a, b) => a.t - b.t);
   root.innerHTML = `
     <div class="board-filters">
       <label>Participante <select data-filter="participant">${teachers.map((t) => `<option${t === participant ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
@@ -215,7 +192,7 @@ export function renderTeacher(root, workdays, state) {
       ${kpi('Fatiga EVA', `${fmt(w.fatigue.pre, 0)} → ${fmt(w.fatigue.post, 0)}`, 'pre → post (0-100)')}
     </section>
     <div class="board-grid">
-      ${panel(`Dosis acumulada ${DOSE_LABELS[dose]}`, timelineChart({ minutes: w.timeline.minutes, values: w.timeline.doses[dose] ?? [], events: eventMarks(events), color: 'var(--score-dose)', startDate: new Date(w.startedAt), yLabel: unitOf(dose) }) + '<p class="hint">Los picos de la tasa no hacen bajar la dosis acumulada: en las pausas se mantiene.</p>')}
+      ${panel(`Dosis acumulada ${DOSE_LABELS[dose]}`, timelineChart({ minutes: w.timeline.minutes, values: w.timeline.doses[dose] ?? [], color: 'var(--score-dose)', startDate: new Date(w.startedAt), yLabel: unitOf(dose) }) + '<p class="hint">Los picos de la tasa no hacen bajar la dosis acumulada: en las pausas se mantiene.</p>')}
       ${panel('Tasa de acumulación (ΔD/Δt)', rateBars(w, dose))}
       ${breakdownPanel(w, own, dose)}
       ${recoveryPanel(w, (state.now ?? (() => new Date()))(), state.notificationPermission)}

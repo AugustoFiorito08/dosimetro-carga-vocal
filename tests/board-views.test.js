@@ -22,6 +22,9 @@ describe('dashboard views', () => {
     const html = render(renderTeacher, days, state);
     for (const text of ['Fonación', 'Tiempo observado', 'Dosis acumulada', 'Tasa de acumulación', 'Valores provisionales']) assert.ok(html.includes(text), text);
     for (const gone of ['Eventos de la jornada', 'Sin eventos registrados']) assert.ok(!html.includes(gone), `${gone} was removed`);
+    const w = days.find((x) => x.id === state.workdayId);
+    assert.ok(w.events.length > 0, 'the workday has events');
+    for (const label of ['Fonación sostenida', 'Llamado de atención', 'Actividad grupal', 'Explicación']) assert.ok(!html.includes(label), `no event mark: ${label}`);
     assert.ok(state.participant && state.workdayId);
     clean(html);
   });
