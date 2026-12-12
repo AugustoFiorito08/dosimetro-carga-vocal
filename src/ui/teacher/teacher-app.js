@@ -636,8 +636,9 @@ export function createTeacherApp(deps) {
     chip('t-chip-voice', shares.attributed > 0 ? 'ok' : 'idle', shares.attributed > 0 ? 'Tu voz reconocida' : 'Sin tu voz reciente');
 
     if (a?.phi === 1) ui.lastVoicedAt = t;
-    setText($('t-phonation'), span(m.phonationTime));
-    setText($('t-phonation-pct'), m.totalTime > 0 ? `${num((100 * m.phonationTime) / m.totalTime, 0)} % del tiempo` : '—');
+    // The share spoken first, the time behind it.
+    setText($('t-phonation'), m.totalTime > 0 ? `${num((100 * m.phonationTime) / m.totalTime, 0)} %` : '—');
+    setText($('t-phonation-pct'), `del tiempo · ${span(m.phonationTime)}`);
     setText($('t-pause'), a?.phi === 1 || ui.lastVoicedAt === null ? '—' : span(t - ui.lastVoicedAt));
     setText($('t-f0'), a?.phi === 1 && Number.isFinite(a.f0) ? `${num(a.f0, 0)} Hz` : '—');
     if (t - ui.f0At >= 2) {
