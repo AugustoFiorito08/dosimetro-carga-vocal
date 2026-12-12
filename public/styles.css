@@ -836,6 +836,8 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-live-actions .t-btn { flex: 1 1 auto; width: auto; min-height: var(--t-control-h); padding: 10px 12px; font-size: 15px; white-space: nowrap; }
 .t-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--t-space-2); }
 .t-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--t-space-3); min-height: var(--t-control-h); box-sizing: border-box; padding: 10px 14px; background: var(--t-surface); border: 1px solid var(--t-line); border-radius: var(--t-radius-sm); }
+.t-list li.t-empty { display: grid; justify-items: stretch; gap: var(--t-space-3); padding: var(--t-pad-card); text-align: center; }
+.t-list li.t-empty span:first-child { color: var(--t-ink-soft); }
 .t-list li span:first-child { font-variant-numeric: tabular-nums; color: var(--t-ink-soft); }
 /* Sending states: a symbol and a word in each, never the color alone. */
 .t-badge { font-size: var(--t-fs-help); font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--t-surface-muted); border: 1px solid var(--t-line); color: var(--t-ink); white-space: nowrap; }
@@ -873,7 +875,7 @@ body[data-view='teacher'] > .layout { display: none; }
   transition: color var(--t-ease), background-color var(--t-ease);
 }
 .t-nav button[aria-current='page'] { color: var(--t-primary-deep); font-weight: 700; }
-.t-nav-icon { width: 24px; height: 24px; padding: 2px 14px; border-radius: 999px; box-sizing: content-box; transition: background-color var(--t-ease); }
+.t-nav-icon { display: block; width: 24px; height: 24px; padding: 2px 16px; border-radius: 999px; box-sizing: content-box; transition: background-color var(--t-ease); }
 .t-nav button[aria-current='page'] .t-nav-icon { background: var(--t-primary-soft); }
 
 .t-screen:not([hidden]) { animation: t-in var(--t-ease); }

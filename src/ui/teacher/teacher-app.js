@@ -725,7 +725,7 @@ export function createTeacherApp(deps) {
         const date = new Date(w.startedAt).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
         return `<li><span>${date} · ${span(w.durationS)}</span><span class="t-badge" data-tone="${tone}">${label}</span></li>`;
       }).join('')
-      : '<li>Todavía no hay jornadas guardadas.</li>';
+      : '<li class="t-empty"><span>Todavía no hay jornadas guardadas en este celular.</span><button type="button" class="t-btn secondary" data-tab="flow">Empezar una jornada</button></li>';
   }
 
   function render(force = false) {
