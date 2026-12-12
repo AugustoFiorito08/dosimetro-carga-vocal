@@ -54,6 +54,12 @@ describe('% of cases along the dose', () => {
     assert.equal(fit.n, 8, 'workdays without dose or outcome are left out');
   });
 
+  it('can draw the % of cases along another value of the workday, such as V_v = D / T_j', () => {
+    const withTj = days.map((w) => ({ ...w, workTimeS: 2 }));
+    const { bins } = caseCurve(withTj, { dose: 'none', outcome: 'deltaF', threshold: 20, bands: 2, value: (w) => w.doses.none / w.workTimeS });
+    assert.deepEqual(bins.map((b) => [b.lo, b.hi, b.n, b.cases]), [[0.5, 2, 4, 1], [2.5, 4, 4, 3]]);
+  });
+
   it('does not depend on the order of the workdays', () => {
     const a = caseCurve(days, { dose: 'none', outcome: 'deltaF', threshold: 20, bands: 2 });
     const b = caseCurve([...days].reverse(), { dose: 'none', outcome: 'deltaF', threshold: 20, bands: 2 });

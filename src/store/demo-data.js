@@ -151,3 +151,13 @@ export function generateDemoWorkdays({ seed = 2026, schools = 3, classroomsPerSc
 
   return out.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 }
+
+/**
+ * Copies of demo workdays with a declared work time T_j (`workTimeS`, what the boards take from the
+ * work schedule): the measurement covers 85-100 % of it, and about 1 in 12 workdays was measured
+ * only in part. Kept out of the records, which follow the sync contract.
+ */
+export function withDemoWorkTime(workdays, seed = 0x7a11) {
+  const rand = mulberry32(seed);
+  return workdays.map((w) => ({ ...w, workTimeS: 60 * Math.round(w.durationS / (rand() < 1 / 12 ? 0.5 + 0.25 * rand() : 0.85 + 0.15 * rand()) / 60) }));
+}

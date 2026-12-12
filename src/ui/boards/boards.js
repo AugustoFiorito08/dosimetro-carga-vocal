@@ -1,6 +1,7 @@
 // Dashboard controller: chooses the data source (stored workdays or the simulated set),
 // keeps the filter state of each tab and re-renders a tab when it is shown or changed.
-import { generateDemoWorkdays } from '../../store/demo-data.js';
+import { withWorkTime } from '../../stats/vocal-velocity.js';
+import { generateDemoWorkdays, withDemoWorkTime } from '../../store/demo-data.js';
 import { addRecoveryPoint } from '../../store/recovery.js';
 import { recoveryCalendar } from '../../store/recovery-reminders.js';
 import { exportWorkdays, importWorkdays } from '../../store/workday-io.js';
@@ -31,7 +32,7 @@ const RENDERERS = { teacher: renderTeacher, director: renderDirector, analytics:
  *   remote: the signed-in teacher's workdays in the database (odd/tasks/base-por-roles.md, T4),
  *   shown with the ones on this phone; those already here are not repeated.
  */
-export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null, framesOf = null, exact = null }) {
+export function createBoards({ roots, bar, repository, download, say, reminders, remote = null, onOpenScore, director = () => null, framesOf = null, exact = null, schedules = null }) {
   const shared = { dose: 'none', caseThreshold: 20 };
   const state = { teacher: Object.create(shared), director: Object.create(shared), analytics: shared };
   let source = 'real';
@@ -86,8 +87,22 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     });
   }
 
+  /** The workdays with T_j from each person's work schedule (V_v = D / T_j, spec §12.3). */
+  async function withSchedules(list) {
+    if (!schedules) return list;
+    const byPerson = {};
+    for (const id of new Set(list.map((w) => w.participantId))) {
+      try { byPerson[id] = await schedules(id); } catch { byPerson[id] = []; }
+    }
+    return withWorkTime(list, byPerson);
+  }
+
   async function workdays() {
-    if (source === 'demo') return (demo ??= generateDemoWorkdays());
+    if (source === 'demo') return (demo ??= withDemoWorkTime(generateDemoWorkdays()));
+    return withSchedules(await storedWorkdays());
+  }
+
+  async function storedWorkdays() {
     const local = await repository.list();
     if (!remote) return local;
     const here = new Set(local.map(syncKey));
@@ -117,7 +132,7 @@ export function createBoards({ roots, bar, repository, download, say, reminders,
     try {
       summary = remoteDirector
         ? await remoteDirector.summary(params)
-        : directorSummary(source === 'demo' ? (demo ??= generateDemoWorkdays()) : await repository.list(), params);
+        : directorSummary(source === 'demo' ? (demo ??= withDemoWorkTime(generateDemoWorkdays())) : await repository.list(), params);
     } catch (error) {
       say(`No se pudo leer el tablero de Dirección: ${error.code === 'network' ? 'sin conexión' : error.message}.`, 'error');
       summary = null;
