@@ -161,6 +161,7 @@
           <div class="t-head">
             <h2 id="t-pre-title">¿Cómo está tu voz ahora?</h2>
             <p class="t-purpose" data-purpose></p>
+            <p class="t-remaining" id="t-pre-remaining" role="status" aria-live="polite"></p>
           </div>
           <p class="t-lead">Antes de empezar: primero las pruebas de voz y después cuatro preguntas sobre cómo la sentís.</p>
           <div class="t-familiarization" data-familiarization hidden>
@@ -264,7 +265,10 @@
         </section>
 
         <section class="t-screen" data-screen="post" aria-labelledby="t-post-title">
-          <h2 id="t-post-title">Jornada finalizada</h2>
+          <div class="t-head">
+            <h2 id="t-post-title">Jornada finalizada</h2>
+            <p class="t-remaining" id="t-post-remaining" role="status" aria-live="polite"></p>
+          </div>
           <p class="t-lead">Igual que al empezar: primero las pruebas de voz y después las cuatro preguntas.</p>
           <div class="t-voice-tests">
             <h3>Pruebas de voz</h3>
@@ -301,8 +305,7 @@
 
         <section class="t-screen" data-screen="summary" aria-labelledby="t-summary-title">
           <h2 id="t-summary-title">Resumen de la jornada</h2>
-          <div class="t-cards" id="t-summary-cards"></div>
-          <article class="t-card t-wide"><h3>Comparada con tus jornadas</h3><p class="t-compare" id="t-summary-compare">—</p></article>
+          <div class="t-summary" id="t-summary-cards"></div>
           <article class="t-card t-wide"><div class="t-sync-head"><h3>Envío de datos</h3><span class="t-badge" id="t-summary-sync-badge" hidden></span></div><p class="t-compare" id="t-summary-sync" aria-live="polite">—</p></article>
           <div class="t-actions">
             <button type="button" class="t-btn" data-go="journal">Seguimiento de la recuperación</button>

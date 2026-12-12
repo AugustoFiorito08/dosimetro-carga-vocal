@@ -662,20 +662,32 @@ export function createTeacherApp(deps) {
     setText($('t-compare'), comparisonText(c));
   }
 
+  /** Summary in three blocks: time measured, tests completed and (below) the sending state. */
   function renderSummary() {
     const w = ui.lastSaved;
     if (!w) return;
     const deltaF = w.fatigue.pre !== null && w.fatigue.post !== null ? w.fatigue.post - w.fatigue.pre : null;
-    const card = (title, value, sub = '') => `<article class="t-card"><h3>${title}</h3><p class="t-value">${value}</p>${sub ? `<p class="t-sub-value">${sub}</p>` : ''}</article>`;
-    $('t-summary-cards').innerHTML = [
-      card('Duración', span(w.durationS)),
-      card('Hablaste', span(w.phonationS), w.durationS > 0 ? `${num((100 * w.phonationS) / w.durationS, 0)} % del tiempo` : ''),
-      card('Tono (mediana)', Number.isFinite(w.f0?.p50) ? `${num(w.f0.p50, 0)} Hz` : '—'),
-      card('Fatiga vocal', deltaF === null ? '—' : `${deltaF > 0 ? '+' : ''}${num(deltaF, 0)}`, `de ${num(w.fatigue.pre ?? NaN, 0)} a ${num(w.fatigue.post ?? NaN, 0)}`),
-    ].join('');
+    const row = (label, value) => `<div class="t-kv"><dt>${label}</dt><dd>${value}</dd></div>`;
+    $('t-summary-cards').innerHTML = `
+      <article class="t-card t-wide"><h3>Tiempo medido</h3><p class="t-value">${span(w.durationS)}</p>
+        <dl class="t-kvs">${row('Hablaste', `${span(w.phonationS)}${w.durationS > 0 ? ` · ${num((100 * w.phonationS) / w.durationS, 0)} % del tiempo` : ''}`)}${row('Tono (mediana)', Number.isFinite(w.f0?.p50) ? `${num(w.f0.p50, 0)} Hz` : '—')}</dl>
+        <div class="t-compare-box"><p class="t-compare" id="t-summary-compare">—</p></div></article>
+      <article class="t-card t-wide"><h3>Pruebas completadas</h3><p class="t-value">Antes y después</p>
+        <dl class="t-kvs">${row('Pruebas de voz y preguntas', '✓ completas')}${row('Fatiga vocal', deltaF === null ? '—' : `de ${num(w.fatigue.pre ?? NaN, 0)} a ${num(w.fatigue.post ?? NaN, 0)} (${deltaF > 0 ? '+' : ''}${num(deltaF, 0)})`)}</dl></article>`;
     const c = personalComparison(ui.history, { participantId: w.participantId, units: w.units, elapsedMin: w.durationS / 60, dose: w.doses.none, excludeId: w.id });
     setText($('t-summary-compare'), comparisonText(c, { scope: 'day' }));
     renderSync(w);
+  }
+
+  /** «Te quedan N pruebas» of the PRE or POST screen: voice tests, effort and fatigue. */
+  function renderRemaining(timepoint) {
+    const parts = [deps.samplesDone(timepoint.toUpperCase()), effortSet(timepoint), fatigueSet(timepoint)];
+    const left = parts.filter((done) => !done).length;
+    const node = $(`t-${timepoint}-remaining`);
+    node.dataset.left = String(left);
+    setText(node, left === 0
+      ? (timepoint === 'pre' ? 'Completaste todo: ya podés continuar.' : 'Completaste todo: ya podés guardar la jornada.')
+      : left === 1 ? 'Te queda 1 prueba' : `Te quedan ${left} pruebas`);
   }
 
   /** Short state of a saved workday's sending, as [tone, label] (the badges of the list). */
@@ -732,6 +744,7 @@ export function createTeacherApp(deps) {
     if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
+    if (screen === 'pre' || screen === 'post') renderRemaining(screen);
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);
   }
 

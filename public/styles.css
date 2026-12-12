@@ -845,6 +845,21 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-badge[data-tone='bad'] { background: var(--t-error-soft); border-color: var(--t-error); color: #7a1c16; }
 .t-badge[data-tone='bad']::before { content: '✕ '; }
 .t-badge[data-tone='local']::before { content: '▣ '; }
+/* «Te quedan N pruebas»: the same quiet pill at the start and at the end of the day. */
+.t-remaining {
+  justify-self: start; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--t-primary-soft);
+  color: var(--t-primary-deep); font-size: var(--t-fs-label); font-weight: 600; line-height: 1.45;
+}
+.t-remaining::before { content: '○ '; }
+.t-remaining[data-left='0']::before { content: '✓ '; }
+.t-remaining:empty { display: none; }
+/* Summary: time measured, tests completed, sending state. */
+.t-summary { display: grid; gap: var(--t-space-3); }
+.t-summary .t-card, [data-screen='summary'] > .t-card { padding: var(--t-pad-card); gap: var(--t-space-2); }
+.t-kvs { margin: var(--t-space-1) 0 0; display: grid; gap: 0; }
+.t-kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--t-space-3); padding: var(--t-space-2) 0; border-top: 1px solid var(--t-line); font-size: var(--t-fs-label); }
+.t-kv dt { color: var(--t-ink-soft); }
+.t-kv dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .t-sync-head { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-2); }
 
 .t-nav {
