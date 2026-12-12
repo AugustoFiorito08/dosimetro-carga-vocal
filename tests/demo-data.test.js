@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { generateDemoWorkdays } from '../src/store/demo-data.js';
+import { generateDemoWorkdays, withDemoWorkTime } from '../src/store/demo-data.js';
 import { validateWorkday } from '../src/store/workday.js';
 
 const days = generateDemoWorkdays({ seed: 7 });
@@ -70,3 +70,18 @@ function pearson(x, y) {
   for (let i = 0; i < n; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; }
   return sxy / Math.sqrt(sxx * syy);
 }
+
+describe('demo work time T_j', () => {
+  it('stays out of the records and is added apart, covering 50-100 % of each workday', () => {
+    const days = generateDemoWorkdays({ seed: 5 });
+    assert.ok(days.every((w) => !('workTimeS' in w)), 'records follow the sync contract');
+    const timed = withDemoWorkTime(days);
+    assert.equal(timed.length, days.length);
+    for (const w of timed) {
+      const coverage = w.durationS / w.workTimeS;
+      assert.ok(coverage >= 0.49 && coverage <= 1.01, `${coverage}`);
+    }
+    assert.ok(timed.some((w) => w.durationS / w.workTimeS < 0.8), 'some workdays measured only in part');
+    assert.deepEqual(withDemoWorkTime(days).map((w) => w.workTimeS), timed.map((w) => w.workTimeS), 'reproducible');
+  });
+});

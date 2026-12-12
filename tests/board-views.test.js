@@ -2,12 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_MODEL_PARAMS } from '../src/math/dose-models.js';
-import { generateDemoWorkdays } from '../src/store/demo-data.js';
+import { generateDemoWorkdays, withDemoWorkTime } from '../src/store/demo-data.js';
 import { directorSummary } from '../src/stats/director-summary.js';
 import { RECOMPUTE_GROUPS, paramText, recomputeBody, recomputeState, renderAnalytics, renderDirector, renderTeacher, reportFile, summariesCsv } from '../src/ui/boards/views.js';
 import { MODEL, datasetFingerprint, modelFingerprint } from '../src/stats/analysis-report.js';
 
-const days = generateDemoWorkdays({ seed: 3 });
+const days = withDemoWorkTime(generateDemoWorkdays({ seed: 3 }));
 // These tests check the Analítica panels over every workday received (repeated persons included,
 // which the ICC and the within-person panels need): the default sample of one workday per person
 // is covered in analysis-sample.test.js.
@@ -46,6 +46,27 @@ describe('dashboard views', () => {
     assert.match(render(renderTeacher, own, { ...state }), /×[\d,]+ de tu voz normal \([+−-]?[\d,]+ dB\)/);
     const d0 = render(renderTeacher, days, { dose: 'none' });
     assert.match(d0, /data-factor="memory" data-status="not-applicable"/);
+  });
+
+  it('Mi jornada shows the vocal velocity V_v = D / T_j in u/min with the work time and coverage', () => {
+    const state = { dose: 'linear' };
+    const html = render(renderTeacher, days, state);
+    const w = days.find((x) => x.id === state.workdayId);
+    assert.ok(html.includes('<h3>Velocidad vocal</h3>'));
+    const ok = w.durationS / w.workTimeS >= 0.8;
+    assert.ok(ok ? /u\/min<\/small>/.test(html) && html.includes('medida en un') : html.includes('la medición cubre'));
+    const noSchedule = render(renderTeacher, days.map(({ workTimeS, ...x }) => x), { dose: 'linear' });
+    assert.ok(noSchedule.includes('sin horario cargado para ese día'));
+    clean(html);
+  });
+
+  it('Analítica draws the % of cases along V_v and compares the dose with the velocity', () => {
+    const dose = render(renderAnalytics, days, { dose: 'none' });
+    assert.ok(dose.includes('Curva dosis-respuesta'));
+    const html = render(renderAnalytics, days, { dose: 'none', axis: 'velocity' });
+    for (const text of ['Curva velocidad vocal-respuesta', 'Eje de la curva', '¿Dosis o velocidad vocal?', 'Log-loss fuera de muestra', 'Quedan afuera']) assert.ok(html.includes(text), text);
+    assert.equal((html.match(/data-velocity-model="/g) ?? []).length, 3);
+    clean(html);
   });
 
   it('Dirección shows aggregates only: the heat map, classroom table and no teacher code', () => {

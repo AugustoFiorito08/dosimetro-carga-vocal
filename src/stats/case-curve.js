@@ -77,9 +77,9 @@ export function logisticRegression(xs, ys) {
  * @returns {{ fit: object | null, bins: { lo, hi, xMid, n, cases, pct, ci }[] }} bins of equal
  *   workdays by dose, low to high (none with fewer than two workdays per band)
  */
-export function caseCurve(workdays, { dose, outcome, threshold, bands = 10 }) {
+export function caseCurve(workdays, { dose, outcome, threshold, bands = 10, value = (w) => w.doses?.[dose] }) {
   const items = workdays
-    .map((w) => ({ id: String(w.id), x: w.doses?.[dose], y: outcomeCase(w, outcome, threshold) }))
+    .map((w) => ({ id: String(w.id), x: value(w), y: outcomeCase(w, outcome, threshold) }))
     .filter((r) => Number.isFinite(r.x) && (r.y === 0 || r.y === 1))
     .sort((a, b) => a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const fit = logisticRegression(items.map((r) => r.x), items.map((r) => r.y));

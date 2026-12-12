@@ -23,6 +23,7 @@ import {
 import { CASE_FUNC, OUTCOMES, outcomeCase, outcomeValue } from '../../stats/outcomes.js';
 import { recoveryIndices } from '../../stats/recovery.js';
 import { BREAKDOWN_RULES, doseBreakdown } from '../../stats/dose-breakdown.js';
+import { VELOCITY_RULES, velocityComparison, vocalVelocity } from '../../stats/vocal-velocity.js';
 import { FIXED_H_REF, PARAM_RANGES, RECOMPUTED_MODELS, compareModels, recomputeWorkdays } from '../../stats/dose-recompute.js';
 import { A0_FACTOR_RANGE, Q_RANGE } from '../../stats/exact-recompute.js';
 import { recoverySchedule } from '../../store/recovery.js';
@@ -169,6 +170,18 @@ function breakdownPanel(w, workdays, dose) {
     <p class="hint">La dosis es el producto de los cuatro factores: D = D<sub>t</sub> × F0̄ × Ī × f̄. «Tu habitual» sale de tus ${b.history} jornadas anteriores${b.units === 'normalized' ? '; en la intensidad, 1 es tu voz normal de la referencia' : ''}. Un factor por encima de lo habitual indica un desvío respecto de tu voz cotidiana, no que sea la causa de la fatiga: esa relación se estudia en Analítica.</p>`, 'span-2');
 }
 
+/** V_v = D / T_j in u/min: the mean of the accumulation rate over the declared workday. */
+const perMinute = (vv) => vv * 60;
+const hoursText = (s) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')} min`;
+function velocityKpi(w, dose) {
+  const v = vocalVelocity(w, dose);
+  const value = v.status === 'ok' ? `${compact(perMinute(v.vv))} <small>${unitOf(dose)}/min</small>` : '—';
+  const sub = v.status === 'no-schedule' ? 'V<sub>v</sub> = D / T<sub>j</sub> · sin horario cargado para ese día'
+    : v.status === 'low-coverage' ? `V<sub>v</sub> = D / T<sub>j</sub> · la medición cubre ${fmt(100 * v.coverage, 0)} % de la jornada de ${hoursText(v.tj)} (mínimo ${fmt(100 * VELOCITY_RULES.minCoverage, 0)} %)`
+    : `V<sub>v</sub> = D / T<sub>j</sub> · jornada de ${hoursText(v.tj)}, medida en un ${fmt(100 * v.coverage, 0)} %`;
+  return kpi('Velocidad vocal', value, sub);
+}
+
 // ---------------------------------------------------------------- Mi jornada
 export function renderTeacher(root, workdays, state) {
   const teachers = [...new Set(workdays.map((w) => w.participantId))].sort();
@@ -196,6 +209,7 @@ export function renderTeacher(root, workdays, state) {
       ${kpi('Tiempo observado', minutes(w.durationS))}
       ${kpi('Fonación', `${fmt((100 * w.phonationS) / w.durationS, 0)} %`)}
       ${kpi('Dosis de la jornada', `${compact(w.doses[dose])} <small>${unitOf(dose)}</small>`, `Tu mediana: ${compact(reference.p50)} ${unitOf(dose)}`)}
+      ${velocityKpi(w, dose)}
       ${kpi('Dosis de tiempo', `${fmt(w.doses.time, 0)} <small>s</small>`, 'D<sub>t</sub> = Σ Φ·Δt: segundos de fonación')}
       ${kpi('Dosis de ciclos', `${compact(w.doses.cycle)} <small>ciclos</small>`, 'D<sub>c</sub> = Σ Φ·F0·Δt: vibraciones de los pliegues')}
       ${kpi('Fatiga EVA', `${fmt(w.fatigue.pre, 0)} → ${fmt(w.fatigue.post, 0)}`, 'pre → post (0-100)')}
@@ -278,6 +292,7 @@ export function renderAnalytics(root, received, state) {
   }
   const dose = state.dose;
   const unit = unitOf(dose);
+  const axis = state.axis === 'velocity' ? 'velocity' : 'dose';
   const k = kpis(workdays);
   const months = monthlyCounts(received).slice(-12);
   const doses = workdays.map((w) => w.doses[dose]);
@@ -316,6 +331,7 @@ export function renderAnalytics(root, received, state) {
       ${labButton}
       ${state.lab ? '' : samplingSelect + activitySelect}
       <label>Dosis <select data-filter="dose">${doseOptions(dose, workdays)}</select></label>
+      <label>Eje de la curva <select data-filter="axis">${[['dose', 'Dosis D'], ['velocity', 'Velocidad vocal V_v = D / T_j']].map(([v, t]) => `<option value="${v}"${v === axis ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Desenlace <select data-filter="outcome">${[['Primario', 'primary'], ['Secundarios', 'secondary']].map(([title, role]) => `<optgroup label="${title}">${Object.entries(OUTCOMES).filter(([, o]) => o.role === role).map(([k, o]) => `<option value="${k}"${k === outcomeKey ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>${esc(outcome.thresholdText)} <input data-filter="${outcome.thresholdKey}" type="number" min="${outcome.min}" max="${outcome.max}" step="1" value="${threshold}"> ${esc(outcome.thresholdUnit)}</label>
       <button type="button" class="btn" data-action="export-csv">Exportar resúmenes (CSV)</button>
@@ -340,7 +356,8 @@ export function renderAnalytics(root, received, state) {
       </div></details></section>
       <section class="panel board-panel span-2 latest-panel"><details class="latest-workdays" data-latest${state.latestOpen ? ' open' : ''}>
         <summary>Ver últimas jornadas recibidas</summary><div class="table-scroll"><table class="board-table"><thead><tr><th>Sesión</th><th>Participante</th><th>Fecha</th><th>Lugar de trabajo</th><th>Duración</th><th>Dosis</th><th>${esc(outcome.short)}</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>${latest.map((w) => `<tr><td>${esc(w.id)}</td><td>${esc(w.participantId)}</td><td>${dayLabel(w.date)}</td><td>${esc(w.schoolId)}</td><td>${minutes(w.durationS)}</td><td class="num">${compact(w.doses[dose])}</td><td class="num">${fmt(outcomeValue(w, outcomeKey), 0)}</td><td class="num">${fmt(100 * w.validRatio, 1)} %</td><td>${w.validRatio >= 0.9 ? '<span class="zone zone-good">✓ Válida</span>' : '<span class="zone zone-warning">! Revisar</span>'}</td></tr>`).join('')}</tbody></table></div></details></section>
-      ${panel(`Curva dosis-respuesta (% de casos: ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
+      ${panel(`Curva ${axis === 'velocity' ? 'velocidad vocal' : 'dosis'}-respuesta (% de casos: ${outcome.caseText(threshold)})`, curvePanel(workdays, { dose, unit, outcomeKey, threshold, axis }) + `<p class="hint">Respuesta continua (${esc(outcome.short)} sobre la dosis): regresión lineal (OLS) · n = ${fit.n} · R² = ${fmt(fit.r2, 2)} · Spearman ρ = ${fmt(rho, 2)}. Modelos mixtos y splines quedan para el análisis definitivo.</p>`)}
+      ${velocityPanel(workdays, { dose, outcomeKey, threshold })}
       ${panel(`Curvas ROC (caso: ${outcome.caseText(threshold)})`, `<div class="with-stats">${rocChart({ curves: models.map((m) => ({ name: DOSE_LABELS[m], points: rocs[m].points, color: MODEL_COLORS[m] })) })}<table class="stats"><thead><tr><th>Modelo</th><th>AUC (IC 95 %)</th></tr></thead><tbody>${models.map((m) => `<tr><th scope="row"><span class="dot-swatch" style="background:${MODEL_COLORS[m]}"></span>${DOSE_LABELS[m].split(' ·')[0]}${m === 'none' ? ' (comparador)' : ''}</th><td>${fmt(rocs[m].auc, 2)} <span class="ci">(${fmt(rocs[m].ci[0], 2)}–${fmt(rocs[m].ci[1], 2)})</span></td></tr>`).join('')}</tbody></table></div><p class="hint">${cases} casos · ${controls} controles. Validación agrupada por participante pendiente: estas AUC son aparentes, sobre la misma muestra.</p>`)}
       ${panel(`Desempeño de ${DOSE_LABELS[dose]} en el corte de Youden`, perf ? `<table class="stats"><thead><tr><th>Métrica</th><th>Valor (IC 95 %)</th></tr></thead><tbody>
         <tr><th scope="row">Corte</th><td>${compact(best.threshold)} ${unit}</td></tr>
@@ -550,16 +567,40 @@ function weeklyIndicators(dose, unit) {
 }
 
 /** % of cases along the dose (src/stats/case-curve.js): logistic curve, its band and the observed bands. */
-function curvePanel(workdays, { dose, unit, outcomeKey, threshold }) {
+function curvePanel(workdays, { dose, unit, outcomeKey, threshold, axis = 'dose' }) {
   const outcome = OUTCOMES[outcomeKey];
-  const { fit, bins } = caseCurve(workdays, { dose, outcome: outcomeKey, threshold });
-  if (!fit && !bins.length) return '<p class="board-empty">Hacen falta jornadas con la dosis y el desenlace, con casos y controles.</p>';
+  const velocity = axis === 'velocity';
+  const value = velocity ? (w) => perMinute(vocalVelocity(w, dose).vv) : (w) => w.doses?.[dose];
+  const what = velocity ? 'la velocidad vocal' : 'la dosis';
+  const xUnit = velocity ? `${unit}/min` : unit;
+  const { fit, bins } = caseCurve(workdays, { dose, outcome: outcomeKey, threshold, value });
+  const excluded = velocity ? workdays.filter((w) => vocalVelocity(w, dose).status !== 'ok').length : 0;
+  const excludedNote = excluded ? ` Quedan afuera ${excluded} jornadas sin horario para ese día o con una medición que cubre menos del ${fmt(100 * VELOCITY_RULES.minCoverage, 0)} % de la jornada.` : '';
+  if (!fit && !bins.length) return `<p class="board-empty">Hacen falta jornadas con ${what} y el desenlace, con casos y controles.${excludedNote}</p>`;
   const points = bins.map((b) => ({ x: b.xMid, y: b.pct, lo: b.ci[0], hi: b.ci[1], size: b.n,
-    title: `${compact(b.lo)}–${compact(b.hi)} ${unit}: ${b.cases} casos de ${b.n} jornadas (${fmt(100 * b.pct, 0)} %)` }));
-  const xMax = Math.max(0, ...workdays.map((w) => w.doses?.[dose]).filter(Number.isFinite));
-  const chart = proportionChart({ points, fit, xMax, color: MODEL_COLORS[dose], xLabel: `${DOSE_LABELS[dose]} (${unit})`, yLabel: '% de casos', label: `Casos (${outcome.caseText(threshold)}) a lo largo de la dosis` });
-  const about = fit ? `Curva: regresión logística del caso (${esc(outcome.caseText(threshold))}) sobre la dosis, con banda de confianza al 95 % · ${fmt(fit.n, 0)} jornadas, ${fmt(fit.cases, 0)} casos.` : 'Sin curva: hacen falta casos y controles con dosis distintas.';
-  return `${chart}<p class="hint">${about} Puntos: % de jornadas caso en ${bins.length} tramos de igual cantidad de jornadas según la dosis, con IC 95 % de Wilson; cada punto está en la mediana de su tramo y su tamaño es la cantidad de jornadas. Cada jornada cuenta como independiente aunque una persona aporte varias.</p>`;
+    title: `${compact(b.lo)}–${compact(b.hi)} ${xUnit}: ${b.cases} casos de ${b.n} jornadas (${fmt(100 * b.pct, 0)} %)` }));
+  const xMax = Math.max(0, ...workdays.map(value).filter(Number.isFinite));
+  const xLabel = velocity ? `V_v de ${DOSE_LABELS[dose].split(' ·')[0]} (${xUnit})` : `${DOSE_LABELS[dose]} (${unit})`;
+  const chart = proportionChart({ points, fit, xMax, color: MODEL_COLORS[dose], xLabel, yLabel: '% de casos', label: `Casos (${outcome.caseText(threshold)}) a lo largo de ${what}` });
+  const about = fit ? `Curva: regresión logística del caso (${esc(outcome.caseText(threshold))}) sobre ${what}, con banda de confianza al 95 % · ${fmt(fit.n, 0)} jornadas, ${fmt(fit.cases, 0)} casos.` : `Sin curva: hacen falta casos y controles con valores distintos de ${what}.`;
+  const velocityNote = velocity ? ' V_v = D / T_j: la dosis dividida por el tiempo de la jornada del horario (inicio a fin, pausas incluidas), en unidades por minuto.' : '';
+  return `${chart}<p class="hint">${about} Puntos: % de jornadas caso en ${bins.length} tramos de igual cantidad de jornadas según ${what}, con IC 95 % de Wilson; cada punto está en la mediana de su tramo y su tamaño es la cantidad de jornadas. Cada jornada cuenta como independiente aunque una persona aporte varias.${velocityNote}${excludedNote}</p>`;
+}
+
+/** Does the case follow the dose D or its velocity V_v = D / T_j? (spec §12.5) */
+function velocityPanel(workdays, { dose, outcomeKey, threshold }) {
+  const r = velocityComparison(workdays, { dose, outcome: outcomeKey, threshold });
+  const title = `¿Dosis o velocidad vocal? (${DOSE_LABELS[dose].split(' ·')[0]})`;
+  const counts = `${fmt(r.n, 0)} jornadas con V_v (${fmt(r.cases, 0)} casos, ${fmt(r.controls, 0)} controles) · sin horario: ${fmt(r.excluded.noSchedule, 0)} · cobertura menor al ${fmt(100 * VELOCITY_RULES.minCoverage, 0)} %: ${fmt(r.excluded.lowCoverage, 0)}.`;
+  if (r.status === 'insufficient') return panel(title, `<p class="board-empty">Hacen falta al menos ${VELOCITY_RULES.minWorkdays} jornadas con horario y buena cobertura, con ${VELOCITY_RULES.minCases} casos y ${VELOCITY_RULES.minControls} controles.</p><p class="hint">${counts}</p>`);
+  const best = r.models.find((m) => m.id === r.best);
+  const rows = r.models.map((m) => `<tr data-velocity-model="${m.id}"><th scope="row">${esc(m.label)}${m.id === r.best ? ' ✓' : ''}</th><td>${fmt(m.loss, 3)}</td></tr>`).join('');
+  const d = r.velocityMinusDose;
+  const verdict = r.status === 'indistinguishable'
+    ? `<p class="board-empty">No se pueden distinguir: log D y log V_v tienen una correlación de ${fmt(r.correlation, 3)} porque el tiempo de jornada casi no varía. Hacen falta jornadas de distinta duración (turnos simples y dobles, medio tiempo, horas extra).</p>`
+    : `<p>Menor pérdida: <strong>${esc(best.label)}</strong>. Velocidad − dosis: ${fmt(d.mean, 3)} (EE ${fmt(d.se, 3)}); ${Math.abs(d.mean) > d.se ? (d.mean < 0 ? 'la velocidad predice mejor que la dosis' : 'la dosis predice mejor que la velocidad') : 'la diferencia es menor que su error: no hay evidencia de que una supere a la otra'}.</p>`;
+  return panel(title, `${verdict}<table class="stats"><thead><tr><th>Modelo del caso</th><th>Log-loss fuera de muestra</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="hint">Regresión logística del caso (${esc(OUTCOMES[outcomeKey].caseText(threshold))}) sobre log D, sobre log V_v y sobre log D más log T_j, con validación cruzada en ${VELOCITY_RULES.folds} grupos de personas; menor pérdida es mejor. Correlación entre log D y log V_v: ${fmt(r.correlation, 3)}. ${counts} Exploratorio y provisional.</p>`);
 }
 
 /** Daily reading minus the stable reference, in dB, of the workdays that have both (decision 2). */
