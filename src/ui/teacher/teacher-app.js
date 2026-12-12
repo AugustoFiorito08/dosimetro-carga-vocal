@@ -281,6 +281,10 @@ export function createTeacherApp(deps) {
     show(text, tone);
   }
   function show(text, tone = 'info') {
+    // Errors interrupt (role=alert); everything else is announced politely (role=status).
+    const role = tone === 'error' ? 'alert' : 'status';
+    if (toastNode.getAttribute('role') !== role) toastNode.setAttribute('role', role);
+    toastNode.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
     toastNode.textContent = text;
     toastNode.dataset.tone = tone;
     toastNode.hidden = false;
@@ -363,7 +367,11 @@ export function createTeacherApp(deps) {
       deps.schedules.onSaved?.();
       return true;
     }, 'Horario guardado.'),
-    connect: () => run(actions.connectMicrophone, 'Micrófono conectado.'),
+    connect: () => run(async () => {
+      const ok = await actions.connectMicrophone();
+      $('t-mic-alert').hidden = Boolean(ok); // denied permission or no device: say what to check
+      return ok;
+    }, 'Micrófono conectado.'),
     ambient: () => run(actions.calibrateAmbient, 'Listo: silencio medido.'),
     enrol: () => run(actions.enrollSpeaker, enrolResult),
     'enrol-accept': () => { ui.enrolAccepted = true; },
@@ -419,13 +427,26 @@ export function createTeacherApp(deps) {
   root.addEventListener('click', (event) => {
     const target = event.target.closest('button');
     if (!target || !root.contains(target)) return;
-    if (target.dataset.action) handlers[target.dataset.action]?.(target);
+    if (target.dataset.action) {
+      const pending = handlers[target.dataset.action]?.(target);
+      // A button waiting for an operation says so (spinner + aria-busy) until it ends.
+      if (pending instanceof Promise) {
+        target.setAttribute('aria-busy', 'true');
+        pending.finally(() => target.removeAttribute('aria-busy'));
+      }
+    }
     else if (target.dataset.click) $(target.dataset.click).click();
     else if (target.dataset.go) selectTab(target.dataset.go);
     else if (target.dataset.tab) selectTab(target.dataset.tab);
     render(true);
   });
   $('to-technical').addEventListener('click', () => setView('technical'));
+  // Connection lost: a banner, because the measurement itself goes on without internet.
+  const offline = $('t-offline');
+  const syncOnline = () => { offline.hidden = globalThis.navigator?.onLine !== false; };
+  globalThis.addEventListener?.('online', syncOnline);
+  globalThis.addEventListener?.('offline', syncOnline);
+  syncOnline();
 
   // ---------- tabs and adopted panels ----------
   function selectTab(tab) {
@@ -656,6 +677,13 @@ export function createTeacherApp(deps) {
     renderSync(w);
   }
 
+  /** Short state of a saved workday's sending, as [tone, label] (the badges of the list). */
+  function syncState(w, items) {
+    if (!deps.isSyncEnabled()) return ['local', 'En este celular'];
+    const item = items.find((i) => i.workdayId === w.id);
+    if (!item) return ['ok', 'Enviada'];
+    return item.state === 'rejected' ? ['bad', 'Rechazada'] : ['pending', 'Pendiente'];
+  }
   async function syncText(w) {
     if (!deps.isSyncEnabled()) return 'Guardada solo en este celular. El envío a la base del estudio lo activa el equipo de investigación.';
     const items = await deps.outbox.list().catch(() => []);
@@ -665,18 +693,19 @@ export function createTeacherApp(deps) {
     return 'Pendiente de envío: se manda sola cuando haya conexión, por conexión segura (HTTPS), el resumen y los datos por trama (nivel y F0), sin audio.';
   }
   async function renderSync(w) {
+    const items = deps.isSyncEnabled() ? await deps.outbox.list().catch(() => []) : [];
+    const [tone, label] = syncState(w, items);
+    const badge = $('t-summary-sync-badge');
+    badge.dataset.tone = tone;
+    setText(badge, label);
+    badge.hidden = false;
     setText($('t-summary-sync'), await syncText(w));
   }
 
   async function renderHistory() {
     const all = await deps.repository.list().catch(() => []);
     const items = deps.isSyncEnabled() ? await deps.outbox.list().catch(() => []) : [];
-    const state = (w) => {
-      if (!deps.isSyncEnabled()) return ['local', 'En este celular'];
-      const item = items.find((i) => i.workdayId === w.id);
-      if (!item) return ['ok', 'Enviada'];
-      return item.state === 'rejected' ? ['bad', 'Rechazada'] : ['pending', 'Pendiente'];
-    };
+    const state = (w) => syncState(w, items);
     $('t-history').innerHTML = all.filter((w) => w.source === 'live').length
       ? all.filter((w) => w.source === 'live').map((w) => {
         const [tone, label] = state(w);

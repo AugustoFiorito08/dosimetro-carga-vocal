@@ -570,7 +570,7 @@ body[data-view='teacher'] {
   --t-radius: 12px;
   --t-radius-lg: 16px;
   --t-control-h: 48px;
-  --t-border: 1.5px solid #b9c7d8; /* 3:1 against white, the minimum for a control's edge */
+  --t-border: 1.5px solid #7d8da1; /* 3.4:1 on white, 3.0:1 on --bg: the minimum for a control's edge */
   --t-focus: 0 0 0 3px #ffffff, 0 0 0 6px #1c5fb8;
   --t-nav-h: 64px;
   background: var(--bg);
@@ -584,13 +584,13 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-top {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3);
-  padding: var(--t-space-3) var(--t-space-4); background: var(--t-hero); color: #fff;
+  padding: var(--t-space-2) var(--t-space-4); background: var(--t-hero); color: #fff;
 }
 .t-brand { margin: 0; font-weight: 700; font-size: 18px; letter-spacing: 0.01em; }
 .t-sub { margin: 0; font-size: var(--t-fs-help); color: #dbe6f5; }
 .t-top-actions { display: flex; gap: var(--t-space-2); }
 .t-link {
-  min-height: 40px; padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 999px;
+  min-height: var(--t-control-h); padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 999px;
   background: none; color: #fff; font: inherit; font-size: var(--t-fs-label); cursor: pointer;
 }
 /* Room below the content for the fixed bar, the phone's gesture area and the toast. */
@@ -607,10 +607,10 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-hint:empty { display: none; }
 .t-text { margin: 0; padding: 14px 16px; background: var(--panel); border-left: 4px solid var(--t-primary); border-radius: var(--t-radius-sm); font-size: 17px; line-height: 1.6; }
 
-/* Toast: above the bottom bar and the gesture area, never over the primary button's row. */
+/* Toast: just under the header, so it never covers a primary button or the bottom bar. */
 .t-toast {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 20;
-  bottom: calc(var(--t-nav-h) + env(safe-area-inset-bottom, 0px) + var(--t-space-3));
+  top: calc(72px + env(safe-area-inset-top, 0px));
   width: min(488px, calc(100% - 32px)); margin: 0; padding: 12px 14px; border-radius: var(--t-radius);
   background: #13233a; color: #fff; font-size: var(--t-fs-label); box-shadow: 0 8px 24px rgba(19, 35, 58, 0.25);
 }
@@ -665,7 +665,7 @@ body[data-view='teacher'] > .layout { display: none; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%2313233a' stroke-width='2'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 16px center;
 }
-.t-field ::placeholder { color: #7a889a; opacity: 1; }
+.t-field ::placeholder { color: #66768a; opacity: 1; } /* 4.6:1 on white */
 /* Specific enough to win over the shared control rule above (its :not() chain). */
 .teacher .t-field :is(input, select, textarea)[aria-invalid='true']:not([type='radio']):not([type='checkbox']) { border-color: var(--t-bad); border-width: 2px; }
 .t-field-help { font-size: var(--t-fs-help); font-weight: 400; color: var(--t-ink-soft); }
@@ -769,7 +769,7 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-details-body { padding: 0 var(--t-space-4) var(--t-space-4); display: grid; gap: var(--t-space-3); }
 .t-details-body .t-card { padding: 0; }
 .t-help { font-size: var(--t-fs-help); color: var(--t-ink-soft); }
-.t-help > summary { min-height: 32px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--t-primary); font-weight: 600; list-style: none; }
+.t-help > summary { min-height: var(--t-control-h); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--t-primary); font-weight: 600; list-style: none; }
 .t-help > summary::-webkit-details-marker { display: none; }
 .t-help > summary::before { content: '?'; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 1.5px solid currentColor; }
 .t-help > p { margin: 4px 0 0; }
@@ -835,6 +835,11 @@ body[data-view='teacher'] .teacher .board-filters > label:nth-of-type(1),
 body[data-view='teacher'] .teacher .board-filters > label:nth-of-type(3),
 body[data-view='teacher'] .teacher .board-grid > section:nth-of-type(2) { display: none; }
 body[data-view='teacher'] .teacher .board-grid { grid-template-columns: minmax(0, 1fr); }
+/* Adopted technical controls keep the phone's 48 px touch size, only inside the teacher view. */
+body[data-view='teacher'] .teacher [data-slot] :is(.btn, select, input:not([type='checkbox']):not([type='radio']):not([type='range'])) { min-height: var(--t-control-h); box-sizing: border-box; }
+body[data-view='teacher'] .teacher [data-slot] summary { min-height: var(--t-control-h); display: flex; align-items: center; cursor: pointer; }
+body[data-view='teacher'] .teacher [data-slot] label:has(> input[type='checkbox']) { min-height: var(--t-control-h); display: flex; align-items: center; gap: var(--t-space-2); }
+body[data-view='teacher'] .teacher [data-slot] input[type='checkbox'] { width: 22px; height: 22px; margin: 0; }
 
 .borg { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin: 6px 0; }
 .sync-consent { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
