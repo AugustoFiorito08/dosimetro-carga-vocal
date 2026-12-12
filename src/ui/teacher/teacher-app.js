@@ -15,6 +15,17 @@ const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
   ['enrol', 'Tu voz'], ['reference', 'Voz habitual'], ['pre', 'Antes'],
 ];
+/** What each preparation step is for, in one line (shown under «Paso X de 7»). */
+const STEP_PURPOSE = {
+  codes: 'Tus códigos identifican la jornada sin usar tu nombre.',
+  plan: 'Tu horario ubica la jornada y las pausas que tenés previstas.',
+  microphone: 'El micrófono capta tu voz durante toda la jornada.',
+  ambient: 'Medir el silencio ayuda a separar tu voz del ruido de fondo.',
+  enrol: 'Así la app reconoce tu voz entre otras.',
+  reference: 'Tu voz habitual es el punto de partida para comparar el volumen.',
+  pre: 'Registrás cómo está tu voz antes de empezar.',
+  ready: 'Revisá que todo esté listo y empezá a medir.',
+};
 /** VAS of the protocol with the words of each end of the line (response sheet). */
 const VAS_ITEMS = {
   fatigue: { label: 'Fatiga vocal', low: 'Sin fatiga vocal', high: 'Máxima fatiga vocal imaginable' },
@@ -168,15 +179,36 @@ export function createTeacherApp(deps) {
       }));
     }
   }
-  const codesValid = () => {
-    try {
-      for (const id of ['jr-participant', 'jr-school', 'jr-classroom']) validateCode(id, $(id).value.trim());
-      const activity = $('jr-activity').value;
-      return Boolean(activity) && (activity !== 'otra' || Boolean($('jr-activity-other').value.trim()));
-    } catch {
-      return false;
-    }
+  /** The fields of «Tus datos» that are missing or not a valid code, by technical-view id. */
+  const invalidCodes = () => {
+    const bad = ['jr-participant', 'jr-school', 'jr-classroom'].filter((id) => {
+      try {
+        validateCode(id, $(id).value.trim());
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    const activity = $('jr-activity').value;
+    if (!activity) bad.push('jr-activity');
+    else if (activity === 'otra' && !$('jr-activity-other').value.trim()) bad.push('jr-activity-other');
+    return bad;
   };
+  const codesValid = () => invalidCodes().length === 0;
+  const codesError = $('t-codes-error');
+  /** Marks the wrong fields next to them (aria-invalid) and says what to fix; empty clears it. */
+  function markCodes(bad) {
+    for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
+      if (bad.includes(input.dataset.mirror)) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+    setText(codesError, bad.length
+      ? 'Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.'
+      : '');
+  }
+  for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
+    input.addEventListener('input', () => { if (input.hasAttribute('aria-invalid')) markCodes(invalidCodes()); });
+  }
   // The data are confirmed every time, with one tap when they are already saved: the mode (Campo or
   // Laboratorio) is chosen for each measurement.
   ui.codesConfirmed = false;
@@ -280,7 +312,12 @@ export function createTeacherApp(deps) {
   };
   const handlers = {
     codes: () => {
-      if (!codesValid()) return toast('Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.', 'error');
+      const bad = invalidCodes();
+      markCodes(bad);
+      if (bad.length) {
+        root.querySelector(`[data-codes-form] [data-mirror="${bad[0]}"]`)?.focus();
+        return undefined;
+      }
       ui.codesConfirmed = true;
       ui.codesEditing = false;
       plan.draft = null; // reload the plan of this participant
@@ -288,6 +325,16 @@ export function createTeacherApp(deps) {
       ui.planConfirmed = planDoneToday(storedPlanMarker(), $('jr-participant').value.trim(), localToday());
     },
     'codes-edit': () => { ui.codesEditing = true; },
+    // «Volver» only where the step is the teacher's own choice (data and plan): from the microphone
+    // on, the step follows the audio session, which going back would have to discard.
+    back: () => {
+      const step = nextTeacherStep(flowState(deps.getSession()));
+      if (step === 'plan') ui.codesConfirmed = false;
+      else if (step === 'microphone') {
+        if ($('lab-mode').checked) ui.codesConfirmed = false;
+        else ui.planConfirmed = false; // the form keeps what was typed (plan.draft)
+      }
+    },
     'plan-add': () => {
       const day = readPlanForm(planBody);
       const from = day.breaks.at(-1)?.end ?? day.start;
@@ -455,16 +502,27 @@ export function createTeacherApp(deps) {
     };
   }
 
+  /** «Paso X de 7 · name», a progress bar, what the step is for and «Volver» where it applies. */
   function renderSteps(step) {
-    const list = $('t-steps');
+    const box = $('t-stepper');
     const index = PREP_STEPS.findIndex(([id]) => id === step);
     const inPrep = index >= 0 || step === 'ready';
-    list.hidden = !inPrep || ui.tab !== 'flow';
-    if (list.hidden) return;
-    const current = step === 'ready' ? PREP_STEPS.length : index;
-    if (list.dataset.current === String(current)) return;
-    list.dataset.current = String(current);
-    list.innerHTML = PREP_STEPS.map(([, label], i) => `<li data-state="${i < current ? 'done' : i === current ? 'current' : 'todo'}"><span>${i + 1}</span>${label}</li>`).join('');
+    box.hidden = !inPrep || ui.tab !== 'flow';
+    if (box.hidden) return;
+    const total = PREP_STEPS.length;
+    const ready = step === 'ready';
+    const count = $('t-step-count');
+    const html = ready
+      ? `<strong>Preparación completa</strong> · ${total} de ${total} pasos`
+      : `<strong>Paso ${index + 1} de ${total}</strong> · ${PREP_STEPS[index][1]}`;
+    if (count.innerHTML !== html) count.innerHTML = html;
+    const done = ready ? total : index;
+    $('t-step-bar').style.width = `${(100 * done) / total}%`;
+    const track = $('t-step-track');
+    track.setAttribute('aria-valuenow', String(done));
+    track.setAttribute('aria-valuetext', ready ? 'Preparación completa' : `Paso ${index + 1} de ${total}`);
+    setText($('t-step-purpose'), STEP_PURPOSE[step] ?? '');
+    q('[data-action="back"]').hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
   }
 
   function renderProgress(session) {

@@ -57,29 +57,39 @@
       <p class="t-toast" id="t-toast" role="status" aria-live="polite" hidden></p>
 
       <main class="t-main">
-        <ol class="t-steps" id="t-steps" aria-label="Preparación"></ol>
+        <div class="t-stepper" id="t-stepper" hidden>
+          <div class="t-stepper-head">
+            <p class="t-stepper-count" id="t-step-count" aria-live="polite"></p>
+            <button type="button" class="t-back" data-action="back" hidden>Volver</button>
+          </div>
+          <div class="t-stepper-track" id="t-step-track" role="progressbar" aria-label="Avance de la preparación" aria-valuemin="0" aria-valuemax="7"><div class="t-stepper-bar" id="t-step-bar"></div></div>
+          <p class="t-purpose" id="t-step-purpose"></p>
+        </div>
 
         <section class="t-screen" data-screen="codes" aria-labelledby="t-codes-title">
           <h2 id="t-codes-title">Tus datos</h2>
           <div class="t-card t-wide t-codes-summary" data-codes-summary hidden>
             <h3>Tus datos guardados</h3>
             <p class="t-value-small" data-codes-line></p>
+            <p class="t-hint">Si la app se cerró, retomás desde acá: tus datos y tu horario de hoy quedaron guardados. El micrófono y el reconocimiento de tu voz se preparan de nuevo.</p>
             <button type="button" class="t-btn" data-action="codes">Seguir con estos datos</button>
             <button type="button" class="t-btn secondary" data-action="codes-edit">Cambiar mis datos</button>
           </div>
           <div class="t-codes-form" data-codes-form>
           <p class="t-lead">Usá los códigos que te dio el equipo de investigación, nunca tu nombre. Se recuerdan en este celular.</p>
-          <label class="t-field">Participante<input data-mirror="jr-participant" type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Sector<input data-mirror="jr-classroom" type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" /></label>
-          <label class="t-field">Tu trabajo<select data-mirror="jr-activity"></select></label>
-          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" /></label>
+          <p class="t-hint" id="t-codes-help">Códigos con letras, números, «.», «-» o «_», sin espacios.</p>
+          <label class="t-field">Participante<input data-mirror="jr-participant" data-code type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" data-code type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Sector<input data-mirror="jr-classroom" data-code type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <label class="t-field">Tu trabajo<select data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
+          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" aria-describedby="t-codes-error" /></label>
           <fieldset class="t-field t-mode">
             <legend>Tipo de medición</legend>
             <label><input type="radio" name="t-mode" value="field" checked /> Campo: mi jornada de trabajo</label>
             <label><input type="radio" name="t-mode" value="lab" /> Laboratorio: estudio de lectura</label>
           </fieldset>
           <label class="t-field" data-lab-only hidden>Condición<select data-mirror="lab-condition"></select></label>
+          <p class="t-field-error" id="t-codes-error" role="alert"></p>
           <button type="button" class="t-btn" data-action="codes">Continuar</button>
           </div>
         </section>
