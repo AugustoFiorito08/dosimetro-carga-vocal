@@ -193,10 +193,11 @@
 
         <section class="t-screen" data-screen="live" aria-labelledby="t-live-title">
           <div data-slot="lab-timer"></div>
-          <div class="t-hero">
-            <h2 id="t-live-title">Dosimetría en curso</h2>
-            <p class="t-hero-clock" id="t-live-clock">00:00:00</p>
-            <p class="t-hero-state" id="t-live-state">Midiendo</p>
+          <div class="t-hero" id="t-hero" data-state="measuring">
+            <h2 id="t-live-title" class="visually-hidden">Dosimetría en curso</h2>
+            <p class="t-hero-state" role="status" aria-live="polite"><span class="t-rec" aria-hidden="true"></span><span id="t-live-state">Midiendo tu jornada</span></p>
+            <p class="t-hero-clock" id="t-live-clock" aria-describedby="t-live-clock-label">00:00:00</p>
+            <p class="t-hero-clock-label" id="t-live-clock-label">Tiempo transcurrido</p>
           </div>
           <ul class="t-chips" aria-label="Estado de la medición">
             <li id="t-chip-mic">Micrófono</li>
@@ -206,21 +207,34 @@
           <div class="t-cards">
             <article class="t-card"><h3>Hablaste</h3><p class="t-value" id="t-phonation">—</p><p class="t-sub-value" id="t-phonation-pct">—</p></article>
             <article class="t-card"><h3>Pausa actual</h3><p class="t-value" id="t-pause">—</p><p class="t-sub-value">sin hablar</p></article>
-            <article class="t-card"><h3>Tono (F0)</h3><p class="t-value" id="t-f0">—</p><p class="t-sub-value" id="t-f0-mean">—</p></article>
-            <article class="t-card"><h3>Volumen</h3><p class="t-value" id="t-level">—</p><p class="t-sub-value" id="t-level-note">—</p></article>
+            <article class="t-card t-wide">
+              <h3>Carga vocal acumulada</h3>
+              <p class="t-value" id="t-dose">—</p>
+              <p class="t-sub-value">Vibraciones de tus cuerdas vocales, pesadas por el volumen. En las pausas no baja: deja de crecer.</p>
+              <div class="t-compare-box"><p class="t-compare" id="t-compare">—</p></div>
+              <details class="t-help">
+                <summary>¿Con qué se compara?</summary>
+                <p>Con tus propias jornadas anteriores, a la misma hora de la jornada. No es un límite ni un diagnóstico: solo te muestra cómo va el día respecto de lo que te suele pasar.</p>
+              </details>
+            </article>
           </div>
-          <article class="t-card t-wide">
-            <h3>Carga vocal acumulada</h3>
-            <p class="t-value" id="t-dose">—</p>
-            <p class="t-sub-value">Vibraciones de tus cuerdas vocales, pesadas por el volumen. En las pausas no baja: deja de crecer.</p>
-            <p class="t-compare" id="t-compare">—</p>
-          </article>
-          <div class="t-actions">
-            <button type="button" class="t-btn secondary" data-action="pause-start">Estoy en pausa</button>
-            <button type="button" class="t-btn" data-action="pause-end" hidden>Vuelvo al trabajo</button>
-            <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
-            <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
-            <p class="t-hint" id="t-pause-state"></p>
+          <details class="t-details">
+            <summary>Ver detalles: tono y volumen</summary>
+            <div class="t-details-body">
+              <article class="t-card"><h3>Tono (F0)</h3><p class="t-value" id="t-f0">—</p><p class="t-sub-value" id="t-f0-mean">—</p>
+                <details class="t-help"><summary>¿Qué es el tono?</summary><p>Cuántas veces por segundo vibran tus cuerdas vocales mientras hablás, en hercios (Hz). Se muestra solo cuando la app reconoce tu voz.</p></details>
+              </article>
+              <article class="t-card"><h3>Volumen</h3><p class="t-value" id="t-level">—</p><p class="t-sub-value" id="t-level-note">—</p></article>
+            </div>
+          </details>
+          <div class="t-live-actions">
+            <p class="t-hint" id="t-pause-state" aria-live="polite"></p>
+            <div class="t-btn-row">
+              <button type="button" class="t-btn secondary" data-action="pause-start">Estoy en pausa</button>
+              <button type="button" class="t-btn" data-action="pause-end" hidden>Vuelvo al trabajo</button>
+              <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
+              <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
+            </div>
           </div>
         </section>
 

@@ -782,6 +782,7 @@ body[data-view='teacher'] > .layout { display: none; }
 }
 .t-live-actions .t-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--t-space-2); }
 .t-live-actions .t-btn-row > [hidden] { display: none; }
+.t-live-actions .t-btn { min-height: var(--t-control-h); padding: 10px 8px; font-size: 15px; line-height: 1.25; }
 .t-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .t-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: var(--t-control-h); box-sizing: border-box; padding: 10px 12px; background: var(--panel); border-radius: var(--t-radius-sm); }
 .t-list li span:first-child { font-variant-numeric: tabular-nums; color: var(--t-ink-soft); }

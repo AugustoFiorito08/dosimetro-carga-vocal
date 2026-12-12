@@ -598,7 +598,10 @@ export function createTeacherApp(deps) {
     const paused = session.mode === MODES.PAUSED;
     const interruption = deps.getInterruption();
     setText($('t-live-clock'), clock(m.totalTime));
-    setText($('t-live-state'), interruption ? 'Captura interrumpida' : paused ? 'En pausa' : 'Midiendo');
+    // The state in words and shape (recording dot, pause bars, warning triangle), not only color.
+    const liveState = interruption ? 'interrupted' : paused ? 'paused' : 'measuring';
+    if ($('t-hero').dataset.state !== liveState) $('t-hero').dataset.state = liveState;
+    setText($('t-live-state'), interruption ? 'Captura interrumpida' : paused ? 'En pausa' : 'Midiendo tu jornada');
     const pause = deps.openPause();
     q('[data-action="pause-start"]').hidden = Boolean(pause);
     q('[data-action="pause-end"]').hidden = !pause;
