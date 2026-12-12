@@ -523,7 +523,7 @@ export function createTeacherApp(deps) {
     };
   }
 
-  /** «Paso X de 7 · name», a progress bar, what the step is for and «Volver» where it applies. */
+  /** «Paso X de 7 · name», a progress bar, «Volver» where it applies, and what the step is for under its title. */
   function renderSteps(step) {
     const box = $('t-stepper');
     const index = PREP_STEPS.findIndex(([id]) => id === step);
@@ -542,7 +542,7 @@ export function createTeacherApp(deps) {
     const track = $('t-step-track');
     track.setAttribute('aria-valuenow', String(done));
     track.setAttribute('aria-valuetext', ready ? 'Preparación completa' : `Paso ${index + 1} de ${total}`);
-    setText($('t-step-purpose'), STEP_PURPOSE[step] ?? '');
+    setText(screens[step]?.querySelector('[data-purpose]'), STEP_PURPOSE[step] ?? '');
     q('[data-action="back"]').hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
   }
 
