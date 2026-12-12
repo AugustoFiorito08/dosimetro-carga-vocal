@@ -25,6 +25,17 @@ describe('dashboard views', () => {
     clean(html);
   });
 
+  it('Mi jornada shows the conventional doses D_t (s) and D_c (cycles) of the selected workday', () => {
+    const state = { dose: 'none' };
+    const html = render(renderTeacher, days, state);
+    const w = days.find((x) => x.id === state.workdayId);
+    assert.ok(w.doses.time > 0 && w.doses.cycle > 0);
+    assert.ok(html.includes(`<h3>Dosis de tiempo</h3><p class="value">${w.doses.time.toLocaleString('es-AR', { maximumFractionDigits: 0 })} <small>s</small></p>`), 'D_t card');
+    assert.ok(html.includes('D<sub>t</sub> = Σ Φ·Δt') && html.includes('D<sub>c</sub> = Σ Φ·F0·Δt'), 'formulas');
+    assert.match(html, /<h3>Dosis de ciclos<\/h3><p class="value">[^<]+ <small>ciclos<\/small><\/p>/);
+    clean(html);
+  });
+
   it('Dirección shows aggregates only: the heat map, classroom table and no teacher code', () => {
     const state = { dose: 'exponential', caseThreshold: 20 };
     const html = render(renderDirector, directorSummary(days, state), state);

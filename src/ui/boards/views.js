@@ -168,6 +168,8 @@ export function renderTeacher(root, workdays, state) {
       ${kpi('Tiempo observado', minutes(w.durationS))}
       ${kpi('Fonación', `${fmt((100 * w.phonationS) / w.durationS, 0)} %`)}
       ${kpi('Dosis de la jornada', `${compact(w.doses[dose])} <small>${unitOf(dose)}</small>`, `Tu mediana: ${compact(reference.p50)} ${unitOf(dose)}`)}
+      ${kpi('Dosis de tiempo', `${fmt(w.doses.time, 0)} <small>s</small>`, 'D<sub>t</sub> = Σ Φ·Δt: segundos de fonación')}
+      ${kpi('Dosis de ciclos', `${compact(w.doses.cycle)} <small>ciclos</small>`, 'D<sub>c</sub> = Σ Φ·F0·Δt: vibraciones de los pliegues')}
       ${kpi('Fatiga EVA', `${fmt(w.fatigue.pre, 0)} → ${fmt(w.fatigue.post, 0)}`, 'pre → post (0-100)')}
     </section>
     <div class="board-grid">

@@ -501,6 +501,7 @@ La pantalla funcional incluye:
 - silencio;
 - estado `H`;
 - valores de los cinco modelos;
+- dosis convencionales `D_t` (s) y `D_c` (ciclos), en las tarjetas de la sesión y en «Mi jornada» (§11.7);
 - gráfico temporal;
 - zonas provisionales;
 - exportación CSV.
@@ -867,6 +868,7 @@ La salida correcta es un índice experimental de carga vocal calculada. No debe 
 | 0.9.0 (sin cambio de número) | 2026-12-04 | Analítica (§12.5): la curva dosis-respuesta muestra la respuesta en % de casos: regresión logística con banda al 95 % y el % observado de jornadas caso por tramo de dosis; la regresión lineal queda como texto debajo |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Vista técnica: la preparación deja la columna lateral y pasa a una pestaña «Preparación» con tarjetas numeradas (micrófono, ambiente, hablante, referencia vocal, códigos, evaluación PRE; umbral y calibración como ajustes opcionales; horario y envío a la base); las actividades se marcan arriba del panel en vivo; una pestaña «Cierre» reúne la evaluación POST, el cambio acústico y el guardado. Al iniciar se abre el panel en vivo y al finalizar, el cierre |
 | 0.9.0 (sin cambio de número) | 2026-12-02 | Analítica (§12.5): ΔF primario y ΔE y ΔCPPS como desenlaces secundarios (decisión 4); D₀ rotulado como comparador, también en el informe (decisión 10); el recálculo exacto con q y A₀ rotulado como exploración fuera de MODEL_DK_v1.0 (decisión 3) |
+| 0.9.0 (sin cambio de número) | 2026-12-12 | Las dosis convencionales `D_t` y `D_c` se muestran en pantalla: tarjetas «Dosis de tiempo» y «Dosis de ciclos» en la sesión de la vista técnica y en «Mi jornada», con su ecuación |
 | 0.9.0 (sin cambio de número) | 2026-12-10 | Se retira la dosis de distancia `D_d` (§11.8): sin paso, tarjeta ni opción de gráfico, sin columna `d_d` en el CSV de tramas ni en el resumen; `doses.distance` queda siempre vacío. `D_t` y `D_c` no cambian |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 4: en el celular, «Tus datos» muestra un resumen de lo guardado con «Seguir con estos datos» y «Cambiar mis datos», y «Tu horario de hoy» se saltea si ya se guardó hoy en ese celular para esa persona; en la computadora, las pestañas se agrupan en «Medir» y «Resultados», y los botones de la sesión se ocultan en «Resultados» salvo mientras se mide |
 | 0.9.0 (sin cambio de número) | 2026-12-08 | Dosímetro de voz laboral, etapa 3: el horario cubre de lunes a domingo y cada pausa tiene tipo (recreo, refrigerio, aseo, necesidades fisiológicas, desayuno, almuerzo, merienda, cena, otra), hasta 12 por día; en Campo, el celular pide «Tu horario de hoy» (inicio, fin y pausas previstas) y lo guarda para la próxima vez; durante la medición, «Estoy en pausa» (con su tipo) y «Vuelvo al trabajo» marcan la pausa sin detener la medición: la dosis laboral cuenta toda la voz de la jornada (eventos `pausa` y `fin_pausa`). «Continuar la medición» queda solo para una captura que el celular pausó solo. Hay que volver a ejecutar `supabase/schema.sql` |
