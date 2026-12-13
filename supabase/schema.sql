@@ -51,7 +51,7 @@ create table if not exists public.participants (
 create table if not exists public.members (
   id             bigint generated always as identity primary key,
   user_id        uuid not null references auth.users (id) on delete cascade,
-  role           text not null check (role in ('teacher', 'director', 'analyst')),
+  role           text not null constraint members_role_check check (role in ('teacher', 'director', 'analyst', 'lead')),
   school_id      text references public.schools (school_id),
   participant_id text references public.participants (participant_id),
   created_at     timestamptz not null default now(),
@@ -59,8 +59,20 @@ create table if not exists public.members (
     (role = 'teacher' and participant_id is not null and school_id is not null)
     or (role = 'director' and participant_id is null and school_id is not null)
     or (role = 'analyst' and participant_id is null)
+    or (role = 'lead' and participant_id is null and school_id is null)
   )
 );
+-- The study lead («responsable», odd/tasks/altas-responsable.md, S4) creates worker and director
+-- accounts from the app through the Edge Function `altas`; leads themselves are created only here,
+-- from the console. Existing databases get the wider checks again on every run.
+alter table public.members drop constraint if exists members_role_check;
+alter table public.members add constraint members_role_check check (role in ('teacher', 'director', 'analyst', 'lead'));
+alter table public.members drop constraint if exists members_role_scope;
+alter table public.members add constraint members_role_scope check (
+  (role = 'teacher' and participant_id is not null and school_id is not null)
+  or (role = 'director' and participant_id is null and school_id is not null)
+  or (role = 'analyst' and participant_id is null)
+  or (role = 'lead' and participant_id is null and school_id is null));
 create unique index if not exists members_one_teacher_per_user on public.members (user_id) where role = 'teacher';
 create unique index if not exists members_unique_role on public.members (user_id, role, coalesce(school_id, '*'));
 
@@ -932,6 +944,77 @@ create policy voice_baselines_write_own on public.voice_baselines for insert to 
 drop policy if exists voice_baselines_delete_own on public.voice_baselines;
 create policy voice_baselines_delete_own on public.voice_baselines for delete to authenticated
   using (participant_id = public.my_participant());
+
+-- ---------- «Altas»: accounts created by the study lead (odd/tasks/altas-responsable.md) ----------
+-- Run only by the Edge Function `altas` with the service role, after it checked that the caller is
+-- a lead, invited the email and turned the CUIL into its pseudonym (the CUIL never reaches the
+-- database). One call per person; it checks and writes atomically and says 'created' or 'exists'.
+-- Its messages are shown to the lead as they are.
+create or replace function public.lead_register(p_user uuid, p_role text, p_school text, p_label text, p_participant text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  code_school text;
+  code_owner uuid;
+begin
+  if p_role is null or p_role not in ('teacher', 'director') then
+    raise exception 'Solo se dan de alta trabajadores y direcciones.' using errcode = '22023';
+  end if;
+  if coalesce(p_school, '') !~ '^[0-9]{11}$' then
+    raise exception 'El CUIT tiene que tener 11 dígitos.' using errcode = '22023';
+  end if;
+  if char_length(coalesce(p_label, '')) > 120 then
+    raise exception 'El nombre del lugar de trabajo tiene más de 120 caracteres.' using errcode = '22023';
+  end if;
+  insert into public.schools (school_id, label) values (p_school, nullif(btrim(p_label), ''))
+    on conflict (school_id) do update set label = coalesce(public.schools.label, excluded.label);
+
+  if p_role = 'director' then
+    if exists (select 1 from public.members m where m.user_id = p_user and m.role = 'director' and m.school_id = p_school) then
+      return 'exists';
+    end if;
+    insert into public.members (user_id, role, school_id) values (p_user, 'director', p_school);
+    return 'created';
+  end if;
+
+  if coalesce(p_participant, '') !~ '^T-[0-9A-F]{24}$' then
+    raise exception 'Falta el código seudónimo del CUIL.' using errcode = '22023';
+  end if;
+  select p.school_id into code_school from public.participants p where p.participant_id = p_participant;
+  if code_school is null then
+    insert into public.participants (participant_id, school_id) values (p_participant, p_school);
+  elsif code_school <> p_school then
+    raise exception 'Ese CUIL ya está dado de alta con otro CUIT (%).', code_school using errcode = 'P0001';
+  end if;
+  select m.user_id into code_owner from public.members m where m.role = 'teacher' and m.participant_id = p_participant limit 1;
+  if code_owner = p_user then
+    return 'exists';
+  elsif code_owner is not null then
+    raise exception 'Ese CUIL ya tiene una cuenta con otro correo.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.members m where m.user_id = p_user and m.role = 'teacher') then
+    raise exception 'Ese correo ya es de otro trabajador.' using errcode = 'P0001';
+  end if;
+  insert into public.members (user_id, role, school_id, participant_id) values (p_user, 'teacher', p_school, p_participant);
+  return 'created';
+end;
+$$;
+revoke all on function public.lead_register(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.lead_register(uuid, text, text, text, text) to service_role;
+
+-- The account of an email already registered in Auth (an invitation to it is refused), or null.
+create or replace function public.user_id_by_email(p_email text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select u.id from auth.users u where lower(u.email) = lower(btrim(p_email)) limit 1 $$;
+revoke all on function public.user_id_by_email(text) from public, anon, authenticated;
+grant execute on function public.user_id_by_email(text) to service_role;
 
 -- ---------- service role ----------
 -- Recent Supabase projects grant the service role (the secret key) nothing on new tables. It is

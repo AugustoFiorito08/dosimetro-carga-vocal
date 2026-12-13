@@ -357,3 +357,62 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     assert.equal((await rows(db, 'select count(*)::int as n from public.workdays'))[0].n, 5);
   });
 });
+
+// «Altas» (odd/tasks/altas-responsable.md, S4): the study lead role and the registration the
+// Edge Function `altas` runs with the service role.
+describe('study lead and account registration (supabase/schema.sql)', () => {
+  let db;
+  const LEAD = '00000000-0000-4000-8000-0000000000aa';
+  const NEW1 = '00000000-0000-4000-8000-0000000000b1';
+  const NEW2 = '00000000-0000-4000-8000-0000000000b2';
+  const CODE1 = 'T-0123456789ABCDEF01234567';
+  const CODE2 = 'T-FEDCBA987654321001234567';
+  const asService = (fn) => db.transaction(async (tx) => { await tx.exec('set local role service_role'); return fn(tx); });
+  const register = (tx, user, role, school, label, participant) =>
+    tx.query('select public.lead_register($1::uuid, $2, $3, $4, $5) as s', [user, role, school, label, participant]).then((r) => r.rows[0].s);
+
+  before(async () => {
+    db = await createDatabase();
+    await db.exec(`insert into auth.users (id, email) values ('${LEAD}', 'lider@estudio.org'), ('${NEW1}', 'Ana@Empresa.com'), ('${NEW2}', 'bruno@empresa.com');
+      insert into public.members (user_id, role) values ('${LEAD}', 'lead');`);
+  });
+
+  it('a lead has no school and no participant', async () => {
+    await assert.rejects(db.query(`insert into public.members (user_id, role, school_id) values ('${NEW2}', 'lead', 'E1')`), code('23514'));
+    assert.deepEqual(await as(db, LEAD, (tx) => rows(tx, 'select role from public.members')), [{ role: 'lead' }]);
+  });
+
+  it('registers a worker: the CUIT as workplace, the pseudonym as participant; again is «exists»', async () => {
+    const first = await asService((tx) => register(tx, NEW1, 'teacher', '30707070702', 'Call center Norte', CODE1));
+    assert.equal(first, 'created');
+    assert.deepEqual(await rows(db, `select label from public.schools where school_id = '30707070702'`), [{ label: 'Call center Norte' }]);
+    assert.deepEqual(await rows(db, `select role, school_id, participant_id from public.members where user_id = '${NEW1}'`),
+      [{ role: 'teacher', school_id: '30707070702', participant_id: CODE1 }]);
+    assert.equal(await asService((tx) => register(tx, NEW1, 'teacher', '30707070702', null, CODE1)), 'exists');
+  });
+
+  it('registers a director of a workplace', async () => {
+    assert.equal(await asService((tx) => register(tx, NEW2, 'director', '30707070702', null, null)), 'created');
+    assert.equal(await asService((tx) => register(tx, NEW2, 'director', '30707070702', null, null)), 'exists');
+  });
+
+  it('refuses a CUIL already used by another email, another CUIT for the same CUIL, and a second worker code for one email', async () => {
+    await assert.rejects(asService((tx) => register(tx, NEW2, 'teacher', '30707070702', null, CODE1)), /otro correo/);
+    await assert.rejects(asService((tx) => register(tx, NEW2, 'teacher', '33693450239', null, CODE1)), /otro CUIT/);
+    await assert.rejects(asService((tx) => register(tx, NEW1, 'teacher', '30707070702', null, CODE2)), /ya es de otro trabajador/);
+  });
+
+  it('refuses analysts and leads, bad CUITs and codes that are not pseudonyms', async () => {
+    for (const [role, school, participant] of [['analyst', '30707070702', null], ['lead', '30707070702', null], ['teacher', 'E-25', CODE2], ['teacher', '30707070702', 'P-0421']]) {
+      await assert.rejects(asService((tx) => register(tx, NEW2, role, school, null, participant)), code('22023'), `${role} ${school} ${participant}`);
+    }
+  });
+
+  it('only the service role runs the registration and finds a user by email', async () => {
+    await assert.rejects(as(db, LEAD, (tx) => register(tx, NEW2, 'teacher', '30707070702', null, CODE2)), code('42501'));
+    await assert.rejects(as(db, LEAD, (tx) => tx.query(`select public.user_id_by_email('ana@empresa.com')`)), code('42501'));
+    const found = await asService((tx) => rows(tx, `select public.user_id_by_email(' ana@EMPRESA.com ') as id`));
+    assert.equal(found[0].id, NEW1);
+    assert.equal((await asService((tx) => rows(tx, `select public.user_id_by_email('nadie@x.com') as id`)))[0].id, null);
+  });
+});

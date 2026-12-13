@@ -162,7 +162,7 @@ describe('screens by role', () => {
   const analystAll = { role: 'analyst', school_id: null, participant_id: null };
 
   it('reads the roles of the signed-in person', () => {
-    assert.deepEqual(accessFromMembers([]), { signedIn: true, roles: [], teacher: null, directorSchools: [], analyst: null });
+    assert.deepEqual(accessFromMembers([]), { signedIn: true, roles: [], teacher: null, directorSchools: [], analyst: null, lead: false });
     const a = accessFromMembers([teacher, director, analystE2]);
     assert.deepEqual(a.roles, ['teacher', 'director', 'analyst']);
     assert.deepEqual(a.teacher, { participantId: 'P1', schoolId: 'E1' });
@@ -179,6 +179,16 @@ describe('screens by role', () => {
     assert.deepEqual(boards([teacher]), own);
     assert.deepEqual(boards([director]), [...own, 'director'].sort());
     assert.deepEqual(boards([analystE2]), [...own, 'analytics', 'director'].sort());
+  });
+
+  it('«Altas» only for a study lead (odd/tasks/altas-responsable.md, S1)', () => {
+    const lead = { role: 'lead', school_id: null, participant_id: null };
+    const boards = (rows) => [...allowedBoards(accessFromMembers(rows))].sort();
+    assert.equal(accessFromMembers([lead]).lead, true);
+    assert.deepEqual(boards([lead]), ['altas', 'live', 'score', 'teacher']);
+    for (const rows of [[teacher], [director], [analystAll]]) assert.ok(!boards(rows).includes('altas'));
+    assert.equal(roleLabel(accessFromMembers([lead])), 'Responsable del estudio');
+    assert.equal(roleLabel(accessFromMembers([lead, analystAll])), 'Responsable del estudio · Análisis (todos los lugares de trabajo)');
   });
 
   it('names the role in plain words', () => {

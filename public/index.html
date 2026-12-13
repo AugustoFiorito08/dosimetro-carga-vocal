@@ -341,6 +341,7 @@
           <button type="button" role="tab" class="tab" id="tab-btn-teacher" aria-controls="tab-teacher" aria-selected="false" tabindex="-1">Mi jornada</button>
           <button type="button" role="tab" class="tab" id="tab-btn-director" aria-controls="tab-director" aria-selected="false" tabindex="-1">Dirección</button>
           <button type="button" role="tab" class="tab" id="tab-btn-analytics" aria-controls="tab-analytics" aria-selected="false" tabindex="-1">Analítica</button>
+          <button type="button" role="tab" class="tab" id="tab-btn-altas" aria-controls="tab-altas" aria-selected="false" tabindex="-1" hidden>Altas</button>
         </div>
 
         <!-- Preparation (before the session): the steps in order, as cards. -->
@@ -733,6 +734,8 @@
         <div class="tab-panel board" id="tab-teacher" role="tabpanel" aria-labelledby="tab-btn-teacher" hidden></div>
         <div class="tab-panel board" id="tab-director" role="tabpanel" aria-labelledby="tab-btn-director" hidden></div>
         <div class="tab-panel board" id="tab-analytics" role="tabpanel" aria-labelledby="tab-btn-analytics" hidden></div>
+        <!-- «Altas» (odd/tasks/altas-responsable.md): only for a study lead, only in the computer view. -->
+        <div class="tab-panel" id="tab-altas" role="tabpanel" aria-labelledby="tab-btn-altas" hidden></div>
 
         <footer class="diagnostics" aria-label="Diagnóstico de adquisición">
           <span>Tramas <b id="d-received">0</b> recibidas · <b id="d-processed">0</b> procesadas</span>
