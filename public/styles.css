@@ -361,6 +361,10 @@ select, input[type='number'] {
 .code-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .code-grid .code-wide { grid-column: span 2; }
 .code-grid label, .vas { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+/* Grid cells grow to their content by default: the CIUO select is as wide as its longest
+   description, so the cell and the fields are held to the card's width instead. */
+.code-grid label { min-width: 0; }
+.code-grid select, .code-grid input { width: 100%; min-width: 0; max-width: 100%; }
 .step input[type='text'], .vas input {
   min-width: 0;
   background: var(--panel-raised);
