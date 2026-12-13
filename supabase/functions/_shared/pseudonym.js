@@ -11,14 +11,14 @@ export const PSEUDONYM_PATTERN = /^T-[0-9A-F]{24}$/;
 const DOMAIN = 'vd-cuil-v1:';
 const WEIGHTS = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
 
-/** Same check as src/identity/cuit.js (kept in step by tests/cuit.test.js). */
-export function cuilDigits(value) {
+/** Same check as src/identity/cuit.js (kept in step by tests/cuit.test.js); also for a CUIT. */
+export function cuilDigits(value, field = 'CUIL') {
   const digits = String(value ?? '').replace(/[\s.-]/g, '');
-  if (!/^\d{11}$/.test(digits)) throw new RangeError('El CUIL tiene que tener 11 dígitos, sin letras.');
+  if (!/^\d{11}$/.test(digits)) throw new RangeError(`El ${field} tiene que tener 11 dígitos, sin letras.`);
   const sum = WEIGHTS.reduce((acc, w, i) => acc + w * Number(digits[i]), 0);
   const check = 11 - (sum % 11);
   const expected = check === 11 ? 0 : check;
-  if (expected === 10 || expected !== Number(digits[10])) throw new RangeError('El CUIL no es válido: revisá el dígito verificador (el último).');
+  if (expected === 10 || expected !== Number(digits[10])) throw new RangeError(`El ${field} no es válido: revisá el dígito verificador (el último).`);
   return digits;
 }
 
