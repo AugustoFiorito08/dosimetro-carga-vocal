@@ -39,6 +39,33 @@ describe('job activity', () => {
     assert.equal(workLabel(undefined), 'Sin dato');
   });
 
+  it('carries a CIUO-88 code of 4 digits from the list; «Otra» with a code needs no word', () => {
+    assert.ok(validateWork({ activity: 'docente_primaria', ciuo: '2331' }));
+    assert.ok(validateWork({ activity: 'otra', ciuo: '5113' }), '«Otra» named by its CIUO code');
+    assert.ok(validateWork({ activity: 'otra', other: 'guía', ciuo: '5113' }), 'an old word may stay');
+    assert.throws(() => validateWork({ activity: 'canto', ciuo: '9999' }), /work.ciuo/);
+    assert.throws(() => validateWork({ activity: 'canto', ciuo: 2453 }), /work.ciuo/);
+    assert.throws(() => validateWork({ activity: 'canto', ciuo: '245' }), /work.ciuo/);
+    assert.equal(workLabel({ activity: 'docente_primaria', ciuo: '2331' }), 'Docente de primaria · CIUO 2331');
+    assert.equal(workLabel({ activity: 'otra', ciuo: '5113' }), 'Otra · CIUO 5113');
+  });
+
+  it('the CIUO-88 list has the 390 unit groups with their titles, and stores only the code', async () => {
+    const { CIUO88, CIUO88_MAJOR_GROUPS, isCiuo88, ciuo88Title } = await import('../src/store/ciuo88.js');
+    assert.equal(CIUO88.length, 390);
+    assert.equal(CIUO88_MAJOR_GROUPS.length, 10);
+    assert.equal(new Set(CIUO88.map(([c]) => c)).size, 390);
+    assert.ok(CIUO88.every(([c, t]) => /^\d{4}$/.test(c) && t.length > 3));
+    assert.deepEqual(CIUO88.map(([c]) => c), [...CIUO88.map(([c]) => c)].sort());
+    assert.equal(ciuo88Title('4223'), 'Telefonistas');
+    assert.equal(ciuo88Title('0110'), 'Fuerzas armadas');
+    assert.equal(isCiuo88('2331'), true);
+    assert.equal(isCiuo88('9999'), false);
+    const w = workday({ work: { activity: 'call_center', ciuo: '4223' } });
+    assert.deepEqual(toUploadPayload(w).workday.work, { activity: 'call_center', ciuo: '4223' }, 'no title travels');
+    assert.equal(WORKDAY_SYNC_JSON_SCHEMA.properties.work.properties.ciuo.pattern, '^[0-9]{4}$');
+  });
+
   it('travels with the workday: record, sync, upload and back from the database', () => {
     const w = workday({ work: { activity: 'call_center' } });
     assert.equal(validateWorkday(w), w);
@@ -71,6 +98,9 @@ describe('Analítica by job activity', async () => {
     const [head, row] = summariesCsv([days[0]]).trimEnd().split('\r\n');
     const cols = head.split(',');
     assert.equal(row.split(',')[cols.indexOf('work_activity')], days[0].work.activity);
+    const withCiuo = { ...days[0], work: { activity: 'call_center', ciuo: '4223' } };
+    const [h2, r2] = summariesCsv([withCiuo]).trimEnd().split('\r\n');
+    assert.equal(r2.split(',')[h2.split(',').indexOf('work_ciuo')], '4223', 'the code only, no title');
     assert.equal(row.split(',')[cols.indexOf('protocol_mode')], 'field');
     assert.equal(JSON.parse(reportFile(days, { dose: 'none', activity: 'call_center' }, new Date(0)).text).dataset.sampling.activity, 'call_center');
   });

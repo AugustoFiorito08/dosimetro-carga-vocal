@@ -7,6 +7,8 @@ import { splFromPressure } from '../../dsp/acoustic-calibration.js';
 import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { validateCode } from '../../store/workday.js';
+import { isValidCuit } from '../../identity/cuit.js';
+import { LINKED_PATTERN } from '../cuil-link.js';
 import { codesSummary, comparisonText, nextTeacherStep, personalComparison, planDoneToday, planMarker } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
@@ -104,21 +106,22 @@ export function createTeacherApp(deps) {
   // ---------- codes and VAS mirror the technical view's fields ----------
   for (const input of root.querySelectorAll('[data-mirror]')) {
     const original = $(input.dataset.mirror);
-    if (input.tagName === 'SELECT') input.replaceChildren(...[...original.options].map((o) => new Option(o.text, o.value)));
+    if (input.tagName === 'SELECT') input.replaceChildren(...[...original.children].map((node) => node.cloneNode(true)));
     input.value = original.value;
+    // The technical field changed on its own (the CUIL cleared once linked): show it here too.
+    original.addEventListener('mirror-refresh', () => { input.value = original.value; });
     input.addEventListener('input', () => {
       original.value = input.value.trim();
       original.dispatchEvent(new Event('change'));
     });
   }
   // Campo or Laboratorio (odd/tasks/pantallas-voz-laboral.md, S2): the phone drives the lab mode of the
-  // technical view, and shows the condition only for the laboratory; «Otra» asks for the job's word.
+  // technical view, and shows the condition only for the laboratory.
   const modeRadios = [...root.querySelectorAll('input[name="t-mode"]')];
   const syncMode = () => {
     const lab = $('lab-mode').checked;
     for (const r of modeRadios) r.checked = r.value === (lab ? 'lab' : 'field');
     q('[data-lab-only]').hidden = !lab;
-    q('[data-activity-other]').hidden = $('jr-activity').value !== 'otra';
   };
   for (const r of modeRadios) {
     r.addEventListener('change', () => {
@@ -174,24 +177,23 @@ export function createTeacherApp(deps) {
       const activity = $('jr-activity').value;
       setText(q('[data-codes-line]'), codesSummary({
         participant: $('jr-participant').value.trim(), school: $('jr-school').value.trim(), classroom: $('jr-classroom').value.trim(),
-        work: { activity, ...(activity === 'otra' ? { other: $('jr-activity-other').value.trim() } : {}) },
+        work: { activity, ciuo: $('jr-ciuo').value },
         lab: $('lab-mode').checked ? $('lab-condition').value : null,
       }));
     }
   }
   /** The fields of «Tus datos» that are missing or not a valid code, by technical-view id. */
   const invalidCodes = () => {
-    const bad = ['jr-participant', 'jr-school', 'jr-classroom'].filter((id) => {
-      try {
-        validateCode(id, $(id).value.trim());
-        return false;
-      } catch {
-        return true;
-      }
-    });
-    const activity = $('jr-activity').value;
-    if (!activity) bad.push('jr-activity');
-    else if (activity === 'otra' && !$('jr-activity-other').value.trim()) bad.push('jr-activity-other');
+    const bad = [];
+    if (!LINKED_PATTERN.test($('jr-participant').value.trim())) bad.push('jr-cuil');
+    if (!isValidCuit($('jr-school').value)) bad.push('jr-school');
+    try {
+      validateCode('jr-classroom', $('jr-classroom').value.trim());
+    } catch {
+      bad.push('jr-classroom');
+    }
+    if (!$('jr-activity').value) bad.push('jr-activity');
+    if (!$('jr-ciuo').value) bad.push('jr-ciuo');
     return bad;
   };
   const codesValid = () => invalidCodes().length === 0;
@@ -203,7 +205,7 @@ export function createTeacherApp(deps) {
       else input.removeAttribute('aria-invalid');
     }
     setText(codesError, bad.length
-      ? 'Completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios) y elegí tu trabajo.'
+      ? 'Vinculá tu CUIL, escribí el CUIT del contrato (11 dígitos) y el sector, y elegí tu puesto de trabajo y tu código CIUO.'
       : '');
   }
   for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {

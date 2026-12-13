@@ -77,13 +77,14 @@
             <button type="button" class="t-btn secondary" data-action="codes-edit">Cambiar mis datos</button>
           </div>
           <div class="t-codes-form" data-codes-form>
-          <p class="t-lead">Usá los códigos que te dio el equipo de investigación, nunca tu nombre. Se recuerdan en este celular.</p>
-          <p class="t-hint" id="t-codes-help">Códigos con letras, números, «.», «-» o «_», sin espacios.</p>
-          <label class="t-field">Participante<input data-mirror="jr-participant" data-code type="text" placeholder="P-0421" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
-          <label class="t-field">Lugar de trabajo<input data-mirror="jr-school" data-code type="text" placeholder="E-25" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
+          <p class="t-lead">Tu CUIL se verifica una sola vez y no se guarda: queda un código seudónimo. Tus datos se recuerdan en este celular.</p>
+          <label class="t-field">CUIL Trabajador<input data-mirror="jr-cuil" type="text" inputmode="numeric" placeholder="20-12345678-6" maxlength="13" autocomplete="off" aria-describedby="t-cuil-status t-codes-error" /></label>
+          <p class="t-hint" id="t-cuil-status" data-mirror-text="jr-cuil-status" role="status"></p>
+          <label class="t-field">CUIT Contrato<input data-mirror="jr-school" type="text" inputmode="numeric" placeholder="30-12345678-9" maxlength="13" autocomplete="off" aria-describedby="t-codes-error" /></label>
           <label class="t-field">Sector<input data-mirror="jr-classroom" data-code type="text" placeholder="2B" autocomplete="off" autocapitalize="characters" aria-describedby="t-codes-help t-codes-error" /></label>
-          <label class="t-field">Tu trabajo<select data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
-          <label class="t-field" data-activity-other hidden>¿Cuál?<input data-mirror="jr-activity-other" type="text" maxlength="40" autocomplete="off" aria-describedby="t-codes-error" /></label>
+          <p class="t-hint" id="t-codes-help">Sector: un código con letras, números, «.», «-» o «_», sin espacios.</p>
+          <label class="t-field">Puesto de trabajo<select data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
+          <label class="t-field">CIUO<select data-mirror="jr-ciuo" aria-describedby="t-codes-error"></select></label>
           <fieldset class="t-field t-mode">
             <legend>Tipo de medición</legend>
             <label><input type="radio" name="t-mode" value="field" checked /> Campo: mi jornada de trabajo</label>
@@ -388,13 +389,15 @@
                 <span class="step-value" id="jr-status">Sin guardar</span>
               </div>
             <div class="code-grid">
-              <label>Participante<input id="jr-participant" type="text" placeholder="P-0421" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Lugar de trabajo<input id="jr-school" type="text" placeholder="E-25" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
+              <label>CUIL Trabajador<input id="jr-cuil" type="text" inputmode="numeric" placeholder="20-12345678-6" maxlength="13" autocomplete="off" aria-describedby="jr-cuil-status" /></label>
+              <input id="jr-participant" type="hidden" />
+              <label>CUIT Contrato<input id="jr-school" type="text" inputmode="numeric" placeholder="30-12345678-9" maxlength="13" autocomplete="off" /></label>
               <label>Sector<input id="jr-classroom" type="text" placeholder="2B" pattern="[A-Za-z0-9._\-]{1,32}" autocomplete="off" /></label>
-              <label>Trabajo<select id="jr-activity"></select></label>
-              <label id="jr-activity-other-wrap" hidden>¿Cuál?<input id="jr-activity-other" type="text" maxlength="40" autocomplete="off" /></label>
+              <label>Puesto de trabajo<select id="jr-activity"></select></label>
+              <label class="code-wide">CIUO<select id="jr-ciuo"></select></label>
             </div>
-            <p class="hint">Usá códigos, nunca nombres: el registro es seudónimo.</p>
+            <p class="hint" id="jr-cuil-status" role="status"></p>
+            <p class="hint">El CUIL no se guarda: el servidor lo convierte en un código seudónimo, el mismo en todas tus jornadas. El CUIT del contrato y el CIUO (código de 4 dígitos de la ocupación) se guardan tal cual.</p>
             </li>
             <li class="step" id="step-pre">
               <div class="step-head">
@@ -472,9 +475,9 @@
                 <p>Durante su jornada de trabajo, una aplicación en su celular mide cuánto usa la voz, sin grabarla. El micrófono de diadema, a 2–3 cm de la boca, capta el sonido; la aplicación lo analiza en el momento, unas 23 veces por segundo, y descarta el sonido de inmediato.</p>
                 <p>Antes y después de la jornada usted hace dos pruebas breves de voz (una vocal /a/ sostenida y la lectura de un texto) y responde preguntas sobre esfuerzo, fatiga, sequedad y molestia de la voz. Después de la jornada puede registrar cómo se recupera su voz en horarios fijos.</p>
                 <h4>Qué datos se registran</h4>
-                <p>Se registran solo números derivados de su voz, identificados con códigos y nunca con su nombre.</p>
+                <p>Se registran solo números derivados de su voz, identificados con un código seudónimo y nunca con su nombre ni con su CUIL.</p>
                 <ul>
-                  <li><strong>Identificación:</strong> códigos de docente, escuela y aula; un código al azar de la sesión y otro del equipo.</li>
+                  <li><strong>Identificación:</strong> un código seudónimo calculado a partir de su CUIL (el CUIL se envía una sola vez, por una conexión cifrada, al servidor del estudio, que lo convierte en el código y lo descarta); el CUIT del contrato de trabajo; el código del sector; su puesto de trabajo y el código de su ocupación (CIUO-88); un código al azar de la sesión y otro del equipo.</li>
                   <li><strong>Jornada:</strong> fecha, hora de inicio y duración.</li>
                   <li><strong>Datos por trama:</strong> por cada fragmento de unos 40 ms, nivel de la señal, tono (F0), si hubo voz y si era la suya, calidad de la señal y relación señal-ruido.</li>
                   <li><strong>Pruebas de voz:</strong> medidas acústicas de la vocal y la lectura (por ejemplo CPPS, F0, HNR) y espectros promedio.</li>
@@ -486,7 +489,7 @@
                 <ul>
                   <li>Audio: ni la jornada, ni las pruebas de voz, ni ningún fragmento. Se analiza en el momento y se borra.</li>
                   <li>La plantilla con la que la aplicación reconoce su voz: queda solo durante la sesión y no se guarda ni se envía.</li>
-                  <li>Su nombre, sus datos de contacto o el nombre de su micrófono o de su celular.</li>
+                  <li>Su nombre, su CUIL, sus datos de contacto o el nombre de su micrófono o de su celular.</li>
                 </ul>
                 <h4>Envío a la base del estudio</h4>
                 <p>Si usted acepta, los datos anteriores se envían a la base de datos del estudio; si no, quedan solo en su celular.</p>
@@ -496,8 +499,10 @@
                   <li>Sus jornadas también quedan guardadas en este celular.</li>
                   <li>Una jornada de 8 horas ocupa como máximo unos 3,3 MB.</li>
                 </ul>
+                <h4>Vinculación con sus exámenes médicos periódicos</h4>
+                <p>El mismo CUIL da siempre el mismo código seudónimo. Con él, el responsable del estudio, que es el único que guarda la clave para calcular ese código, puede unir estos datos con los resultados de sus exámenes médicos periódicos (EMP), para estudiar a lo largo de los años la relación entre el uso de la voz y la salud de la voz. Los analistas reciben los datos unidos con el código seudónimo, sin su CUIL ni su nombre.</p>
                 <h4>Uso de los datos</h4>
-                <p>Los datos se usan solo para investigar la relación entre el uso de la voz y la fatiga vocal: para comparar distintas formas de calcular la carga vocal con la fatiga y la recuperación que usted informa, y para volver a calcular las dosis con otros parámetros sin que usted tenga que medir de nuevo.</p>
+                <p>Los datos se usan solo para investigar la relación entre el uso de la voz, la fatiga vocal y la salud de la voz: para comparar distintas formas de calcular la carga vocal con la fatiga y la recuperación que usted informa, y para volver a calcular las dosis con otros parámetros sin que usted tenga que medir de nuevo.</p>
                 <p>Los valores que muestra la aplicación son provisionales: no son un diagnóstico ni tienen límites sanitarios validados. Los resultados se publican agrupados, sin códigos que permitan identificarlo.</p>
                 <h4>Conservación, acceso y retiro del consentimiento</h4>
                 <p>Usted puede retirar su consentimiento en cualquier momento, sin dar explicaciones y sin consecuencias.</p>
@@ -508,7 +513,7 @@
                   <li><strong>Contacto:</strong> el equipo de investigación le entrega por escrito el nombre, el correo y el teléfono del responsable del estudio.</li>
                 </ul>
               </div>
-              <label class="sync-toggle sync-consent-accept"><input id="sync-enabled" type="checkbox" /> Leí esta sección y acepto que mis datos se registren en este celular y se envíen con mi cuenta a la base del estudio, incluidos los datos por trama, sin audio.</label>
+              <label class="sync-toggle sync-consent-accept"><input id="sync-enabled" type="checkbox" /> Leí esta sección y acepto que mis datos se registren en este celular y se envíen con mi cuenta a la base del estudio, incluidos los datos por trama, sin audio, y que se vinculen con un código seudónimo con mis exámenes médicos periódicos.</label>
               <p class="hint" id="sync-consent-status">Si no lo acepta, sus datos quedan solo en este celular. Para retirar el consentimiento, destilde la casilla y guarde: el envío se detiene.</p>
             </section>
             <div class="sync-actions">
