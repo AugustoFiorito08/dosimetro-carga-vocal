@@ -53,7 +53,7 @@ test('a director needs no CUIL; an email already in Auth is reused without a new
 });
 
 test('each row reports its own result; a bad row does not stop the others', async () => {
-  const svc = service({ register: async (a) => (a.user === 'id-c@x.com' ? Promise.reject(new Error('Ese CUIL ya tiene una cuenta con otro correo.')) : 'exists') });
+  const svc = service({ register: async (a) => (a.user === 'id-c@x.com' ? Promise.reject(new RangeError('Ese CUIL ya tiene una cuenta con otro correo.')) : 'exists') });
   const rows = [
     ROW,
     { ...ROW, email: 'no-es-correo' },
@@ -109,4 +109,18 @@ test('a redirect that is not https (or localhost) is dropped; preflight answers 
   const pre = await run(new Request('https://x/functions/v1/altas', { method: 'OPTIONS' }), service());
   assert.equal(pre.status, 204);
   assert.match(pre.headers.get('access-control-allow-headers'), /authorization/);
+});
+
+test('an unexpected server error is reported generically, without database internals', async () => {
+  const svc = service({ register: async () => { throw new Error('duplicate key value violates unique constraint (participant_id)=(T-0123456789ABCDEF01234567)'); } });
+  const { json } = await body(await run(post({ format: 'vd-altas/1', rows: [ROW] }), svc));
+  assert.equal(json.results[0].status, 'error');
+  assert.doesNotMatch(json.results[0].message, /T-[0-9A-F]{24}|duplicate/);
+});
+
+test('a lead cannot create a lead or an analyst', async () => {
+  const svc = service();
+  const { json } = await body(await run(post({ format: 'vd-altas/1', rows: ['lead', 'analyst'].map((role, i) => ({ email: `x${i}@b.co`, cuit: '30707070702', role })) }), svc));
+  assert.deepEqual(json.results.map((r) => r.status), ['error', 'error']);
+  assert.equal(svc.calls.register.length, 0);
 });

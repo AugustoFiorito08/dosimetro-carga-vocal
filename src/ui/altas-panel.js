@@ -37,7 +37,8 @@ export function rowsFromJson(text) {
     return { rows: [], errors: ['El archivo no es un JSON válido.'] };
   }
   if (data?.format !== ALTAS_FORMAT || !Array.isArray(data.rows)) return { rows: [], errors: [`El JSON tiene que tener "format": "${ALTAS_FORMAT}" y una lista "rows".`] };
-  return { rows: data.rows, errors: [] };
+  const rows = data.rows.filter((r) => r && typeof r === 'object' && !Array.isArray(r));
+  return { rows, errors: rows.length === data.rows.length ? [] : ['Se saltearon filas que no son objetos.'] };
 }
 
 /** API rows from an imported file, by its name: .xlsx, .csv or .json. */

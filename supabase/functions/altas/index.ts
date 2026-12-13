@@ -22,7 +22,8 @@ async function members(token: string) {
 async function rpc(name: string, args: Record<string, unknown>) {
   const res = await fetch(`${url}/rest/v1/rpc/${name}`, { method: 'POST', headers: asService, body: JSON.stringify(args) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.message ?? `${name} ${res.status}`);
+  // lead_register's own refusals (22023, P0001) are messages for the lead; other errors are not.
+  if (!res.ok) throw ['22023', 'P0001'].includes(data?.code) ? new RangeError(data.message) : new Error(`${name} ${res.status}`);
   return data;
 }
 

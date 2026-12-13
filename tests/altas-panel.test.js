@@ -69,3 +69,9 @@ test('signed out or offline: says so in Spanish instead of the client error', as
     assert.match((await sendAltas({ fn }, [{ email: 'a@b.co' }], {}))[0].message, text);
   }
 });
+
+test('a JSON file with rows that are not objects keeps only the objects and says so', () => {
+  const { rows, errors } = rowsFromJson(JSON.stringify({ format: ALTAS_FORMAT, rows: [null, 3, { email: 'a@b.co' }] }));
+  assert.deepEqual(rows, [{ email: 'a@b.co' }]);
+  assert.match(errors[0], /saltearon/);
+});

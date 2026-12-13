@@ -111,7 +111,8 @@ export async function handleAltas(req, { key, members, service }) {
         message: status === 'exists' ? 'Ya estaba dada de alta.' : invited ? 'Alta hecha: se envió la invitación por correo.' : 'Alta hecha: ya tenía cuenta, entra con su correo.',
       });
     } catch (err) {
-      results.push({ row, email, status: 'error', message: err instanceof Error && err.message ? err.message : 'No se pudo dar de alta.' });
+      // Only the checks' own messages reach the lead; anything else (database internals) stays generic.
+      results.push({ row, email, status: 'error', message: err instanceof RangeError && err.message ? err.message : 'No se pudo dar de alta. Revisá la fila o probá de nuevo.' });
     }
   }
   return reply(200, { format: 'vd-altas-result/1', results });
