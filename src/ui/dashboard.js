@@ -36,6 +36,7 @@ import { BASELINE_READINGS, buildBaseline, createBaselineStore, installationId }
 import { previewDay, scheduleFor, segmentsOf } from '../store/schedule.js';
 import { createAuthClient } from '../auth/supabase-auth.js';
 import { allowedBoards } from '../auth/access.js';
+import { createAltasPanel } from './altas-panel.js';
 import { APP_CONFIG } from '../app-config.js';
 import { createRemoteSource } from '../store/remote-workdays.js';
 import { replayFrames } from '../stats/frame-recompute.js';
@@ -427,7 +428,15 @@ const tabs = [
   { key: 'teacher', button: $('tab-btn-teacher'), panel: $('tab-teacher'), board: 'teacher' },
   { key: 'director', button: $('tab-btn-director'), panel: $('tab-director'), board: 'director' },
   { key: 'analytics', button: $('tab-btn-analytics'), panel: $('tab-analytics'), board: 'analytics' },
+  { key: 'altas', button: $('tab-btn-altas'), panel: $('tab-altas') },
 ];
+// «Altas» (odd/tasks/altas-responsable.md): the study lead creates accounts; the tab shows only for her.
+createAltasPanel({
+  root: $('tab-altas'),
+  auth,
+  download: (blob, name) => downloadText(blob, name, blob.type),
+  redirectTo: () => `${location.origin}${location.pathname}`,
+});
 /** Tabs the signed-in role may open (src/auth/access.js); preparing and closing a workday, always. */
 const withSession = (boards) => new Set([...boards, 'prep', 'close']);
 let allowed = withSession(allowedBoards(null));
