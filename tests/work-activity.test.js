@@ -46,6 +46,7 @@ describe('job activity', () => {
     assert.throws(() => validateWork({ activity: 'canto', ciuo: '9999' }), /work.ciuo/);
     assert.throws(() => validateWork({ activity: 'canto', ciuo: 2453 }), /work.ciuo/);
     assert.throws(() => validateWork({ activity: 'canto', ciuo: '245' }), /work.ciuo/);
+    assert.throws(() => validateWork({ activity: 'canto', ciuo: null }), /work.ciuo/);
     assert.equal(workLabel({ activity: 'docente_primaria', ciuo: '2331' }), 'Docente de primaria · CIUO 2331');
     assert.equal(workLabel({ activity: 'otra', ciuo: '5113' }), 'Otra · CIUO 5113');
   });
