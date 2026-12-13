@@ -41,7 +41,7 @@ async function createDatabase() {
     insert into public.members (user_id, role, school_id, participant_id) values
       ('${USERS.t1}', 'teacher', 'E1', 'P1'), ('${USERS.t2}', 'teacher', 'E1', 'P2'), ('${USERS.t3}', 'teacher', 'E2', 'P3'),
       ('${USERS.dir}', 'director', 'E1', null), ('${USERS.an1}', 'analyst', 'E1', null), ('${USERS.anAll}', 'analyst', null, null);
-    insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v3'), ('P3', 'vd-consent-datos-v3');
+    insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v4'), ('P3', 'vd-consent-datos-v4');
   `);
   return db;
 }
@@ -144,6 +144,18 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KW2${i}`, 'P1', 'E1', { work }))), code('23514'), JSON.stringify(work));
     }
     await db.query(`delete from public.workdays where sync_key = 'KW1'`); // keep the counts of the later tests
+  });
+
+  it('the workday keeps its CIUO-88 code, 4 digits, and «Otra» may be named by it (odd/tasks/cuil-seudonimo-ciuo.md, S2)', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      await submit(tx, workday('KC1', 'P1', 'E1', { work: { activity: 'call_center', ciuo: '4223' } }));
+      await submit(tx, workday('KC2', 'P1', 'E1', { work: { activity: 'otra', ciuo: '5113' } }));
+      assert.deepEqual((await rows(tx, `select work from public.workdays where sync_key = 'KC1'`))[0].work, { activity: 'call_center', ciuo: '4223' });
+    });
+    for (const [i, work] of [{ activity: 'canto', ciuo: '245' }, { activity: 'canto', ciuo: 2453 }, { activity: 'canto', ciuo: 'abcd' }, { activity: 'canto', ciuo: '2453', other: 'coro' }].entries()) {
+      await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KC3${i}`, 'P1', 'E1', { work }))), code('23514'), JSON.stringify(work));
+    }
+    await db.query(`delete from public.workdays where sync_key in ('KC1', 'KC2')`); // keep the counts of the later tests
   });
 
   it('pauses marked live are workday events (odd/tasks/pantallas-voz-laboral.md, S4)', async () => {
@@ -259,7 +271,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
   });
 
   it('a teacher accepts and withdraws only her own consent; she cannot undo a withdrawal', async () => {
-    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`));
+    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`));
     await as(db, USERS.t2, (tx) => submit(tx, workday('K2', 'P2', 'E1')));
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v4')`)), code('42501'));
     await as(db, USERS.t2, (tx) => tx.query(`update public.consents set withdrawn_at = now() where participant_id = 'P2'`));
@@ -268,9 +280,9 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.recovery_points values ('K2', 'R30', now(), 30, 20)`)), code('42501'), 'no recovery after withdrawing');
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set withdrawn_at = null where participant_id = 'P2'`)), code('42501'));
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set version = 'vd-consent-datos-v9' where participant_id = 'P2'`)), code('42501'));
-    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`));
+    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`));
     await as(db, USERS.t2, (tx) => submit(tx, workday('K2c', 'P2', 'E1')));
-    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`)), code('23505'), 'one active acceptance per version');
+    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`)), code('23505'), 'one active acceptance per version');
   });
 
   it('nobody but the study lead changes schools, codes or roles; each person reads only her own role', async () => {

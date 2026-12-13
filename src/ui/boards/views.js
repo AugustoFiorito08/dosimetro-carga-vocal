@@ -791,7 +791,7 @@ export function summariesCsv(workdays) {
     'recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f', 'recovery_horizon_min',
     'effort_borg_pre', 'effort_borg_post', 'dryness_pre', 'dryness_post', 'discomfort_pre', 'discomfort_post',
     'own_voice_daily_dbfs', 'own_voice_baseline_dbfs', 'own_voice_daily_minus_baseline_db',
-    'work_activity', 'work_other', 'protocol_mode', 'lab_condition'];
+    'work_activity', 'work_other', 'work_ciuo', 'protocol_mode', 'lab_condition'];
   const cell = (v) => (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : /[",\r\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
   const rows = workdays.map((w) => [w, recoveryIndices({ pre: w.fatigue.pre, post: w.fatigue.post, points: w.fatigue.recovery ?? [] })]).map(([w, r]) => [w.id, w.participantId, w.schoolId, w.classroom, w.date, w.durationS, w.phonationS, w.validRatio,
     w.doses.none, w.doses.linear, w.doses.power, w.doses.exponential, w.doses.saturating, w.doses.time, w.doses.cycle,
@@ -800,6 +800,6 @@ export function summariesCsv(workdays) {
     w.assessment?.effortBorg?.pre, w.assessment?.effortBorg?.post, w.assessment?.vas?.dryness?.pre, w.assessment?.vas?.dryness?.post,
     w.assessment?.vas?.discomfort?.pre, w.assessment?.vas?.discomfort?.post,
     w.ownVoiceRef?.p50Dbfs, w.ownVoiceBaseline?.levelDbfs, (w.ownVoiceRef?.p50Dbfs ?? NaN) - (w.ownVoiceBaseline?.levelDbfs ?? NaN),
-    w.work?.activity, w.work?.other, w.protocol?.mode ?? 'field', w.protocol?.condition].map(cell).join(','));
+    w.work?.activity, w.work?.other, w.work?.ciuo, w.protocol?.mode ?? 'field', w.protocol?.condition].map(cell).join(','));
   return [cols.join(','), ...rows].join('\r\n') + '\r\n';
 }

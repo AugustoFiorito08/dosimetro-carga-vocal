@@ -158,5 +158,19 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
       if (!res.ok) throw Object.assign(new AuthError(res.status === 401 ? 'expired' : 'server', data.message ?? `status ${res.status}`), { status: res.status, pgCode: data.code });
       return data;
     },
+
+    /** POST to an Edge Function as the signed-in user; its `error` field becomes the message. */
+    async fn(name, payload) {
+      const current = await this.session();
+      if (!current) throw new AuthError('expired', 'sign in again');
+      const res = await call(`/functions/v1/${name}`, {
+        method: 'POST',
+        headers: { apikey: anonKey, authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify(payload ?? {}),
+      });
+      const data = await body(res);
+      if (!res.ok) throw Object.assign(new AuthError(res.status === 401 ? 'expired' : 'server', data.error ?? data.message ?? `status ${res.status}`), { status: res.status });
+      return data;
+    },
   };
 }

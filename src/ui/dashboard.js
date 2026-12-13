@@ -42,7 +42,10 @@ import { replayFrames } from '../stats/frame-recompute.js';
 import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
-import { WORK_ACTIVITIES } from '../store/work-activity.js';
+import { WORK_ACTIVITIES, ciuoLabel } from '../store/work-activity.js';
+import { CIUO88, CIUO88_MAJOR_GROUPS } from '../store/ciuo88.js';
+import { validateCuit } from '../identity/cuit.js';
+import { createCuilLink, LINKED_PATTERN } from './cuil-link.js';
 import { openPause } from '../store/work-pauses.js';
 
 const CATEGORY_LABELS = {
@@ -450,18 +453,35 @@ function selectTab(index) {
 }
 
 // ---------- workday form (codes, VAS, context events, save) ----------
-// Job activity (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, «Otra» asks for a word.
-$('jr-activity').append(new Option('Elegí tu trabajo…', ''), ...Object.entries(WORK_ACTIVITIES).map(([id, label]) => new Option(label, id)));
-const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-activity-other'];
-const refreshActivity = () => { $('jr-activity-other-wrap').hidden = $('jr-activity').value !== 'otra'; };
-$('jr-activity').addEventListener('change', refreshActivity);
-/** The job activity chosen, or null when none (or «Otra» without its word). */
+// Job (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, and its CIUO-88 code from the list,
+// grouped by major group; only the code is stored (odd/tasks/cuil-seudonimo-ciuo.md, S2).
+$('jr-activity').append(new Option('Elegí tu puesto…', ''), ...Object.entries(WORK_ACTIVITIES).map(([id, label]) => new Option(label, id)));
+$('jr-ciuo').append(new Option('Elegí el código CIUO…', ''), ...CIUO88_MAJOR_GROUPS.map(([major, title]) => {
+  const group = document.createElement('optgroup');
+  group.label = `${major} · ${title}`;
+  group.append(...CIUO88.filter(([code]) => code[0] === major).map(([code]) => new Option(ciuoLabel(code), code)));
+  return group;
+}));
+// The CUIL is not in this list: only its pseudonym (jr-participant) is remembered.
+const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-ciuo'];
+/** The job and its CIUO code, or null until both are chosen. */
 function currentWork() {
   const activity = $('jr-activity').value;
-  if (!activity) return null;
-  if (activity !== 'otra') return { activity };
-  const other = $('jr-activity-other').value.trim().slice(0, 40);
-  return other ? { activity, other } : null;
+  const ciuo = $('jr-ciuo').value;
+  return activity && ciuo ? { activity, ciuo } : null;
+}
+// «CUIL Trabajador» (odd/tasks/cuil-seudonimo-ciuo.md, S3): the server turns it into her pseudonym.
+createCuilLink({
+  input: $('jr-cuil'),
+  target: $('jr-participant'),
+  status: $('jr-cuil-status'),
+  requestPseudonym: async (cuil) => (await auth.fn('seudonimo', { cuil })).participantId,
+});
+/** The worker's pseudonym; throws until her CUIL is linked. */
+function linkedParticipant() {
+  const code = $('jr-participant').value.trim();
+  if (!LINKED_PATTERN.test(code)) throw new RangeError('Vinculá el CUIL del trabajador antes de guardar la jornada.');
+  return code;
 }
 let workdayEvents = [];
 let workdaySaved = false;
@@ -471,7 +491,6 @@ for (const id of WORKDAY_FIELDS) {
     try { localStorage.setItem(`dosimetro.${id}`, $(id).value.trim()); } catch { /* storage unavailable */ }
   });
 }
-refreshActivity();
 const vasValue = (id) => {
   const raw = $(id).value.trim();
   if (raw === '') return null;
@@ -497,8 +516,8 @@ function currentWorkday({ lenient = false } = {}) {
     try { return vasValue(id); } catch (error) { if (lenient) return null; throw error; }
   };
   const meta = {
-    participantId: validateCode('Participante', $('jr-participant').value.trim()),
-    schoolId: validateCode('Lugar de trabajo', $('jr-school').value.trim()),
+    participantId: linkedParticipant(),
+    schoolId: validateCuit($('jr-school').value, 'CUIT Contrato'),
     classroom: validateCode('Sector', $('jr-classroom').value.trim()),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),

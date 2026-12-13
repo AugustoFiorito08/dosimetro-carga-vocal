@@ -109,19 +109,21 @@ alter table public.workdays add constraint workdays_protocol_check
     and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D')
     and (protocol - 'mode' - 'condition') = '{}'::jsonb));
 -- Job activity of the person measured (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, or
--- «otra» with a word of 1-40 characters. Every key is required where it applies (a missing key
--- would make the comparisons null, and a null CHECK passes).
+-- «otra». Each workday also carries its CIUO-88 code, 4 digits only, never the title
+-- (odd/tasks/cuil-seudonimo-ciuo.md, S2; the app checks it against the list). «otra» is named by
+-- the code or, in older records, by a word of 1-40 characters. Every key is checked where present
+-- and required where it applies (a missing key would make the comparisons null, and a null CHECK passes).
 alter table public.workdays add column if not exists work jsonb;
 alter table public.workdays drop constraint if exists workdays_work_check;
 alter table public.workdays add constraint workdays_work_check
   check (work is null or (jsonb_typeof(work) = 'object' and work ? 'activity'
     and work ->> 'activity' in ('docente_inicial', 'docente_primaria', 'docente_secundaria', 'docente_universitaria',
       'call_center', 'ventas_atencion', 'locucion_medios', 'canto', 'salud', 'otra')
-    and (work - 'activity' - 'other') = '{}'::jsonb
-    and case when work ->> 'activity' = 'otra'
-      then work ? 'other' and jsonb_typeof(work -> 'other') = 'string'
-        and char_length(btrim(work ->> 'other')) between 1 and 40
-      else not (work ? 'other') end));
+    and (work - 'activity' - 'other' - 'ciuo') = '{}'::jsonb
+    and (not (work ? 'ciuo') or (jsonb_typeof(work -> 'ciuo') = 'string' and work ->> 'ciuo' ~ '^[0-9]{4}$'))
+    and (not (work ? 'other') or (work ->> 'activity' = 'otra' and jsonb_typeof(work -> 'other') = 'string'
+      and char_length(btrim(work ->> 'other')) between 1 and 40))
+    and (work ->> 'activity' <> 'otra' or work ? 'other' or work ? 'ciuo')));
 create index if not exists workdays_participant on public.workdays (participant_id, work_date);
 create index if not exists workdays_school on public.workdays (school_id, work_date);
 
@@ -249,7 +251,7 @@ returns text
 language sql
 immutable
 set search_path = ''
-as $$ select 'vd-consent-datos-v3'::text $$;
+as $$ select 'vd-consent-datos-v4'::text $$;
 
 -- True while the calling teacher holds the current consent: every teacher write needs it
 -- (workday, frames and recovery points), so nothing more arrives after a withdrawal.

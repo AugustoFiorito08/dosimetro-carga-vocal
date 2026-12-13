@@ -13,7 +13,7 @@ const fakeAuth = (answer = () => []) => {
 
 describe('consent in the database', () => {
   it('the version the app shows is the one the database requires for uploads', () => {
-    assert.equal(CONSENT_VERSION, 'vd-consent-datos-v3');
+    assert.equal(CONSENT_VERSION, 'vd-consent-datos-v4');
   });
 
   it('only an acceptance of the current version, not withdrawn, is active', () => {

@@ -9,7 +9,7 @@
 export const LEGACY_SYNC_SETTINGS_KEY = 'dosimetro.sync';
 
 /** Version of the consent text the app shows; the database requires the same one for uploads. */
-export const CONSENT_VERSION = 'vd-consent-datos-v3';
+export const CONSENT_VERSION = 'vd-consent-datos-v4';
 
 /** Role claimed by a legacy JWT key, or null when the key is not a readable JWT. */
 function jwtRole(key) {
