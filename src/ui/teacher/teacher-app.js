@@ -640,7 +640,7 @@ export function createTeacherApp(deps) {
     if (a?.phi === 1) ui.lastVoicedAt = t;
     // The share spoken first, the time behind it.
     setText($('t-phonation'), m.totalTime > 0 ? `${num((100 * m.phonationTime) / m.totalTime, 0)} %` : '—');
-    setText($('t-phonation-pct'), `del tiempo · ${span(m.phonationTime)}`);
+    setText($('t-phonation-pct'), m.totalTime > 0 ? `del tiempo · ${span(m.phonationTime)}` : '');
     setText($('t-pause'), a?.phi === 1 || ui.lastVoicedAt === null ? '—' : span(t - ui.lastVoicedAt));
     setText($('t-f0'), a?.phi === 1 && Number.isFinite(a.f0) ? `${num(a.f0, 0)} Hz` : '—');
     if (t - ui.f0At >= 2) {
