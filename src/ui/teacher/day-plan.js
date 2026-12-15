@@ -29,12 +29,12 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /** Form of the plan for the phone. */
 export function planFormHtml(day) {
   const rows = day.breaks.map((b, i) => `<div class="t-plan-pause" data-pause="${i}">
-      <label class="t-field">Pausa ${i + 1}<select data-plan="type">${Object.entries(PAUSE_TYPES).map(([id, label]) => `<option value="${id}"${id === (b.type ?? 'recreo') ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-      <div class="t-plan-times"><label class="t-field">De<input type="time" data-plan="start" value="${esc(b.start)}" /></label><label class="t-field">A<input type="time" data-plan="end" value="${esc(b.end)}" /></label></div>
+      <label class="t-field" for="t-plan-type-${i}">Pausa ${i + 1}<select id="t-plan-type-${i}" data-plan="type">${Object.entries(PAUSE_TYPES).map(([id, label]) => `<option value="${id}"${id === (b.type ?? 'recreo') ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      <div class="t-plan-times"><label class="t-field" for="t-plan-start-${i}">De<input id="t-plan-start-${i}" type="time" data-plan="start" value="${esc(b.start)}" /></label><label class="t-field" for="t-plan-end-${i}">A<input id="t-plan-end-${i}" type="time" data-plan="end" value="${esc(b.end)}" /></label></div>
       <button type="button" class="t-btn secondary" data-action="plan-remove" data-index="${i}">Quitar esta pausa</button>
     </div>`).join('');
-  return `<div class="t-plan-times"><label class="t-field">Empiezo a trabajar<input type="time" data-plan="day-start" value="${esc(day.start)}" /></label>
-      <label class="t-field">Termino<input type="time" data-plan="day-end" value="${esc(day.end)}" /></label></div>
+  return `<div class="t-plan-times"><label class="t-field" for="t-plan-day-start">Empiezo a trabajar<input id="t-plan-day-start" type="time" data-plan="day-start" value="${esc(day.start)}" /></label>
+      <label class="t-field" for="t-plan-day-end">Termino<input id="t-plan-day-end" type="time" data-plan="day-end" value="${esc(day.end)}" /></label></div>
     <h3>Pausas previstas</h3>${rows || '<p class="t-hint">Sin pausas previstas.</p>'}
     <button type="button" class="t-btn secondary" data-action="plan-add">Agregar una pausa</button>`;
 }
