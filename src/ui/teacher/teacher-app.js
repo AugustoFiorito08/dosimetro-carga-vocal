@@ -6,7 +6,8 @@ import { MODES } from '../../audio/session-controller.js';
 import { splFromPressure } from '../../dsp/acoustic-calibration.js';
 import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
-import { validateCode } from '../../store/workday.js';
+import { normalizeSector, validateSector } from '../../store/workday.js';
+import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
 import { codesSummary, comparisonText, nextTeacherStep, personalComparison, planDoneToday, planMarker } from './teacher-model.js';
@@ -115,6 +116,10 @@ export function createTeacherApp(deps) {
       original.dispatchEvent(new Event('change'));
     });
   }
+  // CIUO found by number or text (odd/tasks/codes-input-rules.md, S3); the choice reaches the
+  // technical select through the mirror's input listener.
+  const ciuoSearch = q('[data-ciuo-search]');
+  if (ciuoSearch) attachCiuoSearch({ input: ciuoSearch, select: q('[data-mirror="jr-ciuo"]') });
   // Campo or Laboratorio (odd/tasks/pantallas-voz-laboral.md, S2): the phone drives the lab mode of the
   // technical view, and shows the condition only for the laboratory.
   const modeRadios = [...root.querySelectorAll('input[name="t-mode"]')];
@@ -188,7 +193,7 @@ export function createTeacherApp(deps) {
     if (!LINKED_PATTERN.test($('jr-participant').value.trim())) bad.push('jr-cuil');
     if (!isValidCuit($('jr-school').value)) bad.push('jr-school');
     try {
-      validateCode('jr-classroom', $('jr-classroom').value.trim());
+      validateSector('Sector', normalizeSector($('jr-classroom').value));
     } catch {
       bad.push('jr-classroom');
     }

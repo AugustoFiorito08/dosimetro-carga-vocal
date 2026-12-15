@@ -7,6 +7,8 @@ import {
   WORKDAY_SCHEMA,
   buildWorkday,
   validateCode,
+  validateSector,
+  normalizeSector,
   validateWorkday,
   workdayId,
 } from '../src/store/workday.js';
@@ -44,6 +46,13 @@ describe('workday codes and ids', () => {
     assert.equal(validateCode('classroom', '2.B'), '2.B');
     assert.throws(() => validateCode('participantId', 'Laura Cabrera'), RangeError);
     assert.throws(() => validateCode('schoolId', ''), RangeError);
+  });
+
+  it('the sector is alphanumeric with spaces, e.g. «Box Clientes» (odd/tasks/codes-input-rules.md, S2)', () => {
+    for (const ok of ['Box Clientes', '2B', 'Atención 3', 'Ñandú-1', 'a'.repeat(32)]) assert.equal(validateSector('Sector', ok), ok);
+    for (const bad of ['', ' Box', 'Box ', 'Box  Clientes', 'a'.repeat(33), 'Box;Clientes', 'Box/2']) assert.throws(() => validateSector('Sector', bad), /Sector/);
+    assert.equal(normalizeSector('  Box   Clientes '), 'Box Clientes');
+    assert.throws(() => validateSector('Sector', 'Box;Clientes'), { message: 'Sector: hasta 32 letras, números o espacios (por ejemplo «Box Clientes»), no «Box;Clientes».' });
   });
 
   it('ids are S-YYYYMMDD-HHMMSS-<participant>', () => {

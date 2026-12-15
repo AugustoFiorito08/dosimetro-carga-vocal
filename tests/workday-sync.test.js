@@ -274,3 +274,10 @@ describe('per-second series in the workday and the sync contract (perSecond)', (
     assert.throws(() => validateSyncRecord({ ...w, f0: { ...w.f0, raw: new Array(500).fill(1) } }), /audio-like/);
   });
 });
+
+it('a sector with spaces («Box Clientes») passes the workday check and the sync schema (odd/tasks/codes-input-rules.md, S2)', () => {
+  const w = { ...generateDemoWorkdays({ weeks: 1 })[0], classroom: 'Box Clientes' };
+  assert.equal(validateWorkday(w).classroom, 'Box Clientes');
+  assert.match('Box Clientes', new RegExp(WORKDAY_SYNC_JSON_SCHEMA.properties.classroom.pattern));
+  assert.doesNotMatch('Box;Clientes', new RegExp(WORKDAY_SYNC_JSON_SCHEMA.properties.classroom.pattern));
+});

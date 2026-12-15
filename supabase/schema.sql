@@ -95,7 +95,7 @@ create table if not exists public.workdays (
   workday_id        text not null check (char_length(workday_id) between 1 and 128),
   participant_id    text not null references public.participants (participant_id) on delete cascade,
   school_id         text not null references public.schools (school_id),
-  classroom         text not null check (classroom ~ '^[A-Za-z0-9._-]{1,32}$'),
+  classroom         text not null constraint workdays_classroom_check check (char_length(classroom) <= 32 and classroom ~ '^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+( [A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+)*$'),
   work_date         date not null,
   started_at        timestamptz not null,
   duration_s        double precision not null check (duration_s >= 0 and duration_s <= 86400),
@@ -944,6 +944,12 @@ create policy voice_baselines_write_own on public.voice_baselines for insert to 
 drop policy if exists voice_baselines_delete_own on public.voice_baselines;
 create policy voice_baselines_delete_own on public.voice_baselines for delete to authenticated
   using (participant_id = public.my_participant());
+
+-- The sector is alphanumeric with single spaces, e.g. «Box Clientes» (odd/tasks/codes-input-rules.md,
+-- S2); existing databases get the wider check again on every run (old codes still match it).
+alter table public.workdays drop constraint if exists workdays_classroom_check;
+alter table public.workdays add constraint workdays_classroom_check
+  check (char_length(classroom) <= 32 and classroom ~ '^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+( [A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+)*$');
 
 -- ---------- «Altas»: accounts created by the study lead (odd/tasks/altas-responsable.md) ----------
 -- Run only by the Edge Function `altas` with the service role, after it checked that the caller is
