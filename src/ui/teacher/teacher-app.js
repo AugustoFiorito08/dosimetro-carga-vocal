@@ -530,7 +530,7 @@ export function createTeacherApp(deps) {
     };
   }
 
-  /** «Paso X de 7 · name», a progress bar, what the step is for and «Volver» where it applies. */
+  /** «Paso X de 7 · name», a progress bar, «Volver» where it applies, and what the step is for under its title. */
   function renderSteps(step) {
     const box = $('t-stepper');
     const index = PREP_STEPS.findIndex(([id]) => id === step);
@@ -549,7 +549,7 @@ export function createTeacherApp(deps) {
     const track = $('t-step-track');
     track.setAttribute('aria-valuenow', String(done));
     track.setAttribute('aria-valuetext', ready ? 'Preparación completa' : `Paso ${index + 1} de ${total}`);
-    setText($('t-step-purpose'), STEP_PURPOSE[step] ?? '');
+    setText(screens[step]?.querySelector('[data-purpose]'), STEP_PURPOSE[step] ?? '');
     q('[data-action="back"]').hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
   }
 
@@ -643,8 +643,9 @@ export function createTeacherApp(deps) {
     chip('t-chip-voice', shares.attributed > 0 ? 'ok' : 'idle', shares.attributed > 0 ? 'Tu voz reconocida' : 'Sin tu voz reciente');
 
     if (a?.phi === 1) ui.lastVoicedAt = t;
-    setText($('t-phonation'), span(m.phonationTime));
-    setText($('t-phonation-pct'), m.totalTime > 0 ? `${num((100 * m.phonationTime) / m.totalTime, 0)} % del tiempo` : '—');
+    // The share spoken first, the time behind it.
+    setText($('t-phonation'), m.totalTime > 0 ? `${num((100 * m.phonationTime) / m.totalTime, 0)} %` : '—');
+    setText($('t-phonation-pct'), m.totalTime > 0 ? `del tiempo · ${span(m.phonationTime)}` : '');
     setText($('t-pause'), a?.phi === 1 || ui.lastVoicedAt === null ? '—' : span(t - ui.lastVoicedAt));
     setText($('t-f0'), a?.phi === 1 && Number.isFinite(a.f0) ? `${num(a.f0, 0)} Hz` : '—');
     if (t - ui.f0At >= 2) {
@@ -668,20 +669,32 @@ export function createTeacherApp(deps) {
     setText($('t-compare'), comparisonText(c));
   }
 
+  /** Summary in three blocks: time measured, tests completed and (below) the sending state. */
   function renderSummary() {
     const w = ui.lastSaved;
     if (!w) return;
     const deltaF = w.fatigue.pre !== null && w.fatigue.post !== null ? w.fatigue.post - w.fatigue.pre : null;
-    const card = (title, value, sub = '') => `<article class="t-card"><h3>${title}</h3><p class="t-value">${value}</p>${sub ? `<p class="t-sub-value">${sub}</p>` : ''}</article>`;
-    $('t-summary-cards').innerHTML = [
-      card('Duración', span(w.durationS)),
-      card('Hablaste', span(w.phonationS), w.durationS > 0 ? `${num((100 * w.phonationS) / w.durationS, 0)} % del tiempo` : ''),
-      card('Tono (mediana)', Number.isFinite(w.f0?.p50) ? `${num(w.f0.p50, 0)} Hz` : '—'),
-      card('Fatiga vocal', deltaF === null ? '—' : `${deltaF > 0 ? '+' : ''}${num(deltaF, 0)}`, `de ${num(w.fatigue.pre ?? NaN, 0)} a ${num(w.fatigue.post ?? NaN, 0)}`),
-    ].join('');
+    const row = (label, value) => `<div class="t-kv"><dt>${label}</dt><dd>${value}</dd></div>`;
+    $('t-summary-cards').innerHTML = `
+      <article class="t-card t-wide"><h3>Tiempo medido</h3><p class="t-value">${span(w.durationS)}</p>
+        <dl class="t-kvs">${row('Hablaste', `${span(w.phonationS)}${w.durationS > 0 ? ` · ${num((100 * w.phonationS) / w.durationS, 0)} % del tiempo` : ''}`)}${row('Tono (mediana)', Number.isFinite(w.f0?.p50) ? `${num(w.f0.p50, 0)} Hz` : '—')}</dl>
+        <div class="t-compare-box"><p class="t-compare" id="t-summary-compare">—</p></div></article>
+      <article class="t-card t-wide"><h3>Pruebas completadas</h3><p class="t-value">Antes y después</p>
+        <dl class="t-kvs">${row('Pruebas de voz y preguntas', '✓ completas')}${row('Fatiga vocal', deltaF === null ? '—' : `de ${num(w.fatigue.pre ?? NaN, 0)} a ${num(w.fatigue.post ?? NaN, 0)} (${deltaF > 0 ? '+' : ''}${num(deltaF, 0)})`)}</dl></article>`;
     const c = personalComparison(ui.history, { participantId: w.participantId, units: w.units, elapsedMin: w.durationS / 60, dose: w.doses.none, excludeId: w.id });
     setText($('t-summary-compare'), comparisonText(c, { scope: 'day' }));
     renderSync(w);
+  }
+
+  /** «Te quedan N pruebas» of the PRE or POST screen: voice tests, effort and fatigue. */
+  function renderRemaining(timepoint) {
+    const parts = [deps.samplesDone(timepoint.toUpperCase()), effortSet(timepoint), fatigueSet(timepoint)];
+    const left = parts.filter((done) => !done).length;
+    const node = $(`t-${timepoint}-remaining`);
+    node.dataset.left = String(left);
+    setText(node, left === 0
+      ? (timepoint === 'pre' ? 'Completaste todo: ya podés continuar.' : 'Completaste todo: ya podés guardar la jornada.')
+      : left === 1 ? 'Te queda 1 prueba' : `Te quedan ${left} pruebas`);
   }
 
   /** Short state of a saved workday's sending, as [tone, label] (the badges of the list). */
@@ -719,7 +732,7 @@ export function createTeacherApp(deps) {
         const date = new Date(w.startedAt).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
         return `<li><span>${date} · ${span(w.durationS)}</span><span class="t-badge" data-tone="${tone}">${label}</span></li>`;
       }).join('')
-      : '<li>Todavía no hay jornadas guardadas.</li>';
+      : '<li class="t-empty"><span>Todavía no hay jornadas guardadas en este celular.</span><button type="button" class="t-btn secondary" data-tab="flow">Empezar una jornada</button></li>';
   }
 
   function render(force = false) {
@@ -738,6 +751,7 @@ export function createTeacherApp(deps) {
     if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
+    if (screen === 'pre' || screen === 'post') renderRemaining(screen);
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);
   }
 
