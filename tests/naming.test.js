@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-// The consent text is versioned (vd-consent-datos-v3): its words change only with a new version.
+// The consent text is versioned (vd-consent-datos-v4): its words change only with a new version.
 const outsideConsent = html.replace(/<section class="sync-consent"[\s\S]*?<\/section>/, '');
 
 describe('names of the screens and fields', () => {
@@ -14,8 +14,9 @@ describe('names of the screens and fields', () => {
     assert.match(html, /id="to-technical">Computadora<\/button>/);
   });
 
-  it('the codes are Participante, Lugar de trabajo and Sector, in both views', () => {
-    for (const label of ['Participante<input', 'Lugar de trabajo<input', 'Sector<input']) assert.equal(html.split(label).length - 1, 2, label);
+  it('the codes are CUIL Trabajador, CUIT Contrato, Sector, Puesto de trabajo and CIUO, in both views (odd/tasks/cuil-seudonimo-ciuo.md, S1, S2)', () => {
+    for (const label of ['CUIL Trabajador<input', 'CUIT Contrato<input', 'Sector<input', 'Puesto de trabajo<select', 'CIUO<select']) assert.equal(html.split(label).length - 1, 2, label);
+    for (const old of ['Participante<input', 'Lugar de trabajo<input', 'Trabajo<select', '¿Cuál?<input']) assert.ok(!outsideConsent.includes(old), old);
   });
 
   it('no teacher or school words outside the consent text', () => {

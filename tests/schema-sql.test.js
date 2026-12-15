@@ -41,7 +41,7 @@ async function createDatabase() {
     insert into public.members (user_id, role, school_id, participant_id) values
       ('${USERS.t1}', 'teacher', 'E1', 'P1'), ('${USERS.t2}', 'teacher', 'E1', 'P2'), ('${USERS.t3}', 'teacher', 'E2', 'P3'),
       ('${USERS.dir}', 'director', 'E1', null), ('${USERS.an1}', 'analyst', 'E1', null), ('${USERS.anAll}', 'analyst', null, null);
-    insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v3'), ('P3', 'vd-consent-datos-v3');
+    insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v4'), ('P3', 'vd-consent-datos-v4');
   `);
   return db;
 }
@@ -144,6 +144,18 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
       await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KW2${i}`, 'P1', 'E1', { work }))), code('23514'), JSON.stringify(work));
     }
     await db.query(`delete from public.workdays where sync_key = 'KW1'`); // keep the counts of the later tests
+  });
+
+  it('the workday keeps its CIUO-88 code, 4 digits, and «Otra» may be named by it (odd/tasks/cuil-seudonimo-ciuo.md, S2)', async () => {
+    await as(db, USERS.t1, async (tx) => {
+      await submit(tx, workday('KC1', 'P1', 'E1', { work: { activity: 'call_center', ciuo: '4223' } }));
+      await submit(tx, workday('KC2', 'P1', 'E1', { work: { activity: 'otra', ciuo: '5113' } }));
+      assert.deepEqual((await rows(tx, `select work from public.workdays where sync_key = 'KC1'`))[0].work, { activity: 'call_center', ciuo: '4223' });
+    });
+    for (const [i, work] of [{ activity: 'canto', ciuo: '245' }, { activity: 'canto', ciuo: 2453 }, { activity: 'canto', ciuo: 'abcd' }, { activity: 'canto', ciuo: '2453', other: 'coro' }].entries()) {
+      await assert.rejects(as(db, USERS.t1, (tx) => submit(tx, workday(`KC3${i}`, 'P1', 'E1', { work }))), code('23514'), JSON.stringify(work));
+    }
+    await db.query(`delete from public.workdays where sync_key in ('KC1', 'KC2')`); // keep the counts of the later tests
   });
 
   it('pauses marked live are workday events (odd/tasks/pantallas-voz-laboral.md, S4)', async () => {
@@ -259,7 +271,7 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
   });
 
   it('a teacher accepts and withdraws only her own consent; she cannot undo a withdrawal', async () => {
-    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`));
+    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`));
     await as(db, USERS.t2, (tx) => submit(tx, workday('K2', 'P2', 'E1')));
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P1', 'vd-consent-datos-v4')`)), code('42501'));
     await as(db, USERS.t2, (tx) => tx.query(`update public.consents set withdrawn_at = now() where participant_id = 'P2'`));
@@ -268,9 +280,9 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.recovery_points values ('K2', 'R30', now(), 30, 20)`)), code('42501'), 'no recovery after withdrawing');
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set withdrawn_at = null where participant_id = 'P2'`)), code('42501'));
     await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`update public.consents set version = 'vd-consent-datos-v9' where participant_id = 'P2'`)), code('42501'));
-    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`));
+    await as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`));
     await as(db, USERS.t2, (tx) => submit(tx, workday('K2c', 'P2', 'E1')));
-    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v3')`)), code('23505'), 'one active acceptance per version');
+    await assert.rejects(as(db, USERS.t2, (tx) => tx.query(`insert into public.consents (participant_id, version) values ('P2', 'vd-consent-datos-v4')`)), code('23505'), 'one active acceptance per version');
   });
 
   it('nobody but the study lead changes schools, codes or roles; each person reads only her own role', async () => {
@@ -343,5 +355,64 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
   it('can be run again over itself (idempotent)', async () => {
     await db.exec(SCHEMA);
     assert.equal((await rows(db, 'select count(*)::int as n from public.workdays'))[0].n, 5);
+  });
+});
+
+// «Altas» (odd/tasks/altas-responsable.md, S4): the study lead role and the registration the
+// Edge Function `altas` runs with the service role.
+describe('study lead and account registration (supabase/schema.sql)', () => {
+  let db;
+  const LEAD = '00000000-0000-4000-8000-0000000000aa';
+  const NEW1 = '00000000-0000-4000-8000-0000000000b1';
+  const NEW2 = '00000000-0000-4000-8000-0000000000b2';
+  const CODE1 = 'T-0123456789ABCDEF01234567';
+  const CODE2 = 'T-FEDCBA987654321001234567';
+  const asService = (fn) => db.transaction(async (tx) => { await tx.exec('set local role service_role'); return fn(tx); });
+  const register = (tx, user, role, school, label, participant) =>
+    tx.query('select public.lead_register($1::uuid, $2, $3, $4, $5) as s', [user, role, school, label, participant]).then((r) => r.rows[0].s);
+
+  before(async () => {
+    db = await createDatabase();
+    await db.exec(`insert into auth.users (id, email) values ('${LEAD}', 'lider@estudio.org'), ('${NEW1}', 'Ana@Empresa.com'), ('${NEW2}', 'bruno@empresa.com');
+      insert into public.members (user_id, role) values ('${LEAD}', 'lead');`);
+  });
+
+  it('a lead has no school and no participant', async () => {
+    await assert.rejects(db.query(`insert into public.members (user_id, role, school_id) values ('${NEW2}', 'lead', 'E1')`), code('23514'));
+    assert.deepEqual(await as(db, LEAD, (tx) => rows(tx, 'select role from public.members')), [{ role: 'lead' }]);
+  });
+
+  it('registers a worker: the CUIT as workplace, the pseudonym as participant; again is «exists»', async () => {
+    const first = await asService((tx) => register(tx, NEW1, 'teacher', '30707070702', 'Call center Norte', CODE1));
+    assert.equal(first, 'created');
+    assert.deepEqual(await rows(db, `select label from public.schools where school_id = '30707070702'`), [{ label: 'Call center Norte' }]);
+    assert.deepEqual(await rows(db, `select role, school_id, participant_id from public.members where user_id = '${NEW1}'`),
+      [{ role: 'teacher', school_id: '30707070702', participant_id: CODE1 }]);
+    assert.equal(await asService((tx) => register(tx, NEW1, 'teacher', '30707070702', null, CODE1)), 'exists');
+  });
+
+  it('registers a director of a workplace', async () => {
+    assert.equal(await asService((tx) => register(tx, NEW2, 'director', '30707070702', null, null)), 'created');
+    assert.equal(await asService((tx) => register(tx, NEW2, 'director', '30707070702', null, null)), 'exists');
+  });
+
+  it('refuses a CUIL already used by another email, another CUIT for the same CUIL, and a second worker code for one email', async () => {
+    await assert.rejects(asService((tx) => register(tx, NEW2, 'teacher', '30707070702', null, CODE1)), /otro correo/);
+    await assert.rejects(asService((tx) => register(tx, NEW2, 'teacher', '33693450239', null, CODE1)), /otro CUIT/);
+    await assert.rejects(asService((tx) => register(tx, NEW1, 'teacher', '30707070702', null, CODE2)), /ya es de otro trabajador/);
+  });
+
+  it('refuses analysts and leads, bad CUITs and codes that are not pseudonyms', async () => {
+    for (const [role, school, participant] of [['analyst', '30707070702', null], ['lead', '30707070702', null], ['teacher', 'E-25', CODE2], ['teacher', '30707070702', 'P-0421']]) {
+      await assert.rejects(asService((tx) => register(tx, NEW2, role, school, null, participant)), code('22023'), `${role} ${school} ${participant}`);
+    }
+  });
+
+  it('only the service role runs the registration and finds a user by email', async () => {
+    await assert.rejects(as(db, LEAD, (tx) => register(tx, NEW2, 'teacher', '30707070702', null, CODE2)), code('42501'));
+    await assert.rejects(as(db, LEAD, (tx) => tx.query(`select public.user_id_by_email('ana@empresa.com')`)), code('42501'));
+    const found = await asService((tx) => rows(tx, `select public.user_id_by_email(' ana@EMPRESA.com ') as id`));
+    assert.equal(found[0].id, NEW1);
+    assert.equal((await asService((tx) => rows(tx, `select public.user_id_by_email('nadie@x.com') as id`)))[0].id, null);
   });
 });

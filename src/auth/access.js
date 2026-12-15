@@ -17,6 +17,7 @@ export function accessFromMembers(rows) {
     analyst: analystRows.length
       ? { allSchools: analystRows.some((r) => r.school_id === null), schools: analystRows.map((r) => r.school_id).filter((s) => s !== null) }
       : null,
+    lead: rows.some((r) => r.role === 'lead'),
   };
 }
 
@@ -30,11 +31,16 @@ export function allowedBoards(access) {
   const boards = new Set(OWN_BOARDS);
   if (access?.directorSchools.length || access?.analyst) boards.add('director');
   if (access?.analyst) boards.add('analytics');
+  if (access?.lead) boards.add('altas'); // odd/tasks/altas-responsable.md: the study lead creates accounts
   return boards;
 }
 
 /** The role in plain words, for the account bar. */
 export function roleLabel(access) {
+  if (access.lead) {
+    const other = roleLabel({ ...access, lead: false });
+    return other === 'Sin rol asignado' ? 'Responsable del estudio' : `Responsable del estudio · ${other}`;
+  }
   if (access.analyst) return access.analyst.allSchools ? 'Análisis (todos los lugares de trabajo)' : `Análisis ${access.analyst.schools.join(', ')}`;
   if (access.directorSchools.length) return `Dirección ${access.directorSchools.join(', ')}`;
   if (access.teacher) return `Participante ${access.teacher.participantId}`;

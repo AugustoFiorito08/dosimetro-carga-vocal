@@ -74,7 +74,9 @@ export function comparisonText(c, { scope = 'now' } = {}) {
 
 /** The saved data of the phone as one line, for the summary of «Tus datos». */
 export function codesSummary({ participant, school, classroom, work, lab }) {
-  return [participant, school, classroom, workLabel(work), lab ? `Laboratorio, condición ${lab}` : 'Campo'].join(' · ');
+  const person = /^T-[0-9A-F]{24}$/.test(participant) ? 'CUIL vinculado' : participant;
+  const workplace = /^\d{11}$/.test(school) ? `CUIT ${school}` : school;
+  return [person, workplace, classroom, workLabel(work), lab ? `Laboratorio, condición ${lab}` : 'Campo'].join(' · ');
 }
 
 /** Marker of «Tu horario de hoy» saved on this phone: `participant|date`. */

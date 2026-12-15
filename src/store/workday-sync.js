@@ -172,7 +172,7 @@ export const WORKDAY_SYNC_JSON_SCHEMA = Object.freeze({
       type: 'object',
       additionalProperties: false,
       required: ['activity'],
-      properties: { activity: { enum: Object.keys(WORK_ACTIVITIES) }, other: { type: 'string', minLength: 1, maxLength: MAX_OTHER_CHARS } },
+      properties: { activity: { enum: Object.keys(WORK_ACTIVITIES) }, other: { type: 'string', minLength: 1, maxLength: MAX_OTHER_CHARS }, ciuo: { type: 'string', pattern: '^[0-9]{4}$' } },
     },
     protocol: {
       type: 'object',
