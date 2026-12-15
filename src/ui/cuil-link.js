@@ -7,7 +7,7 @@ import { normalizeCuit, validateCuit } from '../identity/cuit.js';
 export const LINKED_PATTERN = /^T-[0-9A-F]{24}$/;
 
 export const CUIL_TEXT = Object.freeze({
-  ask: 'Escribí tu CUIL: 11 dígitos, con o sin guiones.',
+  ask: 'Escribí tu CUIL: 11 dígitos, solo números.',
   linked: 'CUIL vinculado. El CUIL no se guarda: queda solo un código seudónimo. Para cambiarlo, escribí otro CUIL.',
   checking: 'Verificando tu CUIL con el servidor…',
   signIn: 'Para vincular tu CUIL entrá con tu cuenta (botón «Entrar»).',

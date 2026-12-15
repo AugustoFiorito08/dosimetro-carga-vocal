@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeCuit, isValidCuit, validateCuit } from '../src/identity/cuit.js';
+import { digitsOnly, normalizeCuit, isValidCuit, validateCuit } from '../src/identity/cuit.js';
 
 test('a CUIL or CUIT has 11 digits; dashes and spaces are dropped', () => {
   assert.equal(normalizeCuit('20-12345678-6'), '20123456786');
@@ -34,5 +34,24 @@ test('the server copy of the check agrees with the app on every check digit', as
       try { cuilDigits(n); } catch { server = false; }
       assert.equal(server, isValidCuit(n), n);
     }
+  }
+});
+
+test('CUIL and CUIT fields keep only digits, at most 11 (odd/tasks/codes-input-rules.md, S1)', () => {
+  assert.equal(digitsOnly('20-12345678-6'), '20123456786');
+  assert.equal(digitsOnly('20 1234/5678.6'), '20123456786');
+  assert.equal(digitsOnly('2012345678699'), '20123456786');
+  assert.equal(digitsOnly('ab'), '');
+  assert.throws(() => validateCuit('2012345678', 'CUIL'), /11 dígitos numéricos, sin guiones, espacios ni barras/);
+});
+
+test('a CUIL or CUIT pasted with dashes fits its field before digitsOnly trims it (maxlength >= 13)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sources = ['../public/index.html', '../src/ui/altas-panel.js'].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8'));
+  const fields = sources.flatMap((s) => s.match(/<input[^>]*\bdata-digits\b[^>]*>/g) ?? []);
+  assert.equal(fields.length, 6);
+  for (const field of fields) {
+    const max = Number(field.match(/maxlength="(\d+)"/)?.[1] ?? Infinity);
+    assert.ok(max >= 13, `the browser cuts «20-12345678-6» at maxlength=${max} before the digits are kept: ${field}`);
   }
 });

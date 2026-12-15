@@ -172,10 +172,10 @@ describe('role-based schema on Postgres (supabase/schema.sql)', () => {
     await as(db, USERS.t1, async (tx) => {
       await submit(tx, workday('KR', 'P1', 'E1'));
       await tx.query(`insert into public.recovery_points values ('KR', 'R30', now(), 31, 30)`);
-      const again = workday('KR', 'P1', 'E1', { classroom: '3A' });
+      const again = workday('KR', 'P1', 'E1', { classroom: 'Box Clientes' });
       again.selfReports = again.selfReports.slice(0, 1);
       await submit(tx, again);
-      assert.deepEqual(await rows(tx, `select classroom from public.workdays where sync_key = 'KR'`), [{ classroom: '3A' }]);
+      assert.deepEqual(await rows(tx, `select classroom from public.workdays where sync_key = 'KR'`), [{ classroom: 'Box Clientes' }]);
       assert.equal((await rows(tx, `select 1 from public.self_reports where sync_key = 'KR'`)).length, 1);
       assert.equal((await rows(tx, `select 1 from public.recovery_points where sync_key = 'KR'`)).length, 1);
     });

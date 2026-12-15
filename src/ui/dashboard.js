@@ -7,7 +7,7 @@ import { splFromPressure } from '../dsp/acoustic-calibration.js';
 import { toDb } from '../dsp/signal-quality.js';
 import { ALGORITHM_VERSION, csvFileName, downloadCsv, downloadCsvGzip, supportsGzip } from '../export/csv-exporter.js';
 import { detectEvents } from '../store/auto-events.js';
-import { buildWorkday, validateCode } from '../store/workday.js';
+import { buildWorkday, normalizeSector, validateCode, validateSector } from '../store/workday.js';
 import { STANDARD_TEXT_ID } from '../store/voice-assessment.js';
 import { createIndexedDbRepository } from '../store/workday-repository.js';
 import { createIndexedDbOutbox } from '../store/outbox.js';
@@ -43,9 +43,9 @@ import { replayFrames } from '../stats/frame-recompute.js';
 import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
-import { WORK_ACTIVITIES, ciuoLabel } from '../store/work-activity.js';
-import { CIUO88, CIUO88_MAJOR_GROUPS } from '../store/ciuo88.js';
-import { validateCuit } from '../identity/cuit.js';
+import { WORK_ACTIVITIES } from '../store/work-activity.js';
+import { attachCiuoSearch } from './ciuo-search.js';
+import { digitsOnly, validateCuit } from '../identity/cuit.js';
 import { createCuilLink, LINKED_PATTERN } from './cuil-link.js';
 import { openPause } from '../store/work-pauses.js';
 
@@ -465,12 +465,17 @@ function selectTab(index) {
 // Job (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, and its CIUO-88 code from the list,
 // grouped by major group; only the code is stored (odd/tasks/cuil-seudonimo-ciuo.md, S2).
 $('jr-activity').append(new Option('Elegí tu puesto…', ''), ...Object.entries(WORK_ACTIVITIES).map(([id, label]) => new Option(label, id)));
-$('jr-ciuo').append(new Option('Elegí el código CIUO…', ''), ...CIUO88_MAJOR_GROUPS.map(([major, title]) => {
-  const group = document.createElement('optgroup');
-  group.label = `${major} · ${title}`;
-  group.append(...CIUO88.filter(([code]) => code[0] === major).map(([code]) => new Option(ciuoLabel(code), code)));
-  return group;
-}));
+// The CIUO is found by number or text in the box above the select (odd/tasks/codes-input-rules.md, S3).
+attachCiuoSearch({ input: $('jr-ciuo-search'), select: $('jr-ciuo') });
+// CUIL and CUIT fields (data-digits) keep only digits, at most 11, while typing or pasting
+// (odd/tasks/codes-input-rules.md, S1). Capture phase: the field is clean before its own listeners
+// (the CUIL link, the phone view's mirror) read it.
+document.addEventListener('input', (e) => {
+  const field = e.target;
+  if (!(field instanceof HTMLInputElement) || !field.hasAttribute('data-digits')) return;
+  const clean = digitsOnly(field.value);
+  if (clean !== field.value) field.value = clean;
+}, true);
 // The CUIL is not in this list: only its pseudonym (jr-participant) is remembered.
 const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-ciuo'];
 /** The job and its CIUO code, or null until both are chosen. */
@@ -527,7 +532,7 @@ function currentWorkday({ lenient = false } = {}) {
   const meta = {
     participantId: linkedParticipant(),
     schoolId: validateCuit($('jr-school').value, 'CUIT Contrato'),
-    classroom: validateCode('Sector', $('jr-classroom').value.trim()),
+    classroom: validateSector('Sector', normalizeSector($('jr-classroom').value)),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
     ...(labProtocol() ? { protocol: labProtocol() } : {}),
@@ -609,7 +614,7 @@ async function saveWorkday() {
       : `Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
     return workday;
   } catch (error) {
-    say(`No se pudo guardar la jornada: ${error.message.includes('code of') ? 'completá participante, lugar de trabajo y sector con códigos (letras, números, «.», «-» o «_», sin espacios).' : error.message}`, 'error');
+    say(`No se pudo guardar la jornada: ${error.message.includes('code of') || error.message.includes('hasta 32 letras') ? 'revisá los códigos: CUIT de 11 dígitos y sector con hasta 32 letras, números o espacios (por ejemplo «Box Clientes»).' : error.message}`, 'error');
     return null;
   }
 }

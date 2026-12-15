@@ -103,8 +103,8 @@ export function createAltasPanel({ root, auth, download, redirectTo }) {
       <form class="altas-one" data-altas-one>
         <label>Correo<input name="email" type="email" autocomplete="off" required /></label>
         <label>Rol<select name="role"><option value="worker">Trabajador</option><option value="director">Dirección</option></select></label>
-        <label data-cuil>CUIL Trabajador<input name="cuil" type="text" inputmode="numeric" maxlength="13" placeholder="20-12345678-6" autocomplete="off" /></label>
-        <label>CUIT Contrato<input name="cuit" type="text" inputmode="numeric" maxlength="13" placeholder="30-12345678-9" autocomplete="off" required /></label>
+        <label data-cuil>CUIL Trabajador<input name="cuil" type="text" inputmode="numeric" data-digits maxlength="13" placeholder="20123456786" autocomplete="off" /></label>
+        <label>CUIT Contrato<input name="cuit" type="text" inputmode="numeric" data-digits maxlength="13" placeholder="30123456789" autocomplete="off" required /></label>
         <label>Lugar de trabajo (opcional)<input name="workplace" type="text" maxlength="120" autocomplete="off" /></label>
         <button type="submit" class="btn">Dar de alta</button>
       </form>

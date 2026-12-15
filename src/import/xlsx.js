@@ -245,8 +245,8 @@ export const ALTAS_TEMPLATE = Object.freeze({
 const INSTRUCTIONS = [
   ['Columna', 'Qué poner'],
   ['correo', 'Correo de la persona: le llega la invitación para entrar a la app.'],
-  ['cuil', 'CUIL del trabajador, 11 dígitos, con o sin guiones. Obligatorio para rol trabajador; vacío para dirección. No se guarda: se convierte en un código seudónimo.'],
-  ['cuit', 'CUIT del contrato, 11 dígitos, con o sin guiones.'],
+  ['cuil', 'CUIL del trabajador, 11 dígitos, solo números (sin guiones, espacios ni barras). Obligatorio para rol trabajador; vacío para dirección. No se guarda: se convierte en un código seudónimo.'],
+  ['cuit', 'CUIT del contrato, 11 dígitos, solo números (sin guiones, espacios ni barras).'],
   ['lugar_de_trabajo', 'Nombre del lugar de trabajo (opcional), hasta 120 caracteres.'],
   ['rol', 'trabajador o direccion.'],
   ['', 'Una persona por fila, a partir de la fila 2 de la hoja Altas. No cambies los nombres de las columnas.'],

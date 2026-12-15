@@ -41,6 +41,19 @@ export const LAB_CONDITION_IDS = Object.freeze(['A', 'B', 'C', 'D']);
 /** Optional `capture`: browser processing of the microphone track, true / false or null when unknown. */
 export const CAPTURE_FIELDS = Object.freeze(['autoGainControl', 'noiseSuppression', 'echoCancellation']);
 
+// The sector (odd/tasks/codes-input-rules.md, S2) names a place, not a person: letters (accents
+// included), digits, «.», «-», «_» and single spaces between words, up to 32 characters.
+const SECTOR_WORD = '[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+';
+export const SECTOR_PATTERN = new RegExp(`^(?=.{1,32}$)${SECTOR_WORD}( ${SECTOR_WORD})*$`);
+/** Trims and keeps one space between words, as typed in the field. */
+export const normalizeSector = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
+export function validateSector(name, value) {
+  if (typeof value !== 'string' || !SECTOR_PATTERN.test(value)) {
+    throw new RangeError(`${name}: hasta 32 letras, números o espacios (por ejemplo «Box Clientes»), no «${value}».`);
+  }
+  return value;
+}
+
 export function validateCode(name, value) {
   if (typeof value !== 'string' || !CODE.test(value)) {
     throw new RangeError(`${name} must be a code of 1-32 letters, digits, ".", "-" or "_" (no names or spaces), got "${value}"`);
@@ -213,7 +226,7 @@ export function validateWorkday(w) {
   if (typeof w.id !== 'string' || !w.id) throw new RangeError('id is required');
   validateCode('participantId', w.participantId);
   validateCode('schoolId', w.schoolId);
-  validateCode('classroom', w.classroom);
+  validateSector('classroom', w.classroom);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date)) throw new RangeError(`date must be YYYY-MM-DD, got ${w.date}`);
   if (!(w.durationS >= 0) || !(w.phonationS >= 0)) throw new RangeError('durations must be >= 0');
   validateVas('fatigue.pre', w.fatigue?.pre ?? null);
