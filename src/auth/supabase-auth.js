@@ -60,7 +60,7 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
 
   const toSession = ({ access_token: accessToken, refresh_token: refreshToken, expires_in: expiresIn }) => {
     const c = claims(accessToken);
-    return { accessToken, refreshToken, expiresAt: now() + Number(expiresIn) * 1000, userId: c.sub ?? null, email: c.email ?? null };
+    return { accessToken, refreshToken, expiresAt: now() + Number(expiresIn) * 1000, userId: c.sub ?? null, email: c.email ?? null, name: c.user_metadata?.name ?? null };
   };
 
   async function call(path, init) {

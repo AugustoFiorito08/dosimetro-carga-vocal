@@ -98,7 +98,7 @@ export function minuteTimeline(series) {
 
 /**
  * @param {object} args
- * @param {{ participantId: string, schoolId: string, classroom: string, fatiguePre: number | null,
+ * @param {{ participantId: string, schoolId?: string, classroom: string, fatiguePre: number | null,
  *   fatiguePost: number | null, events?: { t: number, type: string, source: string, note?: string }[],
  *   assessment?: ReturnType<import('./voice-assessment.js').workdayAssessment> | null }} args.meta
  * @param {object} args.load final vocal-load state
@@ -115,7 +115,7 @@ export function buildWorkday({ meta, load, series, startedAt, algorithmVersion, 
     schema: WORKDAY_SCHEMA,
     id: workdayId(startedAt, meta.participantId),
     participantId: meta.participantId,
-    schoolId: meta.schoolId,
+    ...(meta.schoolId ? { schoolId: meta.schoolId } : {}), // none for a worker without institution
     classroom: meta.classroom,
     date: localDate(startedAt),
     startedAt: startedAt.toISOString(),
@@ -225,7 +225,7 @@ export function validateWorkday(w) {
   if (!w || w.schema !== WORKDAY_SCHEMA) throw new RangeError(`schema must be ${WORKDAY_SCHEMA}`);
   if (typeof w.id !== 'string' || !w.id) throw new RangeError('id is required');
   validateCode('participantId', w.participantId);
-  validateCode('schoolId', w.schoolId);
+  if (w.schoolId !== undefined) validateCode('schoolId', w.schoolId);
   validateSector('classroom', w.classroom);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(w.date)) throw new RangeError(`date must be YYYY-MM-DD, got ${w.date}`);
   if (!(w.durationS >= 0) || !(w.phonationS >= 0)) throw new RangeError('durations must be >= 0');

@@ -66,6 +66,11 @@ describe('workday sync identity fields (optional, vd-des-workday/1)', () => {
     assert.throws(() => validateWorkday({ ...w, deviceId: 'abc' }), /deviceId/);
   });
 
+  it('a workday without school syncs (odd/tasks/cuenta-email.md, S4)', () => {
+    const { schoolId: _s, ...noSchool } = workday();
+    assert.doesNotThrow(() => validateSyncRecord(noSchool));
+  });
+
   it('keeps every earlier record valid (demo 0.4.0, no units, no assessment, no identity)', () => {
     const legacy = generateDemoWorkdays({ schools: 1, classroomsPerSchool: 1, weeks: 1 });
     assert.ok(legacy.length > 0);

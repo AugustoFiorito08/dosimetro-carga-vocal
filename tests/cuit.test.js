@@ -49,7 +49,7 @@ test('a CUIL or CUIT pasted with dashes fits its field before digitsOnly trims i
   const { readFileSync } = await import('node:fs');
   const sources = ['../public/index.html', '../src/ui/altas-panel.js'].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8'));
   const fields = sources.flatMap((s) => s.match(/<input[^>]*\bdata-digits\b[^>]*>/g) ?? []);
-  assert.equal(fields.length, 6);
+  assert.equal(fields.length, 4, 'the technical view and Altas; the phone no longer asks them (odd/tasks/cuenta-email.md, S1)');
   for (const field of fields) {
     const max = Number(field.match(/maxlength="(\d+)"/)?.[1] ?? Infinity);
     assert.ok(max >= 13, `the browser cuts «20-12345678-6» at maxlength=${max} before the digits are kept: ${field}`);

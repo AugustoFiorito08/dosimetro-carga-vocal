@@ -59,6 +59,11 @@ export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, loca
     if (session) {
       try {
         access = await loadAccess(auth);
+        // Her own account (odd/tasks/cuenta-email.md, S2-S3): no role yet, so she joins as a worker.
+        if (access.roles.length === 0) {
+          await auth.rest('rpc/join_as_worker', { method: 'POST', body: {} });
+          access = await loadAccess(auth);
+        }
       } catch (error) {
         say(error.code === 'network' ? 'Sin conexión: no se pudo leer tu rol. Las pantallas de Dirección y Analítica aparecen cuando vuelva la conexión.' : 'No se pudo leer tu rol.', 'error');
       }
@@ -121,5 +126,6 @@ export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, loca
       await refreshAccess();
     },
     access: () => access,
+    session: () => session,
   };
 }

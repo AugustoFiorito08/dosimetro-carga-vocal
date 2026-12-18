@@ -64,6 +64,17 @@ describe('workday codes and ids', () => {
   });
 });
 
+describe('a worker without institution (odd/tasks/cuenta-email.md, S4)', () => {
+  it('keeps no school and is still a valid workday, with the code of her account', () => {
+    const { series, load } = sessionFixture();
+    const { schoolId: _s, ...noSchool } = meta;
+    const w = buildWorkday({ meta: { ...noSchool, participantId: 'U-0123456789ABCDEF01234567' }, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' });
+    assert.equal('schoolId' in w, false);
+    assert.equal(validateWorkday(w), w);
+    assert.throws(() => validateWorkday({ ...w, schoolId: 'Escuela 25' }), RangeError, 'a school, when present, is still a code');
+  });
+});
+
 describe('laboratory protocol on the workday (odd/tasks/modo-laboratorio.md, S1)', () => {
   const { series, load } = sessionFixture();
   it('a laboratory session carries its condition; a field session has none', () => {

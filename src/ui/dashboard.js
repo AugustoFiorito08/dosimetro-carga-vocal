@@ -45,7 +45,7 @@ import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
 import { WORK_ACTIVITIES } from '../store/work-activity.js';
 import { attachCiuoSearch } from './ciuo-search.js';
-import { digitsOnly, validateCuit } from '../identity/cuit.js';
+import { digitsOnly } from '../identity/cuit.js';
 import { createCuilLink, LINKED_PATTERN } from './cuil-link.js';
 import { openPause } from '../store/work-pauses.js';
 
@@ -275,6 +275,8 @@ const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG
 forgetLegacySyncSettings();
 /** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
 let currentAccess = null;
+/** Name (or email) of the signed-in account, for «Tus datos». */
+let signedInName = '';
 // Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
 // An analyst also reads the workdays of her schools, for Mi jornada and Analítica (T6); RLS decides.
 const remoteWorkdays = createRemoteSource({
@@ -533,7 +535,7 @@ function currentWorkday({ lenient = false } = {}) {
   };
   const meta = {
     participantId: linkedParticipant(),
-    schoolId: validateCuit($('jr-school').value, 'CUIT Contrato'),
+    schoolId: $('jr-school').value.trim() || undefined, // from her account; none without institution
     classroom: validateSector('Sector', normalizeSector($('jr-classroom').value)),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
@@ -1206,6 +1208,7 @@ teacher = createTeacherApp({
   outbox,
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
+  accountName: () => signedInName,
 });
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
@@ -1229,6 +1232,13 @@ $('jr-participant').addEventListener('change', () => {
 $('schedule-panel').addEventListener('toggle', () => { if ($('schedule-panel').open) schedulePanel.refresh(); });
 
 // ---------- account and role (odd/tasks/base-por-roles.md, T2) ----------
+/** Sets a technical-view field the way typing does: saved on the phone and shown in the teacher view. */
+function setTechnicalField(id, value) {
+  if ($(id).value === value) return;
+  $(id).value = value;
+  $(id).dispatchEvent(new Event('change'));
+  $(id).dispatchEvent(new Event('mirror-refresh'));
+}
 applyAccess(null);
 const account = createAccountPanel({
   auth,
@@ -1236,6 +1246,13 @@ const account = createAccountPanel({
   buttons: [$('account-btn'), $('t-account-btn')],
   onAccess: (access) => {
     currentAccess = access;
+    const s = access ? account.session() : null;
+    signedInName = s ? s.name ?? s.email ?? '' : '';
+    // The person is her account (odd/tasks/cuenta-email.md, S2): her code and, if she has one, her school.
+    if (access?.teacher) {
+      setTechnicalField('jr-participant', access.teacher.participantId);
+      setTechnicalField('jr-school', access.teacher.schoolId ?? '');
+    }
     applyAccess(access);
     boards.refresh();
     schedulePanel.refresh();
@@ -1243,6 +1260,8 @@ const account = createAccountPanel({
     return syncPanel.setAccess(access);
   },
   onSignOut: async () => {
+    setTechnicalField('jr-participant', '');
+    setTechnicalField('jr-school', '');
     await remoteWorkdays.forget(); // frames of the database do not stay on a device after sign-out
     await syncPanel.signedOut();
   },

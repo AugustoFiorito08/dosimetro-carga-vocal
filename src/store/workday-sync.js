@@ -149,7 +149,7 @@ export const WORKDAY_SYNC_JSON_SCHEMA = Object.freeze({
   $comment: `No audio, frames or speaker template. Arrays of numbers outside "timeline" and "perSecond" hold at most ${MAX_DERIVED_VALUES} values.`,
   type: 'object',
   additionalProperties: false,
-  required: ['schema', 'id', 'participantId', 'schoolId', 'classroom', 'date', 'durationS', 'phonationS', 'source'],
+  required: ['schema', 'id', 'participantId', 'classroom', 'date', 'durationS', 'phonationS', 'source'],
   properties: {
     schema: { const: WORKDAY_SCHEMA },
     id: { type: 'string', minLength: 1 },

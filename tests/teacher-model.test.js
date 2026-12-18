@@ -126,8 +126,9 @@ describe('study screens hidden for now (odd/tasks/diseno-claro.md, S11)', () => 
 describe('fewer repeated steps on the phone (odd/tasks/pantallas-voz-laboral.md, S6)', async () => {
   const { codesSummary, planDoneToday } = await import('../src/ui/teacher/teacher-model.js');
   it('the saved data read as one line', () => {
-    assert.equal(codesSummary({ participant: 'P-0421', school: 'CC-1', classroom: 'T2', work: { activity: 'call_center' }, lab: null }), 'P-0421 · CC-1 · T2 · Atención telefónica / call center · Campo');
-    assert.equal(codesSummary({ participant: 'P-1', school: 'L', classroom: 'S', work: { activity: 'otra', other: 'guía' }, lab: 'B' }), 'P-1 · L · S · Otra: guía · Laboratorio, condición B');
+    // The person is her account now (odd/tasks/cuenta-email.md, S1-S2): no CUIL, CUIT or CIUO in the line.
+    assert.equal(codesSummary({ name: 'Ana Pérez', classroom: 'T2', work: { activity: 'call_center' }, lab: null }), 'Ana Pérez · T2 · Atención telefónica / call center · Campo');
+    assert.equal(codesSummary({ name: '', classroom: 'S', work: { activity: 'otra', other: 'guía' }, lab: 'B' }), 'S · Otra: guía · Laboratorio, condición B');
   });
 
   it("today's plan counts as done only for the same participant on the same day", () => {
