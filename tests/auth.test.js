@@ -155,6 +155,84 @@ describe('email link sign-in (Supabase Auth over REST)', () => {
   });
 });
 
+// Email and password (odd/tasks/cuenta-email.md, T2, S2, S3): each person creates her own account.
+describe('email and password accounts (Supabase Auth over REST)', () => {
+  const SESSION = { access_token: jwt({ sub: USER, email: 'ana@correo.com' }), refresh_token: 'r1', expires_in: 3600 };
+  const failure = async (run) => {
+    try {
+      await run();
+      return 'ok';
+    } catch (error) {
+      assert.ok(error instanceof AuthError);
+      return error.code;
+    }
+  };
+
+  it('creates an account with the app as the return address of the confirmation email', async () => {
+    const f = fakeFetch([200, { id: USER, email: 'ana@correo.com', confirmation_sent_at: '2026-12-18T10:00:00Z' }]);
+    const { auth, storage } = client(f.fetch);
+    const got = await auth.signUp('  Ana@Correo.com ', 'una clave larga', 'https://app.example/public/index.html');
+    assert.equal(f.calls[0].url, `${URL_OK}/auth/v1/signup?redirect_to=${encodeURIComponent('https://app.example/public/index.html')}`);
+    assert.equal(f.calls[0].init.method, 'POST');
+    assert.equal(f.calls[0].init.headers.apikey, ANON);
+    assert.deepEqual(f.calls[0].body, { email: 'ana@correo.com', password: 'una clave larga' });
+    assert.deepEqual(got, { confirm: true });
+    assert.equal(storage.getItem(AUTH_STORAGE_KEY), null, 'no session until she confirms');
+  });
+
+  it('is signed in at once when the project does not ask for confirmation', async () => {
+    const { auth } = client(fakeFetch([200, SESSION]).fetch);
+    const got = await auth.signUp('ana@correo.com', 'una clave larga', 'https://app.example/');
+    assert.equal(got.session.userId, USER);
+    assert.equal((await auth.session()).email, 'ana@correo.com');
+  });
+
+  it('explains why an account could not be created', async () => {
+    const sign = (answer, email = 'a@b.co', password = 'una clave larga') =>
+      failure(() => client(fakeFetch(answer).fetch).auth.signUp(email, password, 'https://app.example/'));
+    assert.equal(await sign([200, {}], 'no es un correo'), 'invalid_email');
+    assert.equal(await sign([200, {}], 'a@b.co', 'corta'), 'weak_password');
+    assert.equal(await sign([422, { error_code: 'weak_password' }]), 'weak_password');
+    assert.equal(await sign([422, { error_code: 'user_already_exists' }]), 'exists');
+    assert.equal(await sign([200, { id: USER, identities: [] }]), 'exists', 'Supabase hides a confirmed address behind an empty user');
+    assert.equal(await sign([422, { error_code: 'signup_disabled' }]), 'not_allowed');
+    assert.equal(await sign([429, { error_code: 'over_email_send_rate_limit' }]), 'rate_limited');
+    assert.equal(await sign([500, {}]), 'server');
+    assert.equal(await sign(['offline']), 'network');
+  });
+
+  it('signs in with email and password and keeps the session', async () => {
+    const f = fakeFetch([200, SESSION]);
+    const { auth, storage } = client(f.fetch);
+    const s = await auth.signIn(' Ana@Correo.com', 'una clave larga');
+    assert.equal(f.calls[0].url, `${URL_OK}/auth/v1/token?grant_type=password`);
+    assert.deepEqual(f.calls[0].body, { email: 'ana@correo.com', password: 'una clave larga' });
+    assert.equal(s.userId, USER);
+    assert.equal(JSON.parse(storage.getItem(AUTH_STORAGE_KEY)).refreshToken, 'r1');
+  });
+
+  it('explains why she could not sign in', async () => {
+    const enter = (answer, email = 'a@b.co', password = 'una clave larga') =>
+      failure(() => client(fakeFetch(answer).fetch).auth.signIn(email, password));
+    assert.equal(await enter([200, {}], 'no es un correo'), 'invalid_email');
+    assert.equal(await enter([200, {}], 'a@b.co', ''), 'invalid_credentials');
+    assert.equal(await enter([400, { error_code: 'invalid_credentials' }]), 'invalid_credentials');
+    assert.equal(await enter([400, { error_code: 'email_not_confirmed' }]), 'email_not_confirmed');
+    assert.equal(await enter([429, {}]), 'rate_limited');
+    assert.equal(await enter([502, {}]), 'server');
+    assert.equal(await enter(['offline']), 'network');
+  });
+
+  it('sends the confirmation email again', async () => {
+    const f = fakeFetch([200, {}]);
+    const { auth } = client(f.fetch);
+    await auth.resendConfirmation('Ana@correo.com', 'https://app.example/');
+    assert.equal(f.calls[0].url, `${URL_OK}/auth/v1/resend?redirect_to=${encodeURIComponent('https://app.example/')}`);
+    assert.deepEqual(f.calls[0].body, { type: 'signup', email: 'ana@correo.com' });
+    assert.equal(await failure(() => client(fakeFetch([429, {}]).fetch).auth.resendConfirmation('a@b.co', 'https://app.example/')), 'rate_limited');
+  });
+});
+
 describe('screens by role', () => {
   const teacher = { role: 'teacher', school_id: 'E1', participant_id: 'P1' };
   const director = { role: 'director', school_id: 'E1', participant_id: null };
