@@ -39,8 +39,13 @@ const VAS_ITEMS = {
 const FAMILIARIZED_KEY = 'dosimetro.borg-familiarized';
 const vasInputId = (timepoint, item) => (item === 'fatigue' ? `jr-${timepoint}` : `va-${timepoint}-${item}`);
 const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
-/** Address of the technical view (research team): it has no button in the page (odd/tasks/diseno-claro.md, S10). */
-export const TECHNICAL_HASH = '#tecnico';
+/**
+ * The study screens (Horario, PRE and POST tests) and «Mi jornada» are hidden for now, not removed:
+ * set this to true to bring them back (odd/tasks/diseno-claro.md, S11). «Tus datos» stays, because the
+ * voice reference that measuring needs is stored per participant.
+ */
+const STUDY_SCREENS = false;
+const FLOW_OPTIONS = Object.freeze({ studyScreens: STUDY_SCREENS });
 const RENDER_EVERY_MS = 250;
 const WINDOW_S = 10;
 
@@ -63,10 +68,6 @@ function setText(node, text) {
   if (node && node.textContent !== text) node.textContent = text;
 }
 
-/** The design's flow on every screen size; the technical view only at its own address. */
-export function initialView({ hash = globalThis.location?.hash } = {}) {
-  return String(hash ?? '').toLowerCase() === TECHNICAL_HASH ? 'technical' : 'teacher';
-}
 
 /**
  * @param {object} deps
@@ -91,6 +92,7 @@ export function createTeacherApp(deps) {
   const q = (selector) => root.querySelector(selector);
   const screens = Object.fromEntries([...root.querySelectorAll('[data-screen]')].map((s) => [s.dataset.screen, s]));
   const navButtons = [...root.querySelectorAll('[data-tab]')];
+  root.querySelector('.t-nav').hidden = !STUDY_SCREENS; // «Mi jornada» lists saved workdays, which need POST
   const toastNode = $('t-toast');
   const ui = {
     view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
@@ -334,10 +336,10 @@ export function createTeacherApp(deps) {
     // «Volver» only where the step is the teacher's own choice (data and plan): from the microphone
     // on, the step follows the audio session, which going back would have to discard.
     back: () => {
-      const step = nextTeacherStep(flowState(deps.getSession()));
+      const step = nextTeacherStep(flowState(deps.getSession()), FLOW_OPTIONS);
       if (step === 'plan') ui.codesConfirmed = false;
       else if (step === 'microphone') {
-        if ($('lab-mode').checked) ui.codesConfirmed = false;
+        if ($('lab-mode').checked || !STUDY_SCREENS) ui.codesConfirmed = false;
         else ui.planConfirmed = false; // the form keeps what was typed (plan.draft)
       }
     },
@@ -408,7 +410,8 @@ export function createTeacherApp(deps) {
     resume: () => run(actions.resumeSession),
     finish: () => {
       // eslint-disable-next-line no-alert
-      if (globalThis.confirm('¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.')) actions.finishSession();
+      const question = STUDY_SCREENS ? '¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.' : '¿Finalizar la sesión?';
+      if (globalThis.confirm(question)) actions.finishSession();
     },
     save: () => {
       if (!effortSet('post')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
@@ -558,7 +561,7 @@ export function createTeacherApp(deps) {
     const progress = deps.getProgress();
     for (const box of root.querySelectorAll('[data-progress]')) {
       const screen = box.closest('[data-screen]').dataset.screen;
-      const active = progress && nextTeacherStep({ ...flowState(session), mode: progress.mode }) === screen
+      const active = progress && nextTeacherStep({ ...flowState(session), mode: progress.mode }, FLOW_OPTIONS) === screen
         && [MODES.CALIBRATING, MODES.ENROLLING, MODES.REFERENCING].includes(progress.mode);
       box.hidden = !active;
       if (!active) continue;
@@ -592,9 +595,11 @@ export function createTeacherApp(deps) {
       ['Silencio medido', session?.noiseFloorRms != null],
       ['Tu voz reconocida', Boolean(session?.profile)],
       [session?.acousticCalibration ? 'Micrófono calibrado' : 'Voz habitual registrada', Boolean(session?.voiceReference || session?.acousticCalibration)],
-      ['Cómo estás antes de empezar', fatigueSet('pre')],
-      ['Pruebas de voz antes de empezar', deps.samplesDone('PRE')],
-      ['Esfuerzo para producir la voz', effortSet('pre')],
+      ...(STUDY_SCREENS ? [
+        ['Cómo estás antes de empezar', fatigueSet('pre')],
+        ['Pruebas de voz antes de empezar', deps.samplesDone('PRE')],
+        ['Esfuerzo para producir la voz', effortSet('pre')],
+      ] : []),
     ];
     const html = items.map(([label, ok]) => `<li data-ok="${ok}">${label}</li>`).join('');
     const list = $('t-ready-list');
@@ -742,7 +747,7 @@ export function createTeacherApp(deps) {
     if (!force && now - ui.lastRender < RENDER_EVERY_MS) return;
     ui.lastRender = now;
     const session = deps.getSession();
-    const step = nextTeacherStep(flowState(session));
+    const step = nextTeacherStep(flowState(session), FLOW_OPTIONS);
     const screen = ui.tab === 'flow' ? step : ui.tab;
     for (const [name, node] of Object.entries(screens)) node.hidden = name !== screen;
     renderBand(step, session);

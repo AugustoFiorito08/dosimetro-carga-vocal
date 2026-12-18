@@ -634,6 +634,8 @@ body[data-view='teacher'] {
 @media (max-width: 360px) {
   body[data-view='teacher'] { --t-pad-card: 20px; }
 }
+/* Without the bottom bar (study screens hidden) the content needs no room for it. */
+.teacher:has(.t-nav[hidden]) { --t-nav-h: 0px; }
 body[data-view='teacher'] > .topbar,
 body[data-view='teacher'] > .layout { display: none; }
 

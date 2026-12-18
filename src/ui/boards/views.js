@@ -261,7 +261,7 @@ export function renderAnalytics(root, received, state) {
   const labButton = `<button type="button" class="btn" data-action="lab-toggle" aria-pressed="${state.lab ? 'true' : 'false'}">${state.lab ? 'Salir de Laboratorio' : 'Laboratorio'}</button>`;
   if (!workdays.length) {
     const empty = state.lab
-      ? 'Todavía no hay sesiones de laboratorio. Se graban en index.html#tecnico, activando «Laboratorio» en Preparación. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
+      ? 'Todavía no hay sesiones de laboratorio. Tocá «Salir de Laboratorio» para volver al análisis de campo.'
       : 'Ninguna persona tiene una jornada válida (al menos el 90 % del tiempo clasificado con certeza).';
     root.innerHTML = `<div class="board-filters">${labButton}${state.lab ? '' : samplingSelect + activitySelect}</div>${panel('Analítica', `<p class="board-empty">${empty}</p>`)}`;
     return;

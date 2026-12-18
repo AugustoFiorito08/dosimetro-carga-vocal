@@ -28,7 +28,7 @@ import { frameSizeFor } from '../audio/frame-accumulator.js';
 import { createIndexedDbFrameStore, withFrameDeletion } from '../store/frame-store.js';
 import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
-import { createTeacherApp, initialView } from './teacher/teacher-app.js';
+import { createTeacherApp } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
@@ -1190,8 +1190,6 @@ teacher = createTeacherApp({
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
 });
-// The technical view opens at index.html#tecnico; changing the address switches the view.
-globalThis.addEventListener('hashchange', () => teacher.setView(initialView()));
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
 const schedulePanel = createSchedulePanel({
@@ -1239,7 +1237,8 @@ Promise.race([
   account.start().catch((error) => say(error.message, 'error')),
   new Promise((resolve) => { setTimeout(resolve, ACCOUNT_WAIT_MS); }),
 ]).finally(recoverLostSessions);
-teacher.setView(initialView());
+// The page is the design's flow; the technical markup stays hidden because the flow reads its values.
+teacher.setView('teacher');
 
 populateDevices().catch((error) => say(error.message, 'error'));
 chart.start();

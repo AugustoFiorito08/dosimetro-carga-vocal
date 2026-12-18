@@ -14,7 +14,8 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 - **S7** "Qué no romper: los ids que usa `dashboard.js` para conectarse a la página, el gráfico en canvas y los 131 tests." (now 884+ tests after the rebase onto origin/main).
 - **S8** Ask before implementing: password login / create account / recovery (today: magic link only), «Te reconoce» score on the phone, peak H, acquisition quality in the summary, the «Ver» detail views.
 - **S9** Assumption (approved plan, 2026-12-18): the phone (teacher) view takes the 4-step design and its PC layout; the technical view is only restyled (theme, fonts, cards), its tabs stay.
-- **S10** "tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft" → decision "Dirección aparte": no view-switch buttons; the design flow on every screen size; the technical view only at `index.html#tecnico`.
+- **S10** "tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft" → decision "Dirección aparte": no view-switch buttons; the design flow on every screen size; the technical view only at `index.html#tecnico`. **Superseded** by "si borra mejor eso de index.html#tecnico, no lo voy a usar nunca. esta mal eso ademas.": no address either; the technical markup stays hidden in the page because `dashboard.js` binds to it and the flow mirrors its values.
+- **S11** "sacalas por ahora, pero no las elimines" (the study screens the design does not show): Horario, PRE and POST tests and «Mi jornada» are hidden behind `STUDY_SCREENS = false` in teacher-app.js, not removed. Kept: «Voz habitual» (measuring needs the stable reference) and «Tus datos» (the reference is stored per participant; a device-wide code would mix two people's references). Decision delegated by the user: "q es lo mejor? decidilo vos y segui".
 
 ## Tasks
 
@@ -26,7 +27,8 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 | T4 | S3, S4, S5, S8 | inline | pending — Enrolamiento | |
 | T5 | S3, S4, S5, S6 | inline | pending — Medición | |
 | T6 | S3, S4, S5, S8 | inline | pending — Resumen | |
-| T8 | S10 | inline | done (RED→GREEN initialView by address, naming test; 928/928; checked #tecnico and back) | view-address commit |
+| T8 | S10 | inline | done (RED→GREEN initialView by address, naming test; 928/928; checked #tecnico and back) | 6cf4893 |
+| T9 | S10, S11 | inline | done (RED→GREEN nextTeacherStep `studyScreens`; 930/930; first screen «Tus datos», no bottom bar; microphone blocked in the pane, so start not run end to end) | hide-study commit |
 | T7 | S1, S2 | inline | pending — technical view restyle | |
 
 ## Log
@@ -37,4 +39,5 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 - **L4** (2026-12-18, user, verbatim) "Sí, seguí" (T1 approved). Mid-task: "apaga el otro puerto y abrilo aca asi podes trabajar" — stopped the 8080 server of another session (`scripts/dev-server.py`), started `harness` here, dropped the temporary 8091 config.
 - **L5** T2: phone header replaced by the brand band (logo, «Dosímetro de carga vocal», version, session pill, «Paso N de 4 · Sigue: …», four segments); on ≥860 px the segments carry the stage names. «Entrar» and «Computadora» stay as small links in the band (not in the design; the naming test needs «Computadora»). The old «Paso X de 7» bar is gone; «Volver» stays above the screen. Content keeps the 520 px column on PC until each screen gets its wide layout.
 - **L6** (2026-12-18, user, verbatim) "hay un problema q estoy viendo y es q tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft". Asked what to do with the technical view; answer: "Dirección aparte". T8: `initialView` reads the address (`#tecnico`), a `hashchange` switches views, the stored choice is gone, both buttons removed.
-- **Next:** ask about the phone-flow screens the design does not show (Tus datos, Horario, Voz habitual, PRE/POST tests), then T3 (Preparación). Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).
+- **L7** (2026-12-18, user, verbatim) "si borra mejor eso de index.html#tecnico, no lo voy a usar nunca. esta mal eso ademas. respondiendo a tu pregunta, sacalas por ahora, pero no las elimines". Then: "q es lo mejor? decidilo vos y segui" → kept «Tus datos» (S11). The «Volver» on the microphone goes back to «Tus datos».
+- **Next:** T3 (Preparación): «Tus datos», microphone and ambient in the design's style, phone and PC. Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).

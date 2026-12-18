@@ -17,19 +17,22 @@ const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol'
  * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
  *   recordCount: number, saved: boolean }} s
+ * @param {{ studyScreens?: boolean }} [options] `studyScreens: false` skips the study screens (plan, PRE
+ *   and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and the voice reference
+ *   stay: measuring needs the reference, and the reference belongs to a participant.
  * @returns {'codes' | 'plan' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
  */
-export function nextTeacherStep(s) {
+export function nextTeacherStep(s, { studyScreens = true } = {}) {
   if (s.mode === MODES.MEASURING || s.mode === MODES.PAUSED) return 'live';
   if (TASK_SCREEN[s.mode]) return TASK_SCREEN[s.mode];
-  if (s.recordCount > 0) return s.saved ? 'summary' : 'post';
+  if (s.recordCount > 0) return s.saved || !studyScreens ? 'summary' : 'post';
   if (!s.codesOk) return 'codes';
-  if (!s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
+  if (studyScreens && !s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
   if (!s.connected) return 'microphone';
   if (!s.ambientDone) return 'ambient';
   if (!s.enrolled) return 'enrol';
   if (!s.referenceDone && !s.calibrated) return 'reference';
-  if (!s.preDone) return 'pre';
+  if (studyScreens && !s.preDone) return 'pre';
   return 'ready';
 }
 

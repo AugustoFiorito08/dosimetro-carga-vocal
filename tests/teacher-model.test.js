@@ -98,14 +98,26 @@ function near(a, b, tol = 1e-9) {
   assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
 }
 
-describe('initial view (odd/tasks/diseno-claro.md, S10)', () => {
-  it('is the design flow for everyone; the technical view only at its own address, #tecnico', async () => {
-    const { initialView } = await import('../src/ui/teacher/teacher-app.js');
-    assert.equal(initialView({ hash: '' }), 'teacher');
-    assert.equal(initialView({ hash: '#tecnico' }), 'technical');
-    assert.equal(initialView({ hash: '#TECNICO' }), 'technical');
-    assert.equal(initialView({ hash: '#otra' }), 'teacher');
-    assert.equal(initialView({ hash: undefined }), 'teacher');
+describe('study screens hidden for now (odd/tasks/diseno-claro.md, S11)', () => {
+  const none = { ...ready, codesOk: false, planOk: false, preDone: false };
+  const hidden = { studyScreens: false };
+
+  it('skips Horario and the PRE tests, but keeps Tus datos and the voice reference: the reference is per participant', () => {
+    assert.equal(nextTeacherStep(none, hidden), 'codes');
+    const coded = { ...none, codesOk: true };
+    assert.equal(nextTeacherStep({ ...coded, connected: false }, hidden), 'microphone');
+    assert.equal(nextTeacherStep({ ...coded, referenceDone: false }, hidden), 'reference');
+    assert.equal(nextTeacherStep(coded, hidden), 'ready');
+  });
+
+  it('goes from the finished session straight to the summary, without POST', () => {
+    assert.equal(nextTeacherStep({ ...none, codesOk: true, recordCount: 10 }, hidden), 'summary');
+    assert.equal(nextTeacherStep({ ...none, mode: 'measuring', recordCount: 10 }, hidden), 'live');
+  });
+
+  it('the screens are still there when switched back on', () => {
+    assert.equal(nextTeacherStep(none), 'codes');
+    assert.equal(nextTeacherStep({ ...ready, recordCount: 10 }), 'post');
   });
 });
 
