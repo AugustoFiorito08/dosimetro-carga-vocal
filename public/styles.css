@@ -51,7 +51,11 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
   padding: 12px 20px;
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo { width: 32px; height: 32px; flex: none; }
+.logo-track { fill: none; stroke: var(--accent); stroke-opacity: 0.3; stroke-width: 6; }
+.logo-arc { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+.logo-bars { fill: var(--text); }
 .topbar-actions, .t-top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .schedule-day { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
 .schedule-day legend { font-weight: 600; padding: 0 4px; }
