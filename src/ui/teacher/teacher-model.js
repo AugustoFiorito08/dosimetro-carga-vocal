@@ -33,6 +33,46 @@ export function nextTeacherStep(s) {
   return 'ready';
 }
 
+/** The four stages of the design (odd/tasks/diseno-claro.md, S3) and the screens each one groups. */
+const STAGES = [
+  { label: 'Preparación', screens: ['codes', 'plan', 'microphone', 'ambient'] },
+  { label: 'Enrolamiento', screens: ['enrol', 'reference'] },
+  { label: 'Medición', screens: ['pre', 'ready', 'live'] },
+  { label: 'Resumen', screens: ['post', 'summary'] },
+];
+export const STAGE_LABELS = Object.freeze(STAGES.map((s) => s.label));
+
+/**
+ * Stage of a screen of the flow, 1 to 4, with its name and the next stage's (null on the last).
+ * @param {ReturnType<typeof nextTeacherStep>} step
+ */
+export function flowStage(step) {
+  const i = Math.max(0, STAGES.findIndex((s) => s.screens.includes(step)));
+  return { index: i + 1, label: STAGES[i].label, next: STAGES[i + 1]?.label ?? null };
+}
+
+const TASK_BADGES = {
+  [MODES.CALIBRATING]: 'Midiendo silencio',
+  [MODES.ACOUSTIC_CALIBRATING]: 'Calibrando',
+  [MODES.ENROLLING]: 'Grabando tu voz',
+  [MODES.REFERENCING]: 'Grabando tu voz habitual',
+  [MODES.RECORDING]: 'Grabando la prueba',
+};
+
+/**
+ * Session state shown in the header, derived from the session itself (no new states).
+ * @param {{ mode: string | null, enrolled: boolean, recordCount: number }} s
+ * @returns {{ text: string, tone: 'idle' | 'ready' | 'busy' | 'live' | 'paused' | 'done' }}
+ */
+export function sessionBadge({ mode, enrolled, recordCount }) {
+  if (mode === MODES.MEASURING) return { text: 'Midiendo', tone: 'live' };
+  if (mode === MODES.PAUSED) return { text: 'En pausa', tone: 'paused' };
+  if (TASK_BADGES[mode]) return { text: TASK_BADGES[mode], tone: 'busy' };
+  if (recordCount > 0) return { text: 'Sesión finalizada', tone: 'done' };
+  if (enrolled) return { text: 'Perfil listo', tone: 'ready' };
+  return { text: 'Sin sesión', tone: 'idle' };
+}
+
 /**
  * Today's cumulative dose against the same teacher's earlier workdays (same units, since
  * normalized and calibrated doses are on different scales), each read at the same elapsed

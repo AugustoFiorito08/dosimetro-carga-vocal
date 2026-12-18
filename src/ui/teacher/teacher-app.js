@@ -10,7 +10,7 @@ import { normalizeSector, validateSector } from '../../store/workday.js';
 import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
-import { codesSummary, comparisonText, nextTeacherStep, personalComparison, planDoneToday, planMarker } from './teacher-model.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -18,7 +18,7 @@ const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
   ['enrol', 'Tu voz'], ['reference', 'Voz habitual'], ['pre', 'Antes'],
 ];
-/** What each preparation step is for, in one line (shown under «Paso X de 7»). */
+/** What each preparation step is for, in one line (shown under the screen title). */
 const STEP_PURPOSE = {
   codes: 'Tus códigos identifican la jornada sin usar tu nombre.',
   plan: 'Tu horario ubica la jornada y las pausas que tenés previstas.',
@@ -530,27 +530,35 @@ export function createTeacherApp(deps) {
     };
   }
 
-  /** «Paso X de 7 · name», a progress bar, «Volver» where it applies, and what the step is for under its title. */
+  /** The band: session state, «Paso N de 4», the next stage and the four segments (design, S3). */
+  function renderBand(step, session) {
+    const badge = sessionBadge({ mode: session?.mode ?? null, enrolled: Boolean(session?.profile), recordCount: session?.recordCount ?? 0 });
+    const state = $('t-state');
+    if (state.dataset.tone !== badge.tone) state.dataset.tone = badge.tone;
+    setText($('t-state-text'), badge.text);
+    const flow = $('t-flow');
+    flow.hidden = ui.tab !== 'flow';
+    if (flow.hidden) return;
+    const stage = flowStage(step);
+    setText($('t-flow-count'), `Paso ${stage.index} de ${STAGE_LABELS.length}`);
+    setText($('t-flow-next'), stage.next ? `Sigue: ${stage.next}` : 'Listo');
+    for (const li of flow.querySelectorAll('[data-stage]')) {
+      const n = Number(li.dataset.stage);
+      const value = n < stage.index ? 'done' : n === stage.index ? 'current' : 'pending';
+      if (li.dataset.state !== value) li.dataset.state = value;
+      if (n === stage.index) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    }
+  }
+
+  /** «Volver» where it applies, and what the step is for under its title. */
   function renderSteps(step) {
     const box = $('t-stepper');
-    const index = PREP_STEPS.findIndex(([id]) => id === step);
-    const inPrep = index >= 0 || step === 'ready';
-    box.hidden = !inPrep || ui.tab !== 'flow';
-    if (box.hidden) return;
-    const total = PREP_STEPS.length;
-    const ready = step === 'ready';
-    const count = $('t-step-count');
-    const html = ready
-      ? `<strong>Preparación completa</strong> · ${total} de ${total} pasos`
-      : `<strong>Paso ${index + 1} de ${total}</strong> · ${PREP_STEPS[index][1]}`;
-    if (count.innerHTML !== html) count.innerHTML = html;
-    const done = ready ? total : index;
-    $('t-step-bar').style.width = `${(100 * done) / total}%`;
-    const track = $('t-step-track');
-    track.setAttribute('aria-valuenow', String(done));
-    track.setAttribute('aria-valuetext', ready ? 'Preparación completa' : `Paso ${index + 1} de ${total}`);
+    const inPrep = PREP_STEPS.some(([id]) => id === step) || step === 'ready';
     setText(screens[step]?.querySelector('[data-purpose]'), STEP_PURPOSE[step] ?? '');
-    q('[data-action="back"]').hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
+    const back = q('[data-action="back"]');
+    back.hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
+    box.hidden = !inPrep || ui.tab !== 'flow' || back.hidden;
   }
 
   function renderProgress(session) {
@@ -744,7 +752,7 @@ export function createTeacherApp(deps) {
     const step = nextTeacherStep(flowState(session));
     const screen = ui.tab === 'flow' ? step : ui.tab;
     for (const [name, node] of Object.entries(screens)) node.hidden = name !== screen;
-    setText($('t-sub'), step === 'live' ? 'Dosimetría en curso' : 'Dosimetría vocal');
+    renderBand(step, session);
     renderSteps(step);
     renderProgress(session);
     if (screen === 'codes') renderCodes();

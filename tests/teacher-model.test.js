@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MIN_HISTORY, comparisonText, nextTeacherStep, personalComparison } from '../src/ui/teacher/teacher-model.js';
+import { MIN_HISTORY, comparisonText, flowStage, nextTeacherStep, personalComparison, sessionBadge } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
   codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
@@ -124,5 +124,45 @@ describe('fewer repeated steps on the phone (odd/tasks/pantallas-voz-laboral.md,
     assert.equal(planDoneToday('P-0421|2026-12-07', 'P-0421', '2026-12-08'), false, 'yesterday');
     assert.equal(planDoneToday('P-9|2026-12-08', 'P-0421', '2026-12-08'), false, 'another participant');
     assert.equal(planDoneToday(null, 'P-0421', '2026-12-08'), false);
+  });
+});
+
+describe('the four stages of the design (odd/tasks/diseno-claro.md, S3)', () => {
+  it('groups every screen of the flow into Preparación, Enrolamiento, Medición and Resumen', () => {
+    const stages = {
+      codes: 1, plan: 1, microphone: 1, ambient: 1,
+      enrol: 2, reference: 2,
+      pre: 3, ready: 3, live: 3,
+      post: 4, summary: 4,
+    };
+    for (const [step, index] of Object.entries(stages)) assert.equal(flowStage(step).index, index, step);
+  });
+
+  it('names the stage and the next one; the last one has none', () => {
+    assert.deepEqual(flowStage('ambient'), { index: 1, label: 'Preparación', next: 'Enrolamiento' });
+    assert.deepEqual(flowStage('live'), { index: 3, label: 'Medición', next: 'Resumen' });
+    assert.deepEqual(flowStage('summary'), { index: 4, label: 'Resumen', next: null });
+  });
+});
+
+describe('session state in the header', () => {
+  const idle = { mode: 'idle', enrolled: false, recordCount: 0 };
+
+  it('follows the session: no session, profile ready, measuring, paused, finished', () => {
+    assert.deepEqual(sessionBadge(idle), { text: 'Sin sesión', tone: 'idle' });
+    assert.deepEqual(sessionBadge({ ...idle, enrolled: true }), { text: 'Perfil listo', tone: 'ready' });
+    assert.deepEqual(sessionBadge({ ...idle, mode: 'measuring', recordCount: 5 }), { text: 'Midiendo', tone: 'live' });
+    assert.deepEqual(sessionBadge({ ...idle, mode: 'paused', recordCount: 5 }), { text: 'En pausa', tone: 'paused' });
+    assert.deepEqual(sessionBadge({ ...idle, enrolled: true, recordCount: 5 }), { text: 'Sesión finalizada', tone: 'done' });
+  });
+
+  it('says what a running preparation task is doing', () => {
+    assert.equal(sessionBadge({ ...idle, mode: 'calibrating' }).text, 'Midiendo silencio');
+    assert.equal(sessionBadge({ ...idle, mode: 'enrolling' }).text, 'Grabando tu voz');
+    assert.equal(sessionBadge({ ...idle, mode: 'enrolling' }).tone, 'busy');
+  });
+
+  it('without a microphone there is no session', () => {
+    assert.deepEqual(sessionBadge({ mode: null, enrolled: false, recordCount: 0 }), { text: 'Sin sesión', tone: 'idle' });
   });
 });

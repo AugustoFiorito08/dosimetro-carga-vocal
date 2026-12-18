@@ -56,14 +56,41 @@
 
     <!-- Teacher view (odd/tasks/vista-docente-movil.md): a guided phone flow over the same session. -->
     <div class="teacher" id="teacher-app" hidden>
-      <header class="t-top">
-        <div>
-          <p class="t-brand">VocalDose</p>
-          <p class="t-sub" id="t-sub">Dosimetría vocal</p>
+      <!-- Brand band of the design: logo, session state and the four stages, as one teal block. -->
+      <header class="t-band">
+        <div class="t-band-utility">
+          <button type="button" class="t-band-link" id="t-account-btn" aria-haspopup="dialog">Entrar</button>
+          <button type="button" class="t-band-link" id="to-technical">Computadora</button>
         </div>
-        <div class="t-top-actions">
-          <button type="button" class="t-link" id="t-account-btn" aria-haspopup="dialog">Entrar</button>
-          <button type="button" class="t-link" id="to-technical">Computadora</button>
+        <div class="t-band-top">
+          <svg class="logo t-logo" viewBox="0 0 96 96" aria-hidden="true" focusable="false">
+            <circle class="logo-track" cx="48" cy="48" r="45" />
+            <path class="logo-arc" d="M48 3A45 45 0 1 1 3 48" />
+            <g class="logo-bars">
+              <rect x="28" y="42" width="4" height="12" rx="2" />
+              <rect x="37" y="35" width="4" height="26" rx="2" />
+              <rect x="46" y="29" width="4" height="38" rx="2" />
+              <rect x="55" y="37" width="4" height="22" rx="2" />
+              <rect x="64" y="41" width="4" height="14" rx="2" />
+            </g>
+          </svg>
+          <div class="t-band-title">
+            <p class="t-brand">Dosímetro de carga vocal</p>
+            <p class="t-sub">v0.9.0 · experimental</p>
+          </div>
+          <p class="t-state" id="t-state" data-tone="idle" role="status" aria-live="polite"><span class="t-state-dot" aria-hidden="true"></span><span id="t-state-text">Sin sesión</span></p>
+        </div>
+        <div class="t-flow" id="t-flow">
+          <div class="t-flow-head">
+            <p class="t-flow-count" id="t-flow-count">Paso 1 de 4</p>
+            <p class="t-flow-next" id="t-flow-next">Sigue: Enrolamiento</p>
+          </div>
+          <ol class="t-flow-track" aria-label="Etapas">
+            <li data-stage="1">1 · Preparación</li>
+            <li data-stage="2">2 · Enrolamiento</li>
+            <li data-stage="3">3 · Medición</li>
+            <li data-stage="4">4 · Resumen</li>
+          </ol>
         </div>
       </header>
       <p class="t-offline" id="t-offline" role="status" hidden>Sin conexión a internet. La medición sigue igual: no necesita internet.</p>
@@ -71,11 +98,7 @@
 
       <main class="t-main">
         <div class="t-stepper" id="t-stepper" hidden>
-          <div class="t-stepper-head">
-            <p class="t-stepper-count" id="t-step-count" aria-live="polite"></p>
-            <button type="button" class="t-back" data-action="back" hidden>Volver</button>
-          </div>
-          <div class="t-stepper-track" id="t-step-track" role="progressbar" aria-label="Avance de la preparación" aria-valuemin="0" aria-valuemax="7"><div class="t-stepper-bar" id="t-step-bar"></div></div>
+          <button type="button" class="t-back" data-action="back" hidden>Volver</button>
         </div>
 
         <section class="t-screen t-panel" data-screen="codes" aria-labelledby="t-codes-title">

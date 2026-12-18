@@ -104,7 +104,7 @@ h3 { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: upp
 .logo-track { fill: none; stroke: var(--accent); stroke-opacity: 0.3; stroke-width: 6; }
 .logo-arc { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
 .logo-bars { fill: var(--text); }
-.topbar-actions, .t-top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .schedule-day { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
 .schedule-day legend { font-weight: 600; padding: 0 4px; }
 .schedule-times, .schedule-breaks { display: grid; gap: 6px; }
@@ -638,19 +638,51 @@ body[data-view='teacher'] > .topbar,
 body[data-view='teacher'] > .layout { display: none; }
 
 .teacher { max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
-.t-top {
-  position: sticky; top: 0; z-index: 5;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3);
-  padding: var(--t-space-2) var(--t-space-4); background: var(--t-surface); color: var(--t-ink);
-  border-bottom: 1px solid var(--t-line);
+/* Brand band (design: «Barra superior» + «Progreso del flujo»): one deep-teal block with rounded
+   bottom corners. It scrolls away with the page, so it never takes room from short screens. */
+.t-band {
+  display: grid; gap: var(--t-space-3);
+  padding: calc(env(safe-area-inset-top, 0px) + var(--t-space-2)) var(--t-space-4) 20px;
+  background: var(--marca-profundo); color: var(--texto-inverso);
+  border-radius: 0 0 24px 24px;
 }
-.t-brand { margin: 0; font-weight: 700; font-size: 18px; letter-spacing: 0.01em; }
-.t-sub { margin: 0; font-size: var(--t-fs-help); line-height: 1.45; color: var(--t-ink-soft); }
-.t-top-actions { display: flex; gap: var(--t-space-2); }
-.t-link {
-  min-height: var(--t-control-h); padding: 6px 14px; border: 1px solid var(--t-line); border-radius: 999px;
-  background: var(--t-surface); color: var(--t-ink); font: inherit; font-size: var(--t-fs-label); font-weight: 600; cursor: pointer;
+.t-band-utility { display: flex; justify-content: flex-end; gap: var(--t-space-1); margin-right: calc(-1 * var(--t-space-2)); }
+.t-band-link {
+  min-height: 36px; padding: 0 var(--t-space-2); border: 0; border-radius: var(--radio-m);
+  background: none; color: var(--marca-texto-suave); font: inherit; font-size: var(--t-fs-help); font-weight: 500; cursor: pointer;
 }
+.t-band-link:hover { color: var(--texto-inverso); }
+.t-band-top { display: flex; align-items: center; gap: var(--t-space-3); min-width: 0; }
+.t-logo { width: 36px; height: 36px; }
+.t-logo .logo-track { stroke: var(--marca-acento-claro); stroke-opacity: 0.35; }
+.t-logo .logo-arc { stroke: var(--marca-acento-claro); }
+.t-logo .logo-bars { fill: var(--texto-inverso); }
+.t-band-title { flex: 1; min-width: 0; }
+.t-brand { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.3; color: var(--texto-inverso); }
+.t-sub { margin: 0; font-size: var(--t-fs-help); line-height: 1.4; color: var(--marca-texto-suave); }
+/* Session state pill: the dot lights up in the light accent while a session is active. */
+.t-state {
+  flex: none; display: inline-flex; align-items: center; gap: var(--t-space-2); margin: 0;
+  padding: 5px 12px; border-radius: var(--radio-pill); background: rgba(255, 255, 255, 0.18);
+  font-size: var(--t-fs-help); font-weight: 500; line-height: 1.4; white-space: nowrap;
+}
+.t-state-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--marca-texto-suave); }
+.t-state:is([data-tone='ready'], [data-tone='live'], [data-tone='busy']) .t-state-dot { background: var(--marca-acento-claro); }
+.t-state[data-tone='done'] .t-state-dot { background: var(--texto-inverso); }
+.t-state[data-tone='live'] .t-state-dot { animation: t-blink 1.6s ease-in-out infinite; }
+@keyframes t-blink { 50% { opacity: 0.35; } }
+/* «Paso N de 4 · Sigue: …» and four segments; on a computer the segments carry the stage names. */
+.t-flow { display: grid; gap: var(--t-space-2); }
+.t-flow[hidden] { display: none; }
+.t-flow-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--t-space-3); }
+.t-flow-count { margin: 0; font-size: var(--t-fs-help); font-weight: 600; }
+.t-flow-next { margin: 0; font-size: var(--t-fs-help); color: var(--marca-texto-suave); }
+.t-flow-track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--t-space-1); }
+.t-flow-track li {
+  height: 4px; border-radius: var(--radio-pill); background: var(--marca-linea);
+  overflow: hidden; color: transparent; font-size: 0; transition: background-color var(--t-ease);
+}
+.t-flow-track li:is([data-state='done'], [data-state='current']) { background: var(--texto-inverso); }
 /* Room below the content for the fixed bar, the phone's gesture area and the sticky action. */
 .t-main {
   flex: 1; display: grid; gap: var(--t-space-4); align-content: start;
@@ -676,14 +708,9 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-toast[data-tone='error'] { background: var(--t-error); }
 .t-toast[data-tone='error']::before { content: '⚠ '; }
 
-/* Stepper: «Paso X de 7», a thin progress bar and «Volver», kept discreet. */
-.t-stepper { display: grid; gap: var(--t-space-2); }
+/* Only «Volver» is left here: the progress lives in the band. */
+.t-stepper { display: flex; }
 .t-stepper[hidden] { display: none; }
-.t-stepper-head { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3); min-height: var(--t-control-h); }
-.t-stepper-count { margin: 0; font-size: var(--t-fs-help); font-weight: 600; color: var(--t-ink-soft); }
-.t-stepper-count strong { color: var(--t-ink); font-weight: 600; }
-.t-stepper-track { height: 4px; border-radius: 999px; background: var(--t-line); overflow: hidden; }
-.t-stepper-bar { height: 100%; width: 0; background: var(--t-primary); border-radius: inherit; transition: width var(--t-ease); }
 .t-purpose { margin: 0; font-size: var(--t-fs-label); line-height: 1.45; color: var(--t-ink-soft); }
 .t-purpose:empty { display: none; }
 .t-back {
@@ -922,6 +949,30 @@ body[data-view='teacher'] > .layout { display: none; }
 
 .t-screen:not([hidden]) { animation: t-in var(--t-ease); }
 
+/* Computer (design «Pantallas · PC», from 860 px): the band spans the window and names the four
+   stages; the content keeps the phone column until each screen gets its own wide layout. */
+@media (min-width: 860px) {
+  .teacher { max-width: none; }
+  .t-band {
+    grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--t-space-4); row-gap: var(--t-space-6);
+    padding: 24px 40px 28px;
+  }
+  .t-band-top { grid-row: 1; grid-column: 1; }
+  .t-band-utility { grid-row: 1; grid-column: 2; align-self: center; margin-right: 0; }
+  .t-flow { grid-column: 1 / -1; }
+  .t-logo { width: 40px; height: 40px; }
+  .t-brand { font-size: 18px; }
+  .t-flow-head { display: none; }
+  .t-flow-track { gap: var(--t-space-3); }
+  .t-flow-track li {
+    height: auto; overflow: visible; background: none; display: grid; gap: 10px;
+    font-size: var(--t-fs-label); font-weight: 500; color: var(--marca-texto-suave);
+  }
+  .t-flow-track li::after { content: ''; height: 4px; border-radius: var(--radio-pill); background: var(--marca-linea); }
+  .t-flow-track li:is([data-state='done'], [data-state='current']) { background: none; color: var(--texto-inverso); }
+  .t-flow-track li:is([data-state='done'], [data-state='current'])::after { background: var(--texto-inverso); }
+  .t-main { width: 100%; max-width: 520px; margin: 0 auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .teacher *, .teacher *::before, .teacher *::after { animation: none !important; transition: none !important; }
   .t-rec { box-shadow: 0 0 0 3px rgba(15, 110, 106, 0.35); }
