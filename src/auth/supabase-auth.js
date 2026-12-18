@@ -1,6 +1,7 @@
-// Sign-in with an email link against Supabase Auth, over its REST API (no SDK; odd/tasks/
-// base-por-roles.md, T2, S6). Accounts are created by the study lead, so a link is asked only
-// for existing users (create_user: false). The link returns to the app with the session in the
+// Sign-in against Supabase Auth, over its REST API (no SDK; odd/tasks/base-por-roles.md, T2, S6).
+// A worker creates her own account with email and password and confirms it from the email
+// (odd/tasks/cuenta-email.md, T2, S3); the email link stays for accounts the study lead created,
+// and it is asked only for existing users (create_user: false). The link returns to the app with the session in the
 // address fragment (implicit flow); the session is kept in this browser and refreshed before it
 // expires. rest() reads the database as the signed-in user, so RLS decides what comes back.
 import { isSecretKey } from '../store/sync-settings.js';
@@ -9,9 +10,12 @@ export const AUTH_STORAGE_KEY = 'dosimetro.auth';
 /** Refresh when less than this is left, so a request never leaves with an expired token. */
 const REFRESH_MARGIN_MS = 60 * 1000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Shortest password the app accepts (the Supabase project is set to the same minimum). */
+export const MIN_PASSWORD = 8;
 
 export class AuthError extends Error {
-  /** @param {'invalid_email' | 'not_allowed' | 'rate_limited' | 'network' | 'expired' | 'server'} code */
+  /** @param {'invalid_email' | 'weak_password' | 'exists' | 'invalid_credentials' | 'email_not_confirmed'
+   *   | 'invalid_code' | 'same_password' | 'not_allowed' | 'rate_limited' | 'network' | 'expired' | 'server'} code */
   constructor(code, message) {
     super(message ?? code);
     this.code = code;
@@ -22,7 +26,8 @@ export class AuthError extends Error {
 function claims(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '=')));
+    const bytes = Uint8Array.from(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '=')), (ch) => ch.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)); // UTF-8: names with accents («Pérez»)
   } catch {
     return {};
   }
@@ -56,7 +61,7 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
 
   const toSession = ({ access_token: accessToken, refresh_token: refreshToken, expires_in: expiresIn }) => {
     const c = claims(accessToken);
-    return { accessToken, refreshToken, expiresAt: now() + Number(expiresIn) * 1000, userId: c.sub ?? null, email: c.email ?? null };
+    return { accessToken, refreshToken, expiresAt: now() + Number(expiresIn) * 1000, userId: c.sub ?? null, email: c.email ?? null, name: c.user_metadata?.name ?? null };
   };
 
   async function call(path, init) {
@@ -72,6 +77,30 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
     } catch {
       return {};
     }
+  };
+
+  const address = (email) => {
+    const a = String(email ?? '').trim().toLowerCase();
+    if (!EMAIL.test(a)) throw new AuthError('invalid_email', 'not an email address');
+    return a;
+  };
+  const post = (path, payload) => call(path, {
+    method: 'POST',
+    headers: { apikey: anonKey, 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  /** The AuthError for a failed answer; `known` maps Supabase error codes to ours. */
+  const failure = async (res, known = {}) => {
+    const data = await body(res);
+    const code = data.error_code ?? data.error; // older GoTrue answers { error: 'invalid_grant' }
+    if (res.status === 429) return new AuthError('rate_limited', code ?? 'too many requests');
+    if (res.status >= 500) return new AuthError('server', `status ${res.status}`);
+    return new AuthError(known[code] ?? 'not_allowed', code ?? `status ${res.status}`);
+  };
+  const keep = (data) => {
+    memory = toSession(data);
+    write(memory);
+    return memory;
   };
 
   async function refresh(current) {
@@ -93,6 +122,70 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
 
   return {
     configured,
+
+    /**
+     * Creates an account. Resolves to { confirm: true } when the project asks her to confirm the
+     * address first (the email links back to `redirectTo`), or to { session } when it does not.
+     * Her name, when given, is kept in the account (user metadata) and comes back in the session.
+     */
+    async signUp(email, password, redirectTo, { name } = {}) {
+      const a = address(email);
+      if (String(password ?? '').length < MIN_PASSWORD) throw new AuthError('weak_password', `at least ${MIN_PASSWORD} characters`);
+      const who = String(name ?? '').trim();
+      const res = await post(`/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, { email: a, password, ...(who ? { data: { name: who } } : {}) });
+      if (!res.ok) throw await failure(res, { weak_password: 'weak_password', user_already_exists: 'exists', email_exists: 'exists' });
+      const data = await body(res);
+      if (data.access_token) return { session: keep(data) };
+      // An address already confirmed comes back as a user with no identities (no email is sent).
+      if (Array.isArray(data.identities) && data.identities.length === 0) throw new AuthError('exists', 'already registered');
+      return { confirm: true };
+    },
+
+    /** Signs in with email and password; resolves to the session. */
+    async signIn(email, password) {
+      const a = address(email);
+      if (!password) throw new AuthError('invalid_credentials', 'no password');
+      const res = await post('/auth/v1/token?grant_type=password', { email: a, password });
+      if (!res.ok) throw await failure(res, { invalid_credentials: 'invalid_credentials', invalid_grant: 'invalid_credentials', email_not_confirmed: 'email_not_confirmed' });
+      return keep(await body(res));
+    },
+
+    /** Sends the password recovery email, with a 6-digit code (odd/tasks/cuenta-email.md, S7). */
+    async requestRecovery(email) {
+      const res = await post('/auth/v1/recover', { email: address(email) });
+      if (!res.ok) throw await failure(res);
+    },
+
+    /** Checks the recovery code; resolves to a session that may set the new password. */
+    async verifyRecovery(email, code) {
+      const token = String(code ?? '').replace(/\s/g, '');
+      if (!/^\d{6}$/.test(token)) throw new AuthError('invalid_code', 'six digits');
+      const res = await post('/auth/v1/verify', { type: 'recovery', email: address(email), token });
+      if (!res.ok) {
+        const error = await failure(res);
+        throw error.code === 'rate_limited' || error.code === 'server' ? error : new AuthError('invalid_code', error.message);
+      }
+      return keep(await body(res));
+    },
+
+    /** Sets a new password for the signed-in account (after verifyRecovery). */
+    async updatePassword(password) {
+      if (String(password ?? '').length < MIN_PASSWORD) throw new AuthError('weak_password', `at least ${MIN_PASSWORD} characters`);
+      const current = await this.session();
+      if (!current) throw new AuthError('expired', 'sign in again');
+      const res = await call('/auth/v1/user', {
+        method: 'PUT',
+        headers: { apikey: anonKey, authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) throw await failure(res, { weak_password: 'weak_password', same_password: 'same_password' });
+    },
+
+    /** Sends the account confirmation email again. */
+    async resendConfirmation(email, redirectTo) {
+      const res = await post(`/auth/v1/resend?redirect_to=${encodeURIComponent(redirectTo)}`, { type: 'signup', email: address(email) });
+      if (!res.ok) throw await failure(res);
+    },
 
     /** Sends the sign-in link to an existing user's email. */
     async requestLink(email, redirectTo) {
@@ -122,6 +215,11 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
       memory = toSession({ access_token: params.get('access_token'), refresh_token: params.get('refresh_token'), expires_in: params.get('expires_in') ?? 3600 });
       write(memory);
       return { session: memory };
+    },
+
+    /** Whether a session is kept on this device, without refreshing it (works offline). */
+    hasSession() {
+      return Boolean(memory ?? read());
     },
 
     /** The current session, refreshed when about to expire; null when signed out. */

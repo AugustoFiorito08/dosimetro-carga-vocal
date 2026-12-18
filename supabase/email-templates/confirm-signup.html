@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- Confirmá tu cuenta (odd/tasks/cuenta-email.md, T4, S5): paste in Supabase > Authentication > Email Templates.
+     Inline styles and tables only, so it looks the same in Gmail, Outlook and phone mail apps. -->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Confirmá tu cuenta</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f4f2ee;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Tocá el botón para confirmar tu correo y empezar a medir.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f2ee;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            <tr>
+              <td align="center" style="background:#0c5a57;padding:32px 24px 28px;">
+                <img src="https://dosimetro-carga-vocal.vercel.app/public/icons/icon-192.png" width="64" height="64" alt="" style="display:block;border:0;border-radius:16px;" />
+                <p style="margin:16px 0 0;font-size:18px;line-height:1.3;font-weight:600;color:#ffffff;">Dosímetro de carga vocal</p>
+                <p style="margin:4px 0 0;font-size:14px;line-height:1.4;color:#b8e6df;">Medí tu carga vocal mientras hablás.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px 32px 8px;">
+                <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:600;color:#1c1b19;">{{ if .Data.name }}¡Hola, {{ .Data.name }}!{{ else }}¡Hola!{{ end }}</h1>
+                <p style="margin:12px 0 0;font-size:16px;line-height:1.55;color:#1c1b19;">Gracias por crear tu cuenta. Confirmá tu correo con el botón y ya podés empezar a medir.</p>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px 12px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td align="center" bgcolor="#0f6e6a" style="border-radius:12px;background:#0f6e6a;">
+                      <a href="{{ .ConfirmationURL }}" target="_blank" style="display:block;padding:18px 24px;font-size:18px;line-height:1.2;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">✓&nbsp;&nbsp;Confirmar mi cuenta</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:#6b675f;">Abrilo en el celular o la compu donde vas a medir.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 32px 28px;">
+                <p style="margin:0;font-size:13px;line-height:1.5;color:#6b675f;">¿El botón no funciona? Copiá este enlace en el navegador:<br /><a href="{{ .ConfirmationURL }}" style="color:#0f6e6a;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b675f;">Si no creaste esta cuenta, ignorá este correo.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 32px 28px;border-top:1px solid #ece9e3;font-size:13px;line-height:1.5;color:#6b675f;">
+                Dosímetro de carga vocal · experimental
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

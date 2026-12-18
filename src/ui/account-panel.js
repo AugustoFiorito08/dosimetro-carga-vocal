@@ -9,7 +9,7 @@ const LINK_ERRORS = {
   not_allowed: 'Ese correo no tiene una cuenta en el estudio. Pedile al equipo que te dé de alta.',
   rate_limited: 'Se pidieron muchos enlaces seguidos. Esperá unos minutos y volvé a intentar.',
   network: 'Sin conexión. Probá de nuevo cuando haya internet.',
-  server: 'El servidor no respondió. Probá de nuevo en unos minutos.',
+  server: 'Hubo un problema en el servidor. Probá de nuevo en unos minutos.',
 };
 
 /**
@@ -59,6 +59,11 @@ export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, loca
     if (session) {
       try {
         access = await loadAccess(auth);
+        // Her own account (odd/tasks/cuenta-email.md, S2-S3): no role yet, so she joins as a worker.
+        if (access.roles.length === 0) {
+          await auth.rest('rpc/join_as_worker', { method: 'POST', body: {} });
+          access = await loadAccess(auth);
+        }
       } catch (error) {
         say(error.code === 'network' ? 'Sin conexión: no se pudo leer tu rol. Las pantallas de Dirección y Analítica aparecen cuando vuelva la conexión.' : 'No se pudo leer tu rol.', 'error');
       }
@@ -121,5 +126,8 @@ export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, loca
       await refreshAccess();
     },
     access: () => access,
+    session: () => session,
+    /** Reads the session and the roles again (after signing in from the account screens). */
+    refresh: () => refreshAccess(),
   };
 }

@@ -55,7 +55,7 @@ export function toUploadPayload(w) {
       syncKey: syncKey(w),
       workdayId: w.id,
       participantId: w.participantId,
-      schoolId: w.schoolId,
+      ...(w.schoolId ? { schoolId: w.schoolId } : {}),
       classroom: w.classroom,
       date: w.date,
       startedAt: w.startedAt,

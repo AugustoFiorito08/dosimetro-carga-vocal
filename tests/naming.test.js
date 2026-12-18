@@ -15,8 +15,10 @@ describe('names of the screens and fields', () => {
     assert.ok(!/>(Celular|Computadora)<\/button>/.test(html));
   });
 
-  it('the codes are CUIL Trabajador, CUIT Contrato, Sector, Puesto de trabajo and CIUO, in both views (odd/tasks/cuil-seudonimo-ciuo.md, S1, S2)', () => {
-    for (const label of ['CUIL Trabajador<input', 'CUIT Contrato<input', 'Sector<input', 'Puesto de trabajo<select', 'CIUO<select']) assert.equal(html.split(label).length - 1, 2, label);
+  it('the phone asks only Sector and Puesto de trabajo: the person is her account (odd/tasks/cuenta-email.md, S1)', () => {
+    const phone = html.slice(html.indexOf('data-screen="codes"'), html.indexOf('</section>', html.indexOf('data-screen="codes"')));
+    for (const label of ['Sector<input', 'Puesto de trabajo<select']) assert.equal(phone.split(label).length - 1, 1, label);
+    for (const gone of ['CUIL', 'CUIT', 'CIUO']) assert.ok(!phone.includes(gone), gone);
     for (const old of ['Participante<input', 'Lugar de trabajo<input', 'Trabajo<select', '¿Cuál?<input']) assert.ok(!outsideConsent.includes(old), old);
   });
 

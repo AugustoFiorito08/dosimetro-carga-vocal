@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCuilLink, CUIL_TEXT } from '../src/ui/cuil-link.js';
+import { createCuilLink, CUIL_TEXT, LINKED_PATTERN } from '../src/ui/cuil-link.js';
+
+test('the participant code is the CUIL pseudonym or the code of a self-made account (odd/tasks/cuenta-email.md, S2)', () => {
+  assert.ok(LINKED_PATTERN.test('T-0123456789ABCDEF01234567'));
+  assert.ok(LINKED_PATTERN.test('U-0123456789ABCDEF01234567'));
+  assert.ok(!LINKED_PATTERN.test('P-0421'));
+});
 
 /** Minimal element: value, attributes, textContent and events. */
 function el(value = '') {

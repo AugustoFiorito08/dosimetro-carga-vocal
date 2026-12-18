@@ -8,7 +8,6 @@ import { describe } from '../../stats/descriptive.js';
 import { BORG_SCALE } from '../../store/voice-assessment.js';
 import { normalizeSector, validateSector } from '../../store/workday.js';
 import { attachCiuoSearch } from '../ciuo-search.js';
-import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
 import { createWaveBuffer, waveHeights } from './waveform.js';
 import { createCurveBuffer } from './session-curve.js';
@@ -194,7 +193,7 @@ export function createTeacherApp(deps) {
     if (!editing) {
       const activity = $('jr-activity').value;
       setText(q('[data-codes-line]'), codesSummary({
-        participant: $('jr-participant').value.trim(), school: $('jr-school').value.trim(), classroom: $('jr-classroom').value.trim(),
+        name: deps.accountName?.() ?? '', classroom: $('jr-classroom').value.trim(),
         work: { activity, ciuo: $('jr-ciuo').value },
         lab: $('lab-mode').checked ? $('lab-condition').value : null,
       }));
@@ -203,15 +202,14 @@ export function createTeacherApp(deps) {
   /** The fields of «Tus datos» that are missing or not a valid code, by technical-view id. */
   const invalidCodes = () => {
     const bad = [];
-    if (!LINKED_PATTERN.test($('jr-participant').value.trim())) bad.push('jr-cuil');
-    if (!isValidCuit($('jr-school').value)) bad.push('jr-school');
+    // The person is her account (odd/tasks/cuenta-email.md, S1-S2): no CUIL, CUIT or CIUO to fill in.
+    if (!LINKED_PATTERN.test($('jr-participant').value.trim())) bad.push('jr-participant');
     try {
       validateSector('Sector', normalizeSector($('jr-classroom').value));
     } catch {
       bad.push('jr-classroom');
     }
     if (!$('jr-activity').value) bad.push('jr-activity');
-    if (!$('jr-ciuo').value) bad.push('jr-ciuo');
     return bad;
   };
   const codesValid = () => invalidCodes().length === 0;
@@ -222,9 +220,9 @@ export function createTeacherApp(deps) {
       if (bad.includes(input.dataset.mirror)) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }
-    setText(codesError, bad.length
-      ? 'Vinculá tu CUIL, escribí el CUIT del contrato (11 dígitos) y el sector, y elegí tu puesto de trabajo y tu código CIUO.'
-      : '');
+    setText(codesError, !bad.length ? ''
+      : bad.includes('jr-participant') ? 'Entrá con tu cuenta para seguir (botón «Entrar», arriba).'
+        : 'Escribí el sector y elegí tu puesto de trabajo.');
   }
   for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
     input.addEventListener('input', () => { if (input.hasAttribute('aria-invalid')) markCodes(invalidCodes()); });
@@ -658,7 +656,7 @@ export function createTeacherApp(deps) {
   /** Preparación: the rows' marks and one-line summaries, the silence ring and «Continuar». */
   function renderPrep(step, cards, session) {
     const sub = {
-      codes: (done) => (done ? ['CUIL vinculado', $('jr-classroom').value.trim()].filter(Boolean).join(' · ') : 'CUIL, CUIT y sector'),
+      codes: (done) => (done ? [deps.accountName?.(), $('jr-classroom').value.trim()].filter(Boolean).join(' · ') : 'Sector y puesto de trabajo'),
       plan: (done) => (done ? 'Tu horario de hoy' : 'Tus horas y pausas de hoy'),
       microphone: (done) => (done ? deps.getMicrophone?.() || 'Conectado' : 'Diadema cerca de la boca'),
       ambient: (done) => (done ? 'Listo' : '5 segundos sin hablar'),

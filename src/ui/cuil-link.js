@@ -4,7 +4,8 @@
 // CUIL is cleared from the field as soon as it is linked, and is never stored or sent elsewhere.
 import { normalizeCuit, validateCuit } from '../identity/cuit.js';
 
-export const LINKED_PATTERN = /^T-[0-9A-F]{24}$/;
+/** A worker's code: the CUIL pseudonym (T-) or the random code of her own account (U-, odd/tasks/cuenta-email.md). */
+export const LINKED_PATTERN = /^[TU]-[0-9A-F]{24}$/;
 
 export const CUIL_TEXT = Object.freeze({
   ask: 'Escribí tu CUIL: 11 dígitos, solo números.',

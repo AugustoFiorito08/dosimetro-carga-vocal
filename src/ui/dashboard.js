@@ -30,6 +30,7 @@ import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
 import { createTeacherApp } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
+import { createAccountGate } from './account-gate.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
 import { BASELINE_READINGS, buildBaseline, createBaselineStore, installationId } from '../store/voice-baseline.js';
@@ -45,7 +46,7 @@ import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
 import { WORK_ACTIVITIES } from '../store/work-activity.js';
 import { attachCiuoSearch } from './ciuo-search.js';
-import { digitsOnly, validateCuit } from '../identity/cuit.js';
+import { digitsOnly } from '../identity/cuit.js';
 import { createCuilLink, LINKED_PATTERN } from './cuil-link.js';
 import { openPause } from '../store/work-pauses.js';
 
@@ -275,6 +276,8 @@ const auth = createAuthClient({ url: APP_CONFIG.supabaseUrl, anonKey: APP_CONFIG
 forgetLegacySyncSettings();
 /** Roles of the signed-in person (src/auth/access.js), null when signed out or unknown. */
 let currentAccess = null;
+/** Name (or email) of the signed-in account, for «Tus datos». */
+let signedInName = '';
 // Her workdays in the database, rebuilt from their frames for Mi jornada (odd/tasks/base-por-roles.md, T4).
 // An analyst also reads the workdays of her schools, for Mi jornada and Analítica (T6); RLS decides.
 const remoteWorkdays = createRemoteSource({
@@ -533,7 +536,7 @@ function currentWorkday({ lenient = false } = {}) {
   };
   const meta = {
     participantId: linkedParticipant(),
-    schoolId: validateCuit($('jr-school').value, 'CUIT Contrato'),
+    schoolId: $('jr-school').value.trim() || undefined, // from her account; none without institution
     classroom: validateSector('Sector', normalizeSector($('jr-classroom').value)),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
@@ -1206,6 +1209,7 @@ teacher = createTeacherApp({
   outbox,
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
+  accountName: () => signedInName,
 });
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
@@ -1229,6 +1233,14 @@ $('jr-participant').addEventListener('change', () => {
 $('schedule-panel').addEventListener('toggle', () => { if ($('schedule-panel').open) schedulePanel.refresh(); });
 
 // ---------- account and role (odd/tasks/base-por-roles.md, T2) ----------
+/** Sets a technical-view field the way typing does: saved on the phone and shown in the teacher view. */
+function setTechnicalField(id, value) {
+  if ($(id).value === value) return;
+  $(id).value = value;
+  $(id).dispatchEvent(new Event('input')); // another person: her own baseline readings
+  $(id).dispatchEvent(new Event('change'));
+  $(id).dispatchEvent(new Event('mirror-refresh'));
+}
 applyAccess(null);
 const account = createAccountPanel({
   auth,
@@ -1236,6 +1248,19 @@ const account = createAccountPanel({
   buttons: [$('account-btn'), $('t-account-btn')],
   onAccess: (access) => {
     currentAccess = access;
+    const s = access ? account.session() : null;
+    signedInName = s ? s.name ?? s.email ?? '' : '';
+    // Signed out, the app opens on the account screens (odd/tasks/cuenta-email.md, S7). A session kept
+    // on the phone stays in, also offline.
+    if (auth.configured && !auth.hasSession()) gate.open();
+    else gate.close();
+    // The person is her account (odd/tasks/cuenta-email.md, S2): her code and, if she has one, her school.
+    // Another role, or a session that ended on its own, keeps no code of a previous person; offline
+    // with a kept session (access unknown) the code stays.
+    if (access || !auth.hasSession()) {
+      setTechnicalField('jr-participant', access?.teacher?.participantId ?? '');
+      setTechnicalField('jr-school', access?.teacher?.schoolId ?? '');
+    }
     applyAccess(access);
     boards.refresh();
     schedulePanel.refresh();
@@ -1243,10 +1268,13 @@ const account = createAccountPanel({
     return syncPanel.setAccess(access);
   },
   onSignOut: async () => {
+    setTechnicalField('jr-participant', '');
+    setTechnicalField('jr-school', '');
     await remoteWorkdays.forget(); // frames of the database do not stay on a device after sign-out
     await syncPanel.signedOut();
   },
 });
+const gate = createAccountGate({ auth, root: $('account-gate'), onSignedIn: () => account.refresh() });
 // Lost sessions are recovered once the account is known (so they are queued when she uploads),
 // or after 10 s if the start hangs, never later.
 const ACCOUNT_WAIT_MS = 10 * 1000;
