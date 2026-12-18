@@ -1190,7 +1190,8 @@ teacher = createTeacherApp({
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
 });
-$('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
+// The technical view opens at index.html#tecnico; changing the address switches the view.
+globalThis.addEventListener('hashchange', () => teacher.setView(initialView()));
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
 const schedulePanel = createSchedulePanel({

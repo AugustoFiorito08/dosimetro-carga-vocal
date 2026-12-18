@@ -39,7 +39,8 @@ const VAS_ITEMS = {
 const FAMILIARIZED_KEY = 'dosimetro.borg-familiarized';
 const vasInputId = (timepoint, item) => (item === 'fatigue' ? `jr-${timepoint}` : `va-${timepoint}-${item}`);
 const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
-const VIEW_KEY = 'dosimetro.view';
+/** Address of the technical view (research team): it has no button in the page (odd/tasks/diseno-claro.md, S10). */
+export const TECHNICAL_HASH = '#tecnico';
 const RENDER_EVERY_MS = 250;
 const WINDOW_S = 10;
 
@@ -62,15 +63,9 @@ function setText(node, text) {
   if (node && node.textContent !== text) node.textContent = text;
 }
 
-/** The user's chosen view, else the teacher view on a phone-sized screen. */
-export function initialView({ storage = globalThis.localStorage, matchMedia = globalThis.matchMedia } = {}) {
-  try {
-    const saved = storage?.getItem(VIEW_KEY);
-    if (saved === 'teacher' || saved === 'technical') return saved;
-  } catch {
-    // storage unavailable: fall back to the screen size
-  }
-  return matchMedia?.('(max-width: 760px)').matches ? 'teacher' : 'technical';
+/** The design's flow on every screen size; the technical view only at its own address. */
+export function initialView({ hash = globalThis.location?.hash } = {}) {
+  return String(hash ?? '').toLowerCase() === TECHNICAL_HASH ? 'technical' : 'teacher';
 }
 
 /**
@@ -447,7 +442,6 @@ export function createTeacherApp(deps) {
     else if (target.dataset.tab) selectTab(target.dataset.tab);
     render(true);
   });
-  $('to-technical').addEventListener('click', () => setView('technical'));
   // Connection lost: a banner, because the measurement itself goes on without internet.
   const offline = $('t-offline');
   const syncOnline = () => { offline.hidden = globalThis.navigator?.onLine !== false; };
@@ -497,7 +491,6 @@ export function createTeacherApp(deps) {
     ui.view = view;
     document.body.dataset.view = view;
     root.hidden = view !== 'teacher';
-    try { globalThis.localStorage?.setItem(VIEW_KEY, view); } catch { /* storage unavailable */ }
     if (view === 'teacher') {
       adopt();
       selectTab(ui.tab);

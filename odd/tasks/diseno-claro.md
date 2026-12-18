@@ -14,17 +14,19 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 - **S7** "Qué no romper: los ids que usa `dashboard.js` para conectarse a la página, el gráfico en canvas y los 131 tests." (now 884+ tests after the rebase onto origin/main).
 - **S8** Ask before implementing: password login / create account / recovery (today: magic link only), «Te reconoce» score on the phone, peak H, acquisition quality in the summary, the «Ver» detail views.
 - **S9** Assumption (approved plan, 2026-12-18): the phone (teacher) view takes the 4-step design and its PC layout; the technical view is only restyled (theme, fonts, cards), its tabs stay.
+- **S10** "tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft" → decision "Dirección aparte": no view-switch buttons; the design flow on every screen size; the technical view only at `index.html#tecnico`.
 
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S2, S6, S7 | inline | done (RED→GREEN load-chart.test.js, 923/923; checked at 1440×900 and 402×874) | a3533fd |
-| T2 | S3, S4 | inline | done (RED→GREEN flowStage/sessionBadge, 928/928; checked at 402×874 and 1440×900) | header commit |
+| T2 | S3, S4 | inline | done (RED→GREEN flowStage/sessionBadge, 928/928; checked at 402×874 and 1440×900) | a027f28 |
 | T3 | S3, S4, S5 | inline | pending — Preparación | |
 | T4 | S3, S4, S5, S8 | inline | pending — Enrolamiento | |
 | T5 | S3, S4, S5, S6 | inline | pending — Medición | |
 | T6 | S3, S4, S5, S8 | inline | pending — Resumen | |
+| T8 | S10 | inline | done (RED→GREEN initialView by address, naming test; 928/928; checked #tecnico and back) | view-address commit |
 | T7 | S1, S2 | inline | pending — technical view restyle | |
 
 ## Log
@@ -34,4 +36,5 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 - **L3** T1: design tokens in `:root`, legacy names mapped onto them, phone tokens (`--t-*`) pointed at them; Plex woff2 copied from the system `fonts-ibm-plex` package with OFL.txt; chart zones from `visibleZoneBands`, dashed boundaries, baseline only, end dot; `zoneTag` gives «Moderada · provisional». The three SQL/simulation suites that failed once in parallel passed alone and in the full run. A `diseno` preview config (port 8091) is in `.claude/launch.json`, uncommitted, because another session holds 8080.
 - **L4** (2026-12-18, user, verbatim) "Sí, seguí" (T1 approved). Mid-task: "apaga el otro puerto y abrilo aca asi podes trabajar" — stopped the 8080 server of another session (`scripts/dev-server.py`), started `harness` here, dropped the temporary 8091 config.
 - **L5** T2: phone header replaced by the brand band (logo, «Dosímetro de carga vocal», version, session pill, «Paso N de 4 · Sigue: …», four segments); on ≥860 px the segments carry the stage names. «Entrar» and «Computadora» stay as small links in the band (not in the design; the naming test needs «Computadora»). The old «Paso X de 7» bar is gone; «Volver» stays above the screen. Content keeps the 520 px column on PC until each screen gets its wide layout.
-- **Next:** T3 (Preparación) after the user approves T2's screenshots. Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).
+- **L6** (2026-12-18, user, verbatim) "hay un problema q estoy viendo y es q tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft". Asked what to do with the technical view; answer: "Dirección aparte". T8: `initialView` reads the address (`#tecnico`), a `hashchange` switches views, the stored choice is gone, both buttons removed.
+- **Next:** ask about the phone-flow screens the design does not show (Tus datos, Horario, Voz habitual, PRE/POST tests), then T3 (Preparación). Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).
