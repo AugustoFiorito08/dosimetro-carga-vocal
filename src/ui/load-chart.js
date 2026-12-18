@@ -67,9 +67,10 @@ export function minimalAxisTop(maxH, beta) {
  * @param {HTMLCanvasElement} canvas
  * @param {{ beta: number, windowSeconds?: number, capacity?: number, minimal?: boolean }} options
  * `minimal`: the design's chart (Medición): zones and curve only, no axis numbers or category tape;
- * the page puts «hace 2 min» and «ahora» under it.
+ * the page puts «hace 2 min» and «ahora» under it. `fit`: the whole series, from its first point to
+ * its last (the Resumen's «Carga durante la sesión»), instead of the last `windowSeconds`.
  */
-export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384, minimal = false } = {}) {
+export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384, minimal = false, fit = false } = {}) {
   const ctx = canvas.getContext('2d');
   const times = new Float64Array(capacity);
   const values = new Float64Array(capacity);
@@ -139,13 +140,14 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
 
     const tEnd = size ? times[at(size - 1)] : 0;
     // Minimal: «ahora» is always the right edge (the page labels it), even in the first two minutes.
-    const tStart = minimal ? tEnd - windowSeconds : Math.max(0, tEnd - windowSeconds);
+    const tStart = fit ? (size ? times[at(0)] : 0) : minimal ? tEnd - windowSeconds : Math.max(0, tEnd - windowSeconds);
+    const span = fit ? Math.max(1, tEnd - tStart) : windowSeconds;
     let first = 0;
     while (first < size && times[at(first)] < tStart) first++;
     let maxH = 0;
     for (let i = first; i < size; i++) maxH = Math.max(maxH, values[at(i)]);
     const top = minimal ? minimalAxisTop(maxH, currentBeta) : axisTop(maxH, currentBeta);
-    const x = (t) => pad.left + ((t - tStart) / windowSeconds) * w;
+    const x = (t) => pad.left + ((t - tStart) / span) * w;
     const y = (v) => pad.top + h - (v / top) * h;
 
     // Provisional zones: warm bands, a dashed line on each boundary and the zone name

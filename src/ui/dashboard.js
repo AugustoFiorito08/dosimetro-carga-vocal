@@ -947,7 +947,7 @@ function finishSession() {
   manager.keepAwake(false);
   autosave?.stop();
   autosave?.checkpoint(); // kept until the manual save replaces it or the session is discarded
-  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas. Completá el cierre y guardá la jornada.`);
+  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas.`); // the closing tests are hidden for now (S11)
   selectTab(tabIndex('close')); // POST, the PRE-POST change and saving
 }
 el.finish.addEventListener('click', finishSession);
@@ -958,7 +958,8 @@ if (!supportsGzip()) {
   gzipOption.parentElement.title = 'Este navegador no puede comprimir: se exporta el .csv sin comprimir.';
 }
 let exporting = false;
-el.export.addEventListener('click', async () => {
+/** Downloads the session's frames as CSV (one row per frame), compressed when the option is on. */
+async function exportCsv() {
   const chunks = manager.session?.exportCsvChunks(); // pieces of ~10 000 rows, never one huge string
   if (!chunks) return say('No hay tramas registradas para exportar.', 'error');
   const fileName = csvFileName(sessionStartedAt ?? new Date());
@@ -972,7 +973,8 @@ el.export.addEventListener('click', async () => {
   } finally {
     exporting = false;
   }
-});
+}
+el.export.addEventListener('click', exportCsv);
 
 // ---------- render loop ----------
 function renderControls(session) {
@@ -1188,7 +1190,7 @@ teacher = createTeacherApp({
   },
   actions: {
     connectMicrophone, calibrateAmbient, enrollSpeaker, checkProfile, takeReference, startSession,
-    pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause,
+    pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause, exportCsv,
   },
   getSession: () => manager.session,
   getMicrophone: () => microphoneLabel,

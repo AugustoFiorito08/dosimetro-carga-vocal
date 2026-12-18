@@ -486,12 +486,72 @@
         </section>
 
         <section class="t-screen" data-screen="summary" aria-labelledby="t-summary-title">
-          <h2 id="t-summary-title">Resumen de la jornada</h2>
-          <div class="t-summary" id="t-summary-cards"></div>
+          <h2 id="t-summary-title" class="visually-hidden">Resumen de la sesión</h2>
+          <div class="t-sum">
+            <article class="t-live-card t-sum-result" aria-labelledby="t-result-title">
+              <div class="t-card-head"><h3 id="t-result-title">Resultado de la sesión</h3><p class="t-zone-tag" data-sum="zone">—</p></div>
+              <p class="t-big"><span data-sum="duration">0:00</span> <small data-sum="durationUnit">min de medición</small></p>
+              <dl class="t-readings t-readings-3">
+                <div><dt>Fonación</dt><dd data-sum="phonation">—</dd></div>
+                <div><dt>H final</dt><dd data-sum="hFinal">—</dd></div>
+                <div><dt>Dosis principal</dt><dd data-sum="principalDose">—</dd></div>
+              </dl>
+            </article>
+            <article class="t-panel-card t-sum-chart" aria-labelledby="t-sum-chart-title">
+              <div class="t-card-head"><h3 id="t-sum-chart-title">Carga durante la sesión</h3><p class="t-card-note" data-sum="peak">Pico —</p></div>
+              <div class="t-chart"><canvas id="t-session-chart" role="img" aria-label="Carga reciente H durante toda la sesión, con las zonas provisionales"></canvas></div>
+              <p class="t-chart-axis" aria-hidden="true"><span>0:00</span><span data-sum="duration">0:00</span></p>
+              <p class="t-card-foot">Zonas provisionales: no son límites clínicos ni legales.<span class="t-sum-foot-pc"> Modelos y parámetros experimentales, sin validar.</span></p>
+            </article>
+            <ul class="t-panel-card t-sum-rows" aria-label="Detalle de la sesión">
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-usage-title">Uso de la voz</h3><p data-sum="usageLine">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-usage" aria-describedby="t-sum-usage-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-usage" hidden>
+                  <p class="t-big"><span data-usage-pct>—</span> <small>del tiempo con fonación atribuida</small></p>
+                  <div class="t-usage-bar" aria-hidden="true"><span data-usage-seg="fonacion_atribuida"></span><span data-usage-seg="voz_no_atribuida"></span><span data-usage-seg="ruido_descartado"></span><span data-usage-seg="silencio"></span></div>
+                  <ul class="t-usage-list"><li data-category="fonacion_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Fonación atribuida</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="voz_no_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Voz no atribuida</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="ruido_descartado"><span class="t-cat-dot" aria-hidden="true"></span><span>Ruido descartado</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="silencio"><span class="t-cat-dot" aria-hidden="true"></span><span>Silencio</span><span class="t-num" data-usage-time>0:00</span></li></ul>
+                  <p class="t-usage-total"><span>Tiempo sin fonación</span><span class="t-num" data-usage-nonphonation>0:00</span></p>
+                </div>
+              </li>
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-models-title">Los cinco modelos</h3><p data-sum="modelsLine">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-models" aria-describedby="t-sum-models-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-models" hidden>
+                  <p class="t-card-note" data-dose-units>unidades relativas</p>
+                  <ol class="t-dose-list" data-dose-list></ol>
+                  <p class="t-card-foot">La relación compara cada modelo con el modelo sin memoria.</p>
+                </div>
+              </li>
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-quality-title">Calidad de adquisición</h3><p data-sum="quality">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-quality" aria-describedby="t-sum-quality-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-quality" hidden>
+                  <dl class="t-sum-quality" data-sum-quality></dl>
+                </div>
+              </li>
+            </ul>
+            <p class="t-sum-note">Modelos y parámetros experimentales, sin validar.</p>
+          </div>
+          <div class="t-live-bar t-sum-bar">
+            <p class="t-sum-export" data-sum="exportNote">CSV con una fila por trama</p>
+            <button type="button" class="t-btn secondary" data-action="new-session">Nueva sesión</button>
+            <button type="button" class="t-btn" data-action="export-csv">Exportar CSV</button>
+          </div>
+          <!-- The previous summary (saved workday, sending to the study): hidden for now, not removed (S11). -->
+          <div class="t-legacy-summary" data-legacy-summary hidden>
+                    <div class="t-summary" id="t-summary-cards"></div>
           <article class="t-card t-wide"><div class="t-sync-head"><h3>Envío de datos</h3><span class="t-badge" id="t-summary-sync-badge" hidden></span></div><p class="t-compare" id="t-summary-sync" aria-live="polite">—</p></article>
           <div class="t-actions">
             <button type="button" class="t-btn" data-go="journal">Seguimiento de la recuperación</button>
             <button type="button" class="t-btn secondary" data-action="new-day">Empezar otra jornada</button>
+          </div>
           </div>
         </section>
 

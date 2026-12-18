@@ -241,3 +241,46 @@ export function liveSummary(load, analysis, level) {
     },
   };
 }
+
+/** Groups of three digits with a narrow space (design: «17 930 tramas»). */
+const grouped = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+
+/**
+ * Text of the Resumen of the design: the session's result, its peak load, the three detail rows
+ * (use of the voice, the five models, the acquisition quality) and the export note.
+ * @param {object} load the session's load at its end
+ * @param {{ peak: { t: number, h: number } | null,
+ *   acquisition: { frames: number, dropped: number, discontinuities: number, overruns: number } }} session
+ */
+export function sessionSummary(load, { peak, acquisition }) {
+  const live = liveSummary(load, undefined, undefined);
+  const m = load.metrics;
+  const principal = live.doses.items.find((d) => d.principal);
+  const time = (id) => live.usage.items.find((i) => i.id === id).time;
+  const lost = acquisition.dropped + acquisition.discontinuities;
+  return {
+    duration: live.clock,
+    durationUnit: m.totalTime >= 3600 ? 'h de medición' : 'min de medición',
+    zone: live.h.zone,
+    phonation: `${live.usage.pct} · ${clockText(m.phonationTime)}`,
+    hFinal: live.h.value,
+    principalDose: `${principal.value} · ${principal.ratio}`,
+    peak: peak ? `Pico ${peak.h.toFixed(1)} s · min ${clockText(peak.t)}` : 'Pico —',
+    usageLine: `Voz no atribuida ${time('voz_no_atribuida')} · ruido ${time('ruido_descartado')} · silencio ${time('silencio')}`,
+    modelsLine: 'Lineal, saturante, potencial y sin memoria',
+    quality: {
+      line: lost === 0
+        ? `Completa · ${grouped(acquisition.frames)} tramas, sin caídas`
+        : `Con caídas · ${grouped(acquisition.frames)} tramas, ${grouped(lost)} perdidas o cortadas`,
+      items: [
+        { label: 'Tramas registradas', value: grouped(acquisition.frames) },
+        { label: 'Tramas perdidas', value: grouped(acquisition.dropped) },
+        { label: 'Cortes del audio', value: grouped(acquisition.discontinuities) },
+        { label: 'Tramas procesadas tarde', value: grouped(acquisition.overruns) },
+      ],
+    },
+    usage: live.usage,
+    doses: live.doses,
+    exportNote: `CSV con una fila por trama · ${load.units === 'calibrated' ? 'presión calibrada' : 'unidades relativas, sin calibrar'}`,
+  };
+}

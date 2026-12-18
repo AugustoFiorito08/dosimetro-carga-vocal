@@ -1105,6 +1105,34 @@ body[data-view='teacher'] > .layout { display: none; }
 }
 .t-live-bar .t-btn { margin: 0; }
 
+/* ---------- Resumen (design pc-4 / celular-4) ---------- */
+.t-sum { display: grid; gap: var(--t-space-4); }
+.t-sum-result .t-big { margin-top: var(--t-space-2); }
+.t-readings-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.t-readings-3 dd { white-space: normal; } /* a long dose («5468.4 · 1.03×») wraps instead of leaving the card */
+.t-sum-result .t-card-head { flex-wrap: nowrap; }
+.t-sum-result .t-zone-tag { flex: none; }
+/* Phone (design celular-4): the title and the zone fit on one line. */
+.t-sum-result .t-card-head h3 { font-size: 16px; }
+.t-sum-result .t-zone-tag { padding: 3px 10px; font-size: 13px; }
+.t-sum-rows { margin: 0; padding: 4px 20px; list-style: none; display: block; }
+.t-sum-row + .t-sum-row { border-top: 1px solid var(--borde-sutil); }
+.t-sum-row-head { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3); padding: 16px 0; }
+.t-sum-row-head h3 { margin: 0; font-size: 18px; font-weight: 500; color: var(--t-ink); text-transform: none; letter-spacing: 0; }
+.t-sum-row-head p { margin: 4px 0 0; font-size: 15px; color: var(--t-ink-soft); }
+.t-link {
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer;
+  font: 500 17px var(--font-sans); color: var(--accion-primaria); border-radius: var(--radio-md);
+}
+.t-link:hover { text-decoration: underline; }
+.t-sum-detail { display: grid; gap: var(--t-space-3); padding: 0 0 20px; }
+.t-sum-quality { margin: 0; display: grid; gap: 10px; }
+.t-sum-quality div { display: flex; justify-content: space-between; gap: var(--t-space-3); font-size: 16px; color: var(--t-ink); }
+.t-sum-quality dd { margin: 0; }
+.t-sum-foot-pc { display: none; }
+.t-sum-note { margin: 0; text-align: center; font-size: 14px; color: var(--t-ink-soft); }
+.t-sum-bar .t-sum-export { grid-column: 1 / -1; order: 1; margin: 0; text-align: center; font-size: 14px; color: var(--t-ink-soft); }
+
 /* Countdown ring (design: «anillo de progreso»). */
 .t-ring { display: grid; place-items: center; justify-self: center; width: 156px; height: 156px; margin: var(--t-space-2) 0; }
 .t-ring[hidden] { display: none; }
@@ -1147,7 +1175,19 @@ body[data-view='teacher'] > .layout { display: none; }
   .t-flow-track li:is([data-state='done'], [data-state='current'])::after { background: var(--texto-inverso); }
   .t-main { width: 100%; max-width: 520px; margin: 0 auto; }
   /* Preparación and Enrolamiento on a computer: the steps side by side, the active one wider (design pc-1, pc-2). */
-  .t-main:has(.t-stage:not([hidden])), .t-main:has([data-screen='live']:not([hidden])) { max-width: 1120px; padding-top: 40px; }
+  .t-main:has(.t-stage:not([hidden])), .t-main:has([data-screen='live']:not([hidden])),
+  .t-main:has([data-screen='summary']:not([hidden])) { max-width: 1120px; padding-top: 40px; }
+  /* Resumen on a computer: the result and the detail rows side by side, the whole-session load below. */
+  .t-sum { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .t-sum-result { grid-column: 1; grid-row: 1; align-self: stretch; }
+  .t-sum-rows { grid-column: 2; grid-row: 1; align-self: stretch; padding: 4px 24px; }
+  .t-sum-chart { grid-column: 1 / -1; grid-row: 2; }
+  .t-sum-result .t-card-head h3 { font-size: 18px; }
+  .t-sum-result .t-zone-tag { padding: 4px 12px; font-size: 14px; }
+  .t-sum-chart .t-chart canvas { height: 230px; }
+  .t-sum-note { display: none; }
+  .t-sum-foot-pc { display: inline; }
+  .t-sum-bar .t-sum-export { order: 0; flex: 1; text-align: left; align-self: center; }
   /* Medición on a computer: live card and recent load on the left, use of the voice and doses on the right. */
   .t-live { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .t-live-main, .t-live-side { gap: 24px; }

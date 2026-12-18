@@ -11,7 +11,9 @@ import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
 import { createWaveBuffer, waveHeights } from './waveform.js';
-import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
+import { createCurveBuffer } from './session-curve.js';
+import { createLoadChart } from '../load-chart.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -102,6 +104,9 @@ export function createTeacherApp(deps) {
   };
   const placeholders = new Map();
   const wave = createWaveBuffer(); // levels of the test phrase and of the measurement, for [data-wave]
+  const curve = createCurveBuffer(); // H of the whole measurement, for the Resumen's chart and peak
+  let curveDrawn = '';
+  let sessionChart = null; // created when the Resumen is first shown, so it measures a visible canvas
   let waveDrawn = '';
   let toastTimer = null;
 
@@ -436,7 +441,14 @@ export function createTeacherApp(deps) {
       ui.lastVoicedAt = null;
       ui.windows = [];
       wave.clear();
-      return actions.startSession();
+      const before = deps.getSession()?.stats; // the Resumen counts only this measurement's frames
+      const started = await actions.startSession();
+      if (started) {
+        curve.clear();
+        curveDrawn = '';
+        ui.statsAtStart = before ?? null;
+      }
+      return started;
     }, 'La jornada empezó. Dejá el celular con la pantalla encendida.'),
     // Pauses marked live (odd/tasks/pantallas-voz-laboral.md, S4-S5): they only mark the pause, the
     // measurement goes on. «Continuar la medición» is for a capture paused by the phone itself.
@@ -468,6 +480,17 @@ export function createTeacherApp(deps) {
       }, 'Jornada guardada.');
     },
     'new-day': () => globalThis.location.reload(),
+    // Resumen of the design: «Nueva sesión» measures again with the same profile and reading (the
+    // session asks first, since this one is not saved); «Exportar CSV» downloads its frames.
+    'new-session': () => handlers.start(),
+    'export-csv': () => actions.exportCsv(),
+    // «Ver» of a Resumen row: opens or closes its detail in place.
+    'sum-detail': (button) => {
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      setText(button, open ? 'Ocultar' : 'Ver');
+      $(button.getAttribute('aria-controls')).hidden = !open;
+    },
   };
   root.addEventListener('click', (event) => {
     const target = event.target.closest('button');
@@ -757,6 +780,67 @@ export function createTeacherApp(deps) {
   }
 
   /** Medición of the design: live card, recent load, use of the voice and doses (S13). */
+  /** «Uso de la voz»: share, bar, the four categories and the time without phonation (Medición, Resumen). */
+  function fillUsage(scope, usage) {
+    setText(scope.querySelector('[data-usage-pct]'), usage.pct);
+    for (const item of usage.items) {
+      scope.querySelector(`[data-usage-seg="${item.id}"]`).style.flexGrow = String(item.share);
+      setText(scope.querySelector(`.t-usage-list [data-category="${item.id}"] [data-usage-time]`), item.time);
+    }
+    setText(scope.querySelector('[data-usage-nonphonation]'), usage.nonPhonation);
+  }
+
+  /** The dose of each model, the principal first, with its ratio to the memoryless one (Medición, Resumen). */
+  function fillDoses(scope, doses) {
+    setText(scope.querySelector('[data-dose-units]'), doses.units);
+    const list = scope.querySelector('[data-dose-list]');
+    if (list.children.length !== doses.items.length) {
+      list.innerHTML = doses.items.map(() => '<li><p class="t-dose-row"><span data-dose-name></span><span class="t-num" data-dose-value></span></p><span class="t-dose-bar" aria-hidden="true"><span></span></span></li>').join('');
+    }
+    doses.items.forEach((d, i) => {
+      const li = list.children[i];
+      li.dataset.principal = String(d.principal);
+      setText(li.querySelector('[data-dose-name]'), d.principal ? `${d.label} · principal` : d.label);
+      setText(li.querySelector('[data-dose-value]'), `${d.value} · ${d.ratio}`);
+      li.querySelector('.t-dose-bar span').style.width = `${(100 * d.share).toFixed(1)}%`;
+    });
+  }
+
+  /** Resumen of the design (S14): the result, the load of the whole session and the three detail rows. */
+  function renderSessionSummary(session) {
+    const load = session.load;
+    if (!load) return;
+    const now = session.stats;
+    const before = ui.statsAtStart ?? { droppedFrames: 0, discontinuities: 0, overruns: 0 };
+    const s = sessionSummary(load, {
+      peak: curve.peak(),
+      acquisition: {
+        frames: session.recordCount,
+        dropped: Math.max(0, now.droppedFrames - before.droppedFrames),
+        discontinuities: Math.max(0, now.discontinuities - before.discontinuities),
+        overruns: Math.max(0, now.overruns - before.overruns),
+      },
+    });
+    const scope = screens.summary;
+    for (const node of scope.querySelectorAll('[data-sum]')) {
+      const value = node.dataset.sum === 'quality' ? s.quality.line : s[node.dataset.sum];
+      if (typeof value === 'string') setText(node, value);
+    }
+    fillUsage(scope, s.usage);
+    fillDoses(scope, s.doses);
+    const quality = scope.querySelector('[data-sum-quality]');
+    const qualityHtml = s.quality.items.map((i) => `<div><dt>${i.label}</dt><dd class="t-num">${i.value}</dd></div>`).join('');
+    if (quality.innerHTML !== qualityHtml) quality.innerHTML = qualityHtml;
+    const points = curve.points();
+    const key = `${points.length}:${points.at(-1)?.t}`;
+    if (key === curveDrawn) return;
+    curveDrawn = key;
+    sessionChart ??= createLoadChart($('t-session-chart'), { beta: load.params.beta, minimal: true, fit: true });
+    sessionChart.reset({ beta: load.params.beta });
+    for (const p of points) sessionChart.push(p.t, p.h);
+    sessionChart.start();
+  }
+
   function renderMeasurement(session, load, a, paused) {
     const calibrated = load.units === 'calibrated';
     const level = calibrated
@@ -772,24 +856,8 @@ export function createTeacherApp(deps) {
     setText(q('[data-live-h]'), s.h.value);
     setText(q('[data-live-h-possible]'), s.h.possible);
     setText(q('[data-live-zone]'), s.h.zone);
-    setText(q('[data-usage-pct]'), s.usage.pct);
-    for (const item of s.usage.items) {
-      q(`[data-usage-seg="${item.id}"]`).style.flexGrow = String(item.share);
-      setText(q(`.t-usage-list [data-category="${item.id}"] [data-usage-time]`), item.time);
-    }
-    setText(q('[data-usage-nonphonation]'), s.usage.nonPhonation);
-    setText(q('[data-dose-units]'), s.doses.units);
-    const list = q('[data-dose-list]');
-    if (list.children.length !== s.doses.items.length) {
-      list.innerHTML = s.doses.items.map(() => '<li><p class="t-dose-row"><span data-dose-name></span><span class="t-num" data-dose-value></span></p><span class="t-dose-bar" aria-hidden="true"><span></span></span></li>').join('');
-    }
-    s.doses.items.forEach((d, i) => {
-      const li = list.children[i];
-      li.dataset.principal = String(d.principal);
-      setText(li.querySelector('[data-dose-name]'), d.principal ? `${d.label} · principal` : d.label);
-      setText(li.querySelector('[data-dose-value]'), `${d.value} · ${d.ratio}`);
-      li.querySelector('.t-dose-bar span').style.width = `${(100 * d.share).toFixed(1)}%`;
-    });
+    fillUsage(screens.live, s.usage);
+    fillDoses(screens.live, s.doses);
     setText(q('[data-action="live-pause"]'), paused ? 'Continuar' : 'Pausar');
     q('[data-action="live-pause"]').disabled = ui.busy;
   }
@@ -917,6 +985,12 @@ export function createTeacherApp(deps) {
    * The waveform follows the voice on every animation frame: it takes the frames of the test phrase
    * and of the measurement, and stays as it was when they end (the test phrase's voice).
    */
+  /** The load of the whole session, for the Resumen: one point per second of measured time. */
+  function trackCurve(session) {
+    const load = session?.load;
+    if (load && session.mode === MODES.MEASURING) curve.push(load.metrics.totalTime, load.h);
+  }
+
   function drawWave(session) {
     const a = session?.latest?.analysis;
     if (a && (session.mode === MODES.CHECKING || session.mode === MODES.MEASURING)) wave.push(a.timestamp, a.levelDb);
@@ -938,6 +1012,7 @@ export function createTeacherApp(deps) {
   function render(force = false) {
     if (ui.view !== 'teacher') return;
     drawWave(deps.getSession());
+    trackCurve(deps.getSession());
     const now = performance.now();
     if (!force && now - ui.lastRender < RENDER_EVERY_MS) return;
     ui.lastRender = now;
@@ -970,6 +1045,7 @@ export function createTeacherApp(deps) {
     if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
+    if (screen === 'summary' && session) renderSessionSummary(session);
     if (screen === 'pre' || screen === 'post') renderRemaining(screen);
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);
   }
