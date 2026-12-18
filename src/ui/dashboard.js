@@ -1237,6 +1237,7 @@ $('schedule-panel').addEventListener('toggle', () => { if ($('schedule-panel').o
 function setTechnicalField(id, value) {
   if ($(id).value === value) return;
   $(id).value = value;
+  $(id).dispatchEvent(new Event('input')); // another person: her own baseline readings
   $(id).dispatchEvent(new Event('change'));
   $(id).dispatchEvent(new Event('mirror-refresh'));
 }
@@ -1254,9 +1255,11 @@ const account = createAccountPanel({
     if (auth.configured && !auth.hasSession()) gate.open();
     else gate.close();
     // The person is her account (odd/tasks/cuenta-email.md, S2): her code and, if she has one, her school.
-    if (access?.teacher) {
-      setTechnicalField('jr-participant', access.teacher.participantId);
-      setTechnicalField('jr-school', access.teacher.schoolId ?? '');
+    // Another role, or a session that ended on its own, keeps no code of a previous person; offline
+    // with a kept session (access unknown) the code stays.
+    if (access || !auth.hasSession()) {
+      setTechnicalField('jr-participant', access?.teacher?.participantId ?? '');
+      setTechnicalField('jr-school', access?.teacher?.schoolId ?? '');
     }
     applyAccess(access);
     boards.refresh();

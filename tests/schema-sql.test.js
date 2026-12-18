@@ -452,6 +452,13 @@ describe('self sign-up: a worker without institution (supabase/schema.sql)', () 
     await assert.rejects(as(db, SELF, (tx) => submit(tx, workday('S2', me, 'E1'))), code('PT403'), 'a school she does not have');
   });
 
+  it('only a signed-in account may run it, with an empty search path', async () => {
+    const [f] = await rows(db, `select has_function_privilege('anon', 'public.join_as_worker()', 'execute') as anon,
+      has_function_privilege('authenticated', 'public.join_as_worker()', 'execute') as authenticated,
+      proconfig from pg_proc where proname = 'join_as_worker'`);
+    assert.deepEqual([f.anon, f.authenticated, f.proconfig], [false, true, ['search_path=""']]);
+  });
+
   it('nobody signed out joins, and a person with another role does not become a worker', async () => {
     await assert.rejects(as(db, null, join), code('42501'));
     await assert.rejects(as(db, USERS.dir, join), code('PT403'));
