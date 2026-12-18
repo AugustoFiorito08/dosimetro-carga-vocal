@@ -1,0 +1,18 @@
+{
+  "id": "/public/index.html",
+  "name": "Dosímetro de carga vocal",
+  "short_name": "Dosímetro",
+  "description": "Mide la carga vocal durante la jornada: uso de la voz, carga reciente y dosis acumulada.",
+  "lang": "es-AR",
+  "dir": "ltr",
+  "start_url": "/public/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f2ee",
+  "theme_color": "#0c5a57",
+  "icons": [
+    { "src": "/public/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/public/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/public/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
