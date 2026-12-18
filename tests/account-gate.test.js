@@ -30,6 +30,8 @@ describe('account screens: checks before the server', () => {
     assert.equal(gateError('exists'), 'Ya hay una cuenta con ese correo. Ingresá o recuperá tu contraseña.');
     assert.equal(gateError('invalid_code'), 'El código no es correcto o venció. Revisalo o pedí otro.');
     assert.equal(gateError('network'), 'Sin conexión. Probá de nuevo cuando haya internet.');
+    // The server answered with an error (for example, the email could not be sent): it did respond.
+    assert.equal(gateError('server'), 'Hubo un problema en el servidor. Probá de nuevo en unos minutos.');
     assert.equal(gateError('algo raro'), 'No se pudo completar. Probá de nuevo en unos minutos.');
   });
 });

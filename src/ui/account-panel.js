@@ -9,7 +9,7 @@ const LINK_ERRORS = {
   not_allowed: 'Ese correo no tiene una cuenta en el estudio. Pedile al equipo que te dé de alta.',
   rate_limited: 'Se pidieron muchos enlaces seguidos. Esperá unos minutos y volvé a intentar.',
   network: 'Sin conexión. Probá de nuevo cuando haya internet.',
-  server: 'El servidor no respondió. Probá de nuevo en unos minutos.',
+  server: 'Hubo un problema en el servidor. Probá de nuevo en unos minutos.',
 };
 
 /**

@@ -18,7 +18,7 @@ const ERRORS = Object.freeze({
   not_allowed: 'No se pudo completar con ese correo. Probá de nuevo más tarde.',
   rate_limited: 'Hubo muchos intentos seguidos. Esperá unos minutos y probá de nuevo.',
   network: 'Sin conexión. Probá de nuevo cuando haya internet.',
-  server: 'El servidor no respondió. Probá de nuevo en unos minutos.',
+  server: 'Hubo un problema en el servidor. Probá de nuevo en unos minutos.',
 });
 
 /** The message for an AuthError code. */
