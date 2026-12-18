@@ -416,3 +416,46 @@ describe('study lead and account registration (supabase/schema.sql)', () => {
     assert.equal((await asService((tx) => rows(tx, `select public.user_id_by_email('nadie@x.com') as id`)))[0].id, null);
   });
 });
+
+// Self sign-up (odd/tasks/cuenta-email.md, T1, S2-S4): a person creates her own account with email
+// and password; once signed in she joins as a worker with a random pseudonymous code and no school.
+describe('self sign-up: a worker without institution (supabase/schema.sql)', () => {
+  let db;
+  const SELF = '00000000-0000-4000-8000-0000000000c1';
+  const OTHER = '00000000-0000-4000-8000-0000000000c2';
+  const join = (tx) => tx.query('select public.join_as_worker() as code').then((r) => r.rows[0].code);
+
+  before(async () => {
+    db = await createDatabase();
+    await db.exec(`insert into auth.users (id, email) values ('${SELF}', 'ana@correo.com'), ('${OTHER}', 'bruno@correo.com');`);
+  });
+
+  it('a new account joins as a worker with its own random code and no school; joining again keeps it', async () => {
+    const first = await as(db, SELF, join);
+    assert.match(first, /^U-[0-9A-F]{24}$/);
+    assert.deepEqual(await as(db, SELF, (tx) => rows(tx, 'select role, school_id, participant_id from public.members')),
+      [{ role: 'teacher', school_id: null, participant_id: first }]);
+    assert.deepEqual(await rows(db, `select school_id from public.participants where participant_id = $1`, [first]), [{ school_id: null }]);
+    assert.equal(await as(db, SELF, join), first);
+    const other = await as(db, OTHER, join);
+    assert.notEqual(other, first);
+  });
+
+  it('she uploads her workday without a school once she consents, and cannot claim one', async () => {
+    const me = await as(db, SELF, join);
+    await as(db, SELF, (tx) => tx.query(`insert into public.consents (participant_id, version) values ($1, 'vd-consent-datos-v4')`, [me]));
+    const w = workday('S1', me, undefined);
+    delete w.workday.schoolId;
+    await as(db, SELF, (tx) => submit(tx, w));
+    assert.deepEqual(await as(db, SELF, (tx) => rows(tx, 'select participant_id, school_id from public.workdays')),
+      [{ participant_id: me, school_id: null }]);
+    await assert.rejects(as(db, SELF, (tx) => submit(tx, workday('S2', me, 'E1'))), code('PT403'), 'a school she does not have');
+  });
+
+  it('nobody signed out joins, and a person with another role does not become a worker', async () => {
+    await assert.rejects(as(db, null, join), code('42501'));
+    await assert.rejects(as(db, USERS.dir, join), code('PT403'));
+    await assert.rejects(as(db, USERS.an1, join), code('PT403'));
+    assert.equal(await as(db, USERS.t1, join), 'P1', 'a worker registered by the lead keeps her code');
+  });
+});

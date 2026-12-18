@@ -7,7 +7,7 @@
 --   voice tests (their audio is deleted on the phone, so they cannot be recomputed). It never
 --   keeps audio, the speaker template, I_k, H_k, doses or any other load computed from frames:
 --   every board computes them on read.
--- - Every person signs in with Supabase Auth (email link) and has a role in public.members:
+-- - Every person signs in with Supabase Auth (email link or password) and has a role in public.members:
 --   teacher (one participant code), director (one school) or analyst (one school, or every
 --   school when school_id is null). Row Level Security enforces what each role reads:
 --     teacher  -> her own workdays and everything under them;
@@ -15,8 +15,9 @@
 --     analyst  -> every workday of her schools.
 -- - Teachers write through public.submit_workday and public.submit_frames (security definer,
 --   validated, idempotent by sync key), and directly into recovery_points and consents (RLS).
--- - Accounts, roles, schools and participant codes are created by the study lead from the
---   Supabase console (service role). Nobody else can create or change them.
+-- - Accounts, roles, schools and participant codes are created by the study lead (console or the
+--   Edge Function `altas`), except a worker's own account: she signs up with email and password and
+--   joins through public.join_as_worker, with a random code and no school. Nobody else can change them.
 -- - New names (workdays, frames, submit_*) do not clash with the 0.9.0 objects
 --   (workday_sync, workday_frames, upsert_workdays, upload_workday_frames, analysts,
 --   upload_tokens), so both run side by side until the app switches; supabase/drop_v1.sql then
@@ -44,9 +45,10 @@ create table if not exists public.schools (
 -- A participant code is unique in the whole study, so a withdrawal deletes exactly one person.
 create table if not exists public.participants (
   participant_id text primary key check (participant_id ~ '^[A-Za-z0-9._-]{1,32}$'),
-  school_id      text not null references public.schools (school_id),
+  school_id      text references public.schools (school_id), -- null: a self-registered worker (odd/tasks/cuenta-email.md, S4)
   created_at     timestamptz not null default now()
 );
+alter table public.participants alter column school_id drop not null;
 
 create table if not exists public.members (
   id             bigint generated always as identity primary key,
@@ -56,7 +58,7 @@ create table if not exists public.members (
   participant_id text references public.participants (participant_id),
   created_at     timestamptz not null default now(),
   constraint members_role_scope check (
-    (role = 'teacher' and participant_id is not null and school_id is not null)
+    (role = 'teacher' and participant_id is not null)
     or (role = 'director' and participant_id is null and school_id is not null)
     or (role = 'analyst' and participant_id is null)
     or (role = 'lead' and participant_id is null and school_id is null)
@@ -69,7 +71,7 @@ alter table public.members drop constraint if exists members_role_check;
 alter table public.members add constraint members_role_check check (role in ('teacher', 'director', 'analyst', 'lead'));
 alter table public.members drop constraint if exists members_role_scope;
 alter table public.members add constraint members_role_scope check (
-  (role = 'teacher' and participant_id is not null and school_id is not null)
+  (role = 'teacher' and participant_id is not null)
   or (role = 'director' and participant_id is null and school_id is not null)
   or (role = 'analyst' and participant_id is null)
   or (role = 'lead' and participant_id is null and school_id is null));
@@ -94,7 +96,7 @@ create table if not exists public.workdays (
   sync_key          text primary key check (char_length(sync_key) between 1 and 128),
   workday_id        text not null check (char_length(workday_id) between 1 and 128),
   participant_id    text not null references public.participants (participant_id) on delete cascade,
-  school_id         text not null references public.schools (school_id),
+  school_id         text references public.schools (school_id), -- null for a worker without institution
   classroom         text not null constraint workdays_classroom_check check (char_length(classroom) <= 32 and classroom ~ '^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+( [A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ._-]+)*$'),
   work_date         date not null,
   started_at        timestamptz not null,
@@ -108,6 +110,7 @@ create table if not exists public.workdays (
   received_at       timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
+alter table public.workdays alter column school_id drop not null;
 -- Summary of the stable own-voice reference the doses used (odd/tasks/linea-base-a0.md, T3);
 -- added after the first release, so existing projects get it here.
 alter table public.workdays add column if not exists own_voice_baseline jsonb
@@ -1010,6 +1013,43 @@ end;
 $$;
 revoke all on function public.lead_register(uuid, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.lead_register(uuid, text, text, text, text) to service_role;
+
+-- Self sign-up (odd/tasks/cuenta-email.md, S2-S4): a person creates her own account with email and
+-- password (Supabase Auth) and, once signed in, the app calls this to join as a worker. She gets a
+-- random pseudonymous code and no school; calling it again returns the same code. An account that
+-- already has another role (director, analyst, lead) does not become a worker.
+create or replace function public.join_as_worker()
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  code text;
+begin
+  if me is null then
+    raise exception 'sign in first' using errcode = '42501';
+  end if;
+  select m.participant_id into code from public.members m where m.user_id = me and m.role = 'teacher';
+  if code is not null then
+    return code;
+  end if;
+  if exists (select 1 from public.members m where m.user_id = me) then
+    raise exception 'this account already has another role' using errcode = 'PT403';
+  end if;
+  code := 'U-' || upper(encode(extensions.gen_random_bytes(12), 'hex'));
+  begin
+    insert into public.participants (participant_id) values (code);
+    insert into public.members (user_id, role, participant_id) values (me, 'teacher', code);
+  exception when unique_violation then -- a second call raced this one: hers won
+    select m.participant_id into code from public.members m where m.user_id = me and m.role = 'teacher';
+  end;
+  return code;
+end;
+$$;
+revoke all on function public.join_as_worker() from public, anon;
+grant execute on function public.join_as_worker() to authenticated;
 
 -- The account of an email already registered in Auth (an invitation to it is refused), or null.
 create or replace function public.user_id_by_email(p_email text)
