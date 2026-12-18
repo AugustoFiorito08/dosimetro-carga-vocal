@@ -3,13 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <title>Dosímetro de Carga Vocal v0.9.0</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
+        <svg class="logo" viewBox="0 0 96 96" aria-hidden="true" focusable="false">
+          <circle class="logo-track" cx="48" cy="48" r="45" />
+          <path class="logo-arc" d="M48 3A45 45 0 1 1 3 48" />
+          <g class="logo-bars">
+            <rect x="28" y="42" width="4" height="12" rx="2" />
+            <rect x="37" y="35" width="4" height="26" rx="2" />
+            <rect x="46" y="29" width="4" height="38" rx="2" />
+            <rect x="55" y="37" width="4" height="22" rx="2" />
+            <rect x="64" y="41" width="4" height="14" rx="2" />
+          </g>
+        </svg>
         <h1>Dosímetro de carga vocal</h1>
         <span class="version">v0.9.0 · experimental</span>
       </div>
@@ -20,7 +32,6 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn" id="account-btn" aria-haspopup="dialog">Entrar</button>
-        <button type="button" class="btn" id="to-teacher">Celular</button>
       </div>
     </header>
 
@@ -44,14 +55,40 @@
 
     <!-- Teacher view (odd/tasks/vista-docente-movil.md): a guided phone flow over the same session. -->
     <div class="teacher" id="teacher-app" hidden>
-      <header class="t-top">
-        <div>
-          <p class="t-brand">VocalDose</p>
-          <p class="t-sub" id="t-sub">Dosimetría vocal</p>
+      <!-- Brand band of the design: logo, session state and the four stages, as one teal block. -->
+      <header class="t-band">
+        <div class="t-band-utility">
+          <button type="button" class="t-band-link" id="t-account-btn" aria-haspopup="dialog">Entrar</button>
         </div>
-        <div class="t-top-actions">
-          <button type="button" class="t-link" id="t-account-btn" aria-haspopup="dialog">Entrar</button>
-          <button type="button" class="t-link" id="to-technical">Computadora</button>
+        <div class="t-band-top">
+          <svg class="logo t-logo" viewBox="0 0 96 96" aria-hidden="true" focusable="false">
+            <circle class="logo-track" cx="48" cy="48" r="45" />
+            <path class="logo-arc" d="M48 3A45 45 0 1 1 3 48" />
+            <g class="logo-bars">
+              <rect x="28" y="42" width="4" height="12" rx="2" />
+              <rect x="37" y="35" width="4" height="26" rx="2" />
+              <rect x="46" y="29" width="4" height="38" rx="2" />
+              <rect x="55" y="37" width="4" height="22" rx="2" />
+              <rect x="64" y="41" width="4" height="14" rx="2" />
+            </g>
+          </svg>
+          <div class="t-band-title">
+            <p class="t-brand">Dosímetro de carga vocal</p>
+            <p class="t-sub">v0.9.0 · experimental</p>
+          </div>
+          <p class="t-state" id="t-state" data-tone="idle" role="status" aria-live="polite"><span class="t-state-dot" aria-hidden="true"></span><span id="t-state-text">Sin sesión</span></p>
+        </div>
+        <div class="t-flow" id="t-flow">
+          <div class="t-flow-head">
+            <p class="t-flow-count" id="t-flow-count">Paso 1 de 4</p>
+            <p class="t-flow-next" id="t-flow-next">Sigue: Enrolamiento</p>
+          </div>
+          <ol class="t-flow-track" aria-label="Etapas">
+            <li data-stage="1">1 · Preparación</li>
+            <li data-stage="2">2 · Enrolamiento</li>
+            <li data-stage="3">3 · Medición</li>
+            <li data-stage="4">4 · Resumen</li>
+          </ol>
         </div>
       </header>
       <p class="t-offline" id="t-offline" role="status" hidden>Sin conexión a internet. La medición sigue igual: no necesita internet.</p>
@@ -59,14 +96,22 @@
 
       <main class="t-main">
         <div class="t-stepper" id="t-stepper" hidden>
-          <div class="t-stepper-head">
-            <p class="t-stepper-count" id="t-step-count" aria-live="polite"></p>
-            <button type="button" class="t-back" data-action="back" hidden>Volver</button>
-          </div>
-          <div class="t-stepper-track" id="t-step-track" role="progressbar" aria-label="Avance de la preparación" aria-valuemin="0" aria-valuemax="7"><div class="t-stepper-bar" id="t-step-bar"></div></div>
+          <button type="button" class="t-back" data-action="back" hidden>Volver</button>
         </div>
 
+        <!-- Preparación (design): the steps of the stage on one screen, the active one as the main card. -->
+        <div class="t-stage" id="t-stage-prep" hidden>
+          <div class="t-stage-head">
+            <h2 class="t-stage-title">Preparación</h2>
+            <p class="t-stage-lead">Pasos rápidos antes de grabar tu voz.</p>
+          </div>
+          <div class="t-stage-cards">
         <section class="t-screen t-panel" data-screen="codes" aria-labelledby="t-codes-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Tus datos</p><p class="t-row-sub" data-row-sub></p></div>
+            <button type="button" class="t-row-action" data-action="back" data-row-change hidden>Cambiar</button>
+          </div>
           <div class="t-head">
             <h2 id="t-codes-title">Tus datos</h2>
             <p class="t-purpose" data-purpose></p>
@@ -100,6 +145,10 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="plan" aria-labelledby="t-plan-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Horario</p><p class="t-row-sub" data-row-sub></p></div>
+          </div>
           <div class="t-head">
             <h2 id="t-plan-title">Tu horario de hoy</h2>
             <p class="t-purpose" data-purpose></p>
@@ -110,6 +159,11 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="microphone" aria-labelledby="t-mic-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Micrófono</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Ubicalo cerca de la boca y mantenelo siempre a la misma distancia.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-mic-title">Micrófono</h2>
             <p class="t-purpose" data-purpose></p>
@@ -125,16 +179,56 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="ambient" aria-labelledby="t-ambient-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Silencio ambiente</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Quedate en silencio 5 segundos, sin hablar ni mover el micrófono.</p>
+          </div>
           <div class="t-head">
-            <h2 id="t-ambient-title">Silencio del ambiente</h2>
+            <h2 id="t-ambient-title">Silencio ambiente</h2>
             <p class="t-purpose" data-purpose></p>
           </div>
-          <p class="t-lead">Quedate en silencio 5 segundos, sin hablar ni mover el micrófono. Sirve para que la app distinga tu voz del ruido de fondo.</p>
-          <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
+          <p class="t-lead" data-ring-intro>Quedate en silencio 5 segundos, sin hablar ni mover el micrófono. Sirve para que la app distinga tu voz del ruido de fondo.</p>
+          <!-- Countdown ring of the design: the arc fills as the 5 s go by. -->
+          <div class="t-ring" data-ring hidden>
+            <svg class="t-ring-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <circle class="t-ring-track" cx="60" cy="60" r="54" />
+              <circle class="t-ring-arc" cx="60" cy="60" r="54" pathLength="100" data-ring-arc />
+            </svg>
+            <p class="t-ring-value" role="timer" aria-live="off"><span data-ring-value>5</span><small data-ring-unit>segundos</small></p>
+          </div>
+          <p class="t-ring-hint" data-ring-hint hidden>Quedate en silencio un momento</p>
           <button type="button" class="t-btn t-cta" data-action="ambient">Medir el silencio (5 s)</button>
+          <button type="button" class="t-text-btn" data-action="cancel-task" hidden>Cancelar</button>
         </section>
+          <!-- Optional calibration (design): shown as a row; its «Configurar» waits for a decision (S8). -->
+          <section class="t-screen t-panel" data-stage-extra="calibration" data-card="row" aria-label="Calibración">
+            <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Calibración · opcional</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Sin calibrar, los valores son relativos. Con un calibrador acústico podés obtener dB SPL.</p>
+          </div>
+          </section>
+          </div>
+          <div class="t-stage-foot">
+            <button type="button" class="t-btn" data-action="prep-continue" disabled>Continuar</button>
+          </div>
+        </div>
 
+        <!-- Enrolamiento (design): voice sample, «Probá tu perfil» and the usual-voice reading on one screen. -->
+        <div class="t-stage" id="t-stage-enrol" hidden>
+          <div class="t-stage-head">
+            <h2 class="t-stage-title">Enrolamiento</h2>
+            <p class="t-stage-lead">Hablá normal de 10 a 20 s para crear tu perfil.</p>
+          </div>
+          <div class="t-stage-cards">
         <section class="t-screen t-panel" data-screen="enrol" aria-labelledby="t-enrol-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Muestra de voz</p><p class="t-row-sub" data-row-sub></p></div>
+            <button type="button" class="t-row-action" data-action="enrol-again" data-row-change hidden>Repetir</button>
+            <p class="t-row-detail">Hablá 15 segundos de corrido: la mitad con tu voz normal y la otra mitad en voz alta.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-enrol-title">Que la app reconozca tu voz</h2>
             <p class="t-purpose" data-purpose></p>
@@ -146,7 +240,40 @@
           <button type="button" class="t-btn secondary" data-action="enrol-accept" hidden>Seguir de todos modos</button>
         </section>
 
+        <section class="t-screen t-panel" data-screen="check" aria-labelledby="t-check-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Probá tu perfil</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Decí una frase con tu voz de siempre y fijate si la app te reconoce.</p>
+          </div>
+          <div class="t-head">
+            <h2 id="t-check-title">Probá tu perfil</h2>
+            <p class="t-purpose" data-purpose></p>
+          </div>
+          <p class="t-lead" data-check-intro>Decí una frase con tu voz de siempre, como si hablaras con alguien. Te mostramos si la app te reconoce.</p>
+          <div class="t-wave" data-wave hidden><svg  viewBox="0 0 228 52" aria-hidden="true" focusable="false"><rect x="0" y="21.0" width="4" height="10" rx="2" /><rect x="8" y="15.0" width="4" height="22" rx="2" /><rect x="16" y="7.0" width="4" height="38" rx="2" /><rect x="24" y="2.0" width="4" height="48" rx="2" /><rect x="32" y="9.0" width="4" height="34" rx="2" /><rect x="40" y="18.0" width="4" height="16" rx="2" /><rect x="48" y="22.0" width="4" height="8" rx="2" /><rect x="56" y="11.0" width="4" height="30" rx="2" /><rect x="64" y="4.0" width="4" height="44" rx="2" /><rect x="72" y="2.0" width="4" height="48" rx="2" /><rect x="80" y="13.0" width="4" height="26" rx="2" /><rect x="88" y="20.0" width="4" height="12" rx="2" /><rect x="96" y="21.0" width="4" height="10" rx="2" /><rect x="104" y="19.0" width="4" height="14" rx="2" /><rect x="112" y="21.0" width="4" height="10" rx="2" /><rect x="120" y="20.0" width="4" height="12" rx="2" /><rect x="128" y="19.0" width="4" height="14" rx="2" /><rect x="136" y="21.0" width="4" height="10" rx="2" /><rect x="144" y="14.0" width="4" height="24" rx="2" /><rect x="152" y="5.0" width="4" height="42" rx="2" /><rect x="160" y="2.0" width="4" height="48" rx="2" /><rect x="168" y="11.0" width="4" height="30" rx="2" /><rect x="176" y="19.0" width="4" height="14" rx="2" /><rect x="184" y="8.0" width="4" height="36" rx="2" /><rect x="192" y="2.0" width="4" height="48" rx="2" /><rect x="200" y="4.0" width="4" height="44" rx="2" /><rect x="208" y="15.0" width="4" height="22" rx="2" /><rect x="216" y="20.0" width="4" height="12" rx="2" /><rect x="224" y="21.0" width="4" height="10" rx="2" /></svg></div>
+          <p class="t-verdict" data-check-verdict role="status" hidden><span class="t-verdict-mark" aria-hidden="true"></span><span data-check-text></span></p>
+          <p class="t-check-hint" data-check-hint hidden></p>
+          <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
+          <!-- «Exigencia»: the similarity threshold of the measurement; the mark is the score of the test phrase. -->
+          <div class="t-exigencia" data-exigencia hidden>
+            <div class="t-exigencia-track">
+              <span class="t-exigencia-voice" data-voice-mark aria-hidden="true">tu voz</span>
+              <input id="t-threshold" type="range" min="0.50" max="0.99" step="0.01" value="0.65" aria-label="Exigencia del reconocimiento" />
+            </div>
+            <div class="t-exigencia-scale"><span>Permisivo</span><output for="t-threshold" data-threshold-value>Exigencia 0.65</output><span>Estricto</span></div>
+          </div>
+          <button type="button" class="t-btn t-cta" data-action="check">Probar mi voz</button>
+          <button type="button" class="t-btn t-cta" data-action="check-done" hidden>Continuar</button>
+          <button type="button" class="t-text-btn" data-action="check-again" hidden>Probar de nuevo</button>
+        </section>
+
         <section class="t-screen t-panel" data-screen="reference" aria-labelledby="t-reference-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Tu voz habitual</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Una lectura de 30 segundos con tu voz cómoda: es el punto de partida para comparar.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-reference-title">Tu voz habitual</h2>
             <p class="t-purpose" data-purpose></p>
@@ -157,7 +284,14 @@
           <p class="t-hint">Es el punto de partida para comparar cuánto elevás la voz durante el día.</p>
           <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
           <button type="button" class="t-btn t-cta" data-action="reference">Empezar la lectura (30 s)</button>
+          <p class="t-done-note">Listo: tu voz habitual quedó registrada. Ya podés empezar a medir.</p>
         </section>
+          </div>
+          <div class="t-stage-foot">
+            <button type="button" class="t-btn" data-action="enrol-continue" disabled>Empezar a medir</button>
+            <p class="t-stage-note">Reconocimiento experimental, no biométrico.</p>
+          </div>
+        </div>
 
         <section class="t-screen" data-screen="pre" aria-labelledby="t-pre-title">
           <div class="t-head">
@@ -221,8 +355,53 @@
 
         <section class="t-screen" data-screen="live" aria-labelledby="t-live-title">
           <div data-slot="lab-timer"></div>
+          <h2 id="t-live-title" class="visually-hidden">Medición en curso</h2>
+          <!-- Medición (design pc-3 / celular-3): live card and recent load; use of the voice and doses beside them. -->
+          <div class="t-live">
+            <div class="t-live-main">
+              <article class="t-live-card" aria-label="En vivo">
+                <div class="t-live-top">
+                  <p class="t-cat-chip" data-live-category data-category="" role="status" aria-live="polite"><span class="t-cat-dot" aria-hidden="true"></span><span data-live-category-text>—</span></p>
+                  <p class="t-live-clock"><span class="visually-hidden">Tiempo medido: </span><span data-live-clock>0:00</span></p>
+                </div>
+                <div class="t-wave t-wave-live" data-wave><svg viewBox="0 0 228 52" aria-hidden="true" focusable="false"><rect x="0" y="21.0" width="4" height="10" rx="2" /><rect x="8" y="15.0" width="4" height="22" rx="2" /><rect x="16" y="7.0" width="4" height="38" rx="2" /><rect x="24" y="2.0" width="4" height="48" rx="2" /><rect x="32" y="9.0" width="4" height="34" rx="2" /><rect x="40" y="18.0" width="4" height="16" rx="2" /><rect x="48" y="22.0" width="4" height="8" rx="2" /><rect x="56" y="11.0" width="4" height="30" rx="2" /><rect x="64" y="4.0" width="4" height="44" rx="2" /><rect x="72" y="2.0" width="4" height="48" rx="2" /><rect x="80" y="13.0" width="4" height="26" rx="2" /><rect x="88" y="20.0" width="4" height="12" rx="2" /><rect x="96" y="21.0" width="4" height="10" rx="2" /><rect x="104" y="19.0" width="4" height="14" rx="2" /><rect x="112" y="21.0" width="4" height="10" rx="2" /><rect x="120" y="20.0" width="4" height="12" rx="2" /><rect x="128" y="19.0" width="4" height="14" rx="2" /><rect x="136" y="21.0" width="4" height="10" rx="2" /><rect x="144" y="14.0" width="4" height="24" rx="2" /><rect x="152" y="5.0" width="4" height="42" rx="2" /><rect x="160" y="2.0" width="4" height="48" rx="2" /><rect x="168" y="11.0" width="4" height="30" rx="2" /><rect x="176" y="19.0" width="4" height="14" rx="2" /><rect x="184" y="8.0" width="4" height="36" rx="2" /><rect x="192" y="2.0" width="4" height="48" rx="2" /><rect x="200" y="4.0" width="4" height="44" rx="2" /><rect x="208" y="15.0" width="4" height="22" rx="2" /><rect x="216" y="20.0" width="4" height="12" rx="2" /><rect x="224" y="21.0" width="4" height="10" rx="2" /></svg></div>
+                <dl class="t-readings"><div><dt>F0</dt><dd data-reading="f0">—</dd></div><div><dt>Nivel</dt><dd data-reading="level">—</dd></div><div><dt>SNR</dt><dd data-reading="snr">—</dd></div><div><dt>Score</dt><dd data-reading="score">—</dd></div></dl>
+              </article>
+              <article class="t-panel-card" aria-labelledby="t-load-title">
+                <div class="t-card-head"><h3 id="t-load-title">Carga reciente</h3><p class="t-zone-tag" data-live-zone>—</p></div>
+                <p class="t-big"><span data-live-h>—</span> <small data-live-h-possible></small></p>
+                <div class="t-chart" data-slot="load-chart"></div>
+                <div class="t-chart-axis" aria-hidden="true"><span>hace 2 min</span><span>ahora</span></div>
+                <p class="t-card-foot">Zonas provisionales: no son límites clínicos ni legales.</p>
+              </article>
+            </div>
+            <div class="t-live-side">
+              <article class="t-panel-card" aria-labelledby="t-usage-title">
+                <h3 id="t-usage-title">Uso de la voz</h3>
+                <p class="t-big"><span data-usage-pct>—</span> <small>del tiempo con fonación atribuida</small></p>
+                <div class="t-usage-bar" aria-hidden="true"><span data-usage-seg="fonacion_atribuida"></span><span data-usage-seg="voz_no_atribuida"></span><span data-usage-seg="ruido_descartado"></span><span data-usage-seg="silencio"></span></div>
+                <ul class="t-usage-list">
+              <li data-category="fonacion_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Fonación atribuida</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="voz_no_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Voz no atribuida</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="ruido_descartado"><span class="t-cat-dot" aria-hidden="true"></span><span>Ruido descartado</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="silencio"><span class="t-cat-dot" aria-hidden="true"></span><span>Silencio</span><span class="t-num" data-usage-time>0:00</span></li>
+                </ul>
+                <p class="t-usage-total"><span>Tiempo sin fonación</span><span class="t-num" data-usage-nonphonation>0:00</span></p>
+              </article>
+              <article class="t-panel-card" aria-labelledby="t-doses-title">
+                <div class="t-card-head"><h3 id="t-doses-title">Dosis acumulada</h3><p class="t-card-note" data-dose-units>unidades relativas</p></div>
+                <ol class="t-dose-list" data-dose-list></ol>
+                <p class="t-card-foot">La relación compara cada modelo con el modelo sin memoria. Parámetros experimentales, sin validar.</p>
+              </article>
+            </div>
+          </div>
+          <div class="t-live-bar">
+            <button type="button" class="t-btn secondary" data-action="live-pause">Pausar</button>
+            <button type="button" class="t-btn" data-action="finish">Finalizar</button>
+          </div>
+          <!-- The previous live screen (pause marks, comparison with earlier days): hidden for now, not removed (S11). -->
+          <div class="t-legacy-live" data-legacy-live hidden>
           <div class="t-hero" id="t-hero" data-state="measuring">
-            <h2 id="t-live-title" class="visually-hidden">Dosimetría en curso</h2>
             <p class="t-hero-state" role="status" aria-live="polite"><span class="t-rec" aria-hidden="true"></span><span id="t-live-state">Midiendo tu jornada</span></p>
             <p class="t-hero-clock" id="t-live-clock" aria-describedby="t-live-clock-label">00:00:00</p>
             <p class="t-hero-clock-label" id="t-live-clock-label">Tiempo transcurrido</p>
@@ -263,6 +442,7 @@
               <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
               <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
             </div>
+          </div>
           </div>
         </section>
 
@@ -306,12 +486,72 @@
         </section>
 
         <section class="t-screen" data-screen="summary" aria-labelledby="t-summary-title">
-          <h2 id="t-summary-title">Resumen de la jornada</h2>
-          <div class="t-summary" id="t-summary-cards"></div>
+          <h2 id="t-summary-title" class="visually-hidden">Resumen de la sesión</h2>
+          <div class="t-sum">
+            <article class="t-live-card t-sum-result" aria-labelledby="t-result-title">
+              <div class="t-card-head"><h3 id="t-result-title">Resultado de la sesión</h3><p class="t-zone-tag" data-sum="zone">—</p></div>
+              <p class="t-big"><span data-sum="duration">0:00</span> <small data-sum="durationUnit">min de medición</small></p>
+              <dl class="t-readings t-readings-3">
+                <div><dt>Fonación</dt><dd data-sum="phonation">—</dd></div>
+                <div><dt>H final</dt><dd data-sum="hFinal">—</dd></div>
+                <div><dt>Dosis principal</dt><dd data-sum="principalDose">—</dd></div>
+              </dl>
+            </article>
+            <article class="t-panel-card t-sum-chart" aria-labelledby="t-sum-chart-title">
+              <div class="t-card-head"><h3 id="t-sum-chart-title">Carga durante la sesión</h3><p class="t-card-note" data-sum="peak">Pico —</p></div>
+              <div class="t-chart"><canvas id="t-session-chart" role="img" aria-label="Carga reciente H durante toda la sesión, con las zonas provisionales"></canvas></div>
+              <p class="t-chart-axis" aria-hidden="true"><span>0:00</span><span data-sum="duration">0:00</span></p>
+              <p class="t-card-foot">Zonas provisionales: no son límites clínicos ni legales.<span class="t-sum-foot-pc"> Modelos y parámetros experimentales, sin validar.</span></p>
+            </article>
+            <ul class="t-panel-card t-sum-rows" aria-label="Detalle de la sesión">
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-usage-title">Uso de la voz</h3><p data-sum="usageLine">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-usage" aria-describedby="t-sum-usage-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-usage" hidden>
+                  <p class="t-big"><span data-usage-pct>—</span> <small>del tiempo con fonación atribuida</small></p>
+                  <div class="t-usage-bar" aria-hidden="true"><span data-usage-seg="fonacion_atribuida"></span><span data-usage-seg="voz_no_atribuida"></span><span data-usage-seg="ruido_descartado"></span><span data-usage-seg="silencio"></span></div>
+                  <ul class="t-usage-list"><li data-category="fonacion_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Fonación atribuida</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="voz_no_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Voz no atribuida</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="ruido_descartado"><span class="t-cat-dot" aria-hidden="true"></span><span>Ruido descartado</span><span class="t-num" data-usage-time>0:00</span></li><li data-category="silencio"><span class="t-cat-dot" aria-hidden="true"></span><span>Silencio</span><span class="t-num" data-usage-time>0:00</span></li></ul>
+                  <p class="t-usage-total"><span>Tiempo sin fonación</span><span class="t-num" data-usage-nonphonation>0:00</span></p>
+                </div>
+              </li>
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-models-title">Los cinco modelos</h3><p data-sum="modelsLine">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-models" aria-describedby="t-sum-models-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-models" hidden>
+                  <p class="t-card-note" data-dose-units>unidades relativas</p>
+                  <ol class="t-dose-list" data-dose-list></ol>
+                  <p class="t-card-foot">La relación compara cada modelo con el modelo sin memoria.</p>
+                </div>
+              </li>
+              <li class="t-sum-row">
+                <div class="t-sum-row-head">
+                  <div><h3 id="t-sum-quality-title">Calidad de adquisición</h3><p data-sum="quality">—</p></div>
+                  <button type="button" class="t-link" data-action="sum-detail" aria-expanded="false" aria-controls="t-sum-quality" aria-describedby="t-sum-quality-title">Ver</button>
+                </div>
+                <div class="t-sum-detail" id="t-sum-quality" hidden>
+                  <dl class="t-sum-quality" data-sum-quality></dl>
+                </div>
+              </li>
+            </ul>
+            <p class="t-sum-note">Modelos y parámetros experimentales, sin validar.</p>
+          </div>
+          <div class="t-live-bar t-sum-bar">
+            <p class="t-sum-export" data-sum="exportNote">CSV con una fila por trama</p>
+            <button type="button" class="t-btn secondary" data-action="new-session">Nueva sesión</button>
+            <button type="button" class="t-btn" data-action="export-csv">Exportar CSV</button>
+          </div>
+          <!-- The previous summary (saved workday, sending to the study): hidden for now, not removed (S11). -->
+          <div class="t-legacy-summary" data-legacy-summary hidden>
+                    <div class="t-summary" id="t-summary-cards"></div>
           <article class="t-card t-wide"><div class="t-sync-head"><h3>Envío de datos</h3><span class="t-badge" id="t-summary-sync-badge" hidden></span></div><p class="t-compare" id="t-summary-sync" aria-live="polite">—</p></article>
           <div class="t-actions">
             <button type="button" class="t-btn" data-go="journal">Seguimiento de la recuperación</button>
             <button type="button" class="t-btn secondary" data-action="new-day">Empezar otra jornada</button>
+          </div>
           </div>
         </section>
 
@@ -583,9 +823,9 @@
         <section class="panel chart-panel" aria-labelledby="chart-title">
           <div class="panel-head">
             <h2 id="chart-title">Estado de carga reciente H<sub>k</sub></h2>
-            <p class="h-readout"><span id="kpi-h">—</span> s · zona <span id="kpi-zone">—</span></p>
+            <p class="h-readout"><span id="kpi-h">—</span> s · <span id="kpi-zone">—</span></p>
           </div>
-          <canvas id="load-chart" class="chart" role="img" aria-label="Evolución de H_k en los últimos dos minutos"></canvas>
+          <canvas id="load-chart" class="chart" role="img" aria-label="Evolución de H_k en los últimos dos minutos, con zonas provisionales"></canvas>
           <ul class="legend" aria-label="Categorías de trama">
             <li data-category="fonacion_atribuida">Fonación atribuida <span id="t-fonacion_atribuida">0 s</span></li>
             <li data-category="voz_no_atribuida">Voz no atribuida <span id="t-voz_no_atribuida">0 s</span></li>
@@ -593,7 +833,7 @@
             <li data-category="silencio">Silencio <span id="t-silencio">0 s</span></li>
             <li data-category="senal_incierta">Señal incierta <span id="t-senal_incierta">0 s</span></li>
           </ul>
-          <p class="disclaimer">Zonas provisionales relativas a H<sub>∞</sub> = 1/β. No son límites clínicos ni legales.</p>
+          <p class="disclaimer">Zonas provisionales: no son límites clínicos ni legales.</p>
         </section>
 
         <section class="panel" aria-labelledby="doses-title">

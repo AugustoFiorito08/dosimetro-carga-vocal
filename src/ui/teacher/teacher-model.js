@@ -2,6 +2,8 @@
 // guided flow, and today's load against the teacher's own history. There are no validated
 // thresholds yet, so the load is never put in green / yellow / red zones (S2).
 import { MODES } from '../../audio/session-controller.js';
+import { phonationPercentage } from '../../math/usage-metrics.js';
+import { zoneTag } from '../load-chart.js';
 import { describe } from '../../stats/descriptive.js';
 import { workLabel } from '../../store/work-activity.js';
 
@@ -9,28 +11,93 @@ import { workLabel } from '../../store/work-activity.js';
 export const MIN_HISTORY = 5;
 
 /** A preparation task running keeps its own screen, even before it is done. */
-const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol', [MODES.REFERENCING]: 'reference', [MODES.RECORDING]: 'pre' };
+const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol', [MODES.CHECKING]: 'check', [MODES.REFERENCING]: 'reference', [MODES.RECORDING]: 'pre' };
 
 /**
  * Screen the teacher should be on: the first missing preparation step, then the live panel,
  * POST (finished, not saved) and the summary (saved).
  * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
- *   recordCount: number, saved: boolean }} s
+ *   recordCount: number, saved: boolean, prepConfirmed?: boolean, profileChecked?: boolean, enrolConfirmed?: boolean }} s
+ * @param {{ studyScreens?: boolean }} [options] `studyScreens: false` skips the study screens (plan, PRE
+ *   and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and the voice reference
+ *   stay: measuring needs the reference, and the reference belongs to a participant.
  * @returns {'codes' | 'plan' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
  */
-export function nextTeacherStep(s) {
+export function nextTeacherStep(s, { studyScreens = true } = {}) {
   if (s.mode === MODES.MEASURING || s.mode === MODES.PAUSED) return 'live';
   if (TASK_SCREEN[s.mode]) return TASK_SCREEN[s.mode];
-  if (s.recordCount > 0) return s.saved ? 'summary' : 'post';
+  if (s.recordCount > 0) return s.saved || !studyScreens ? 'summary' : 'post';
   if (!s.codesOk) return 'codes';
-  if (!s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
+  if (studyScreens && !s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
   if (!s.connected) return 'microphone';
-  if (!s.ambientDone) return 'ambient';
+  // Preparación ends with «Continuar» (design): the silence screen stays, done, until it is tapped.
+  if (!s.ambientDone || s.prepConfirmed === false) return 'ambient';
   if (!s.enrolled) return 'enrol';
-  if (!s.referenceDone && !s.calibrated) return 'reference';
-  if (!s.preDone) return 'pre';
+  if (s.profileChecked === false) return 'check'; // «Probá tu perfil» (design)
+  // Enrolamiento ends with «Empezar a medir» (design): the reading stays, done, until it is tapped.
+  if ((!s.referenceDone && !s.calibrated) || s.enrolConfirmed === false) return 'reference';
+  if (studyScreens && !s.preDone) return 'pre';
   return 'ready';
+}
+
+/** The four stages of the design (odd/tasks/diseno-claro.md, S3) and the screens each one groups. */
+const STAGES = [
+  { label: 'Preparación', screens: ['codes', 'plan', 'microphone', 'ambient'] },
+  { label: 'Enrolamiento', screens: ['enrol', 'check', 'reference'] },
+  { label: 'Medición', screens: ['pre', 'ready', 'live'] },
+  { label: 'Resumen', screens: ['post', 'summary'] },
+];
+export const STAGE_LABELS = Object.freeze(STAGES.map((s) => s.label));
+
+/**
+ * Stage of a screen of the flow, 1 to 4, with its name and the next stage's (null on the last).
+ * @param {ReturnType<typeof nextTeacherStep>} step
+ */
+export function flowStage(step) {
+  const i = Math.max(0, STAGES.findIndex((s) => s.screens.includes(step)));
+  return { index: i + 1, label: STAGES[i].label, next: STAGES[i + 1]?.label ?? null };
+}
+
+/**
+ * Cards of the Preparación and Enrolamiento screens (design: one screen per stage, the active step as
+ * the main card, the others as compact rows), or null for the other stages.
+ * @returns {{ screen: string, mode: 'full' | 'row', done: boolean }[] | null}
+ */
+export function stageCards(step, { studyScreens, doneScreens = [] }) {
+  const stage = STAGES.slice(0, 2).find((s) => s.screens.includes(step));
+  if (!stage) return null;
+  const screens = stage.screens.filter((name) => studyScreens || name !== 'plan');
+  const active = screens.indexOf(step);
+  if (active < 0) return null;
+  return screens.map((screen, i) => ({
+    screen,
+    mode: i === active ? 'full' : 'row',
+    done: i < active || doneScreens.includes(screen),
+  }));
+}
+
+const TASK_BADGES = {
+  [MODES.CALIBRATING]: 'Midiendo silencio',
+  [MODES.ACOUSTIC_CALIBRATING]: 'Calibrando',
+  [MODES.ENROLLING]: 'Grabando tu voz',
+  [MODES.CHECKING]: 'Probando tu perfil',
+  [MODES.REFERENCING]: 'Grabando tu voz habitual',
+  [MODES.RECORDING]: 'Grabando la prueba',
+};
+
+/**
+ * Session state shown in the header, derived from the session itself (no new states).
+ * @param {{ mode: string | null, enrolled: boolean, recordCount: number }} s
+ * @returns {{ text: string, tone: 'idle' | 'ready' | 'busy' | 'live' | 'paused' | 'done' }}
+ */
+export function sessionBadge({ mode, enrolled, recordCount }) {
+  if (mode === MODES.MEASURING) return { text: 'Midiendo', tone: 'live' };
+  if (mode === MODES.PAUSED) return { text: 'En pausa', tone: 'paused' };
+  if (TASK_BADGES[mode]) return { text: TASK_BADGES[mode], tone: 'busy' };
+  if (recordCount > 0) return { text: 'Sesión finalizada', tone: 'done' };
+  if (enrolled) return { text: 'Perfil listo', tone: 'ready' };
+  return { text: 'Sin sesión', tone: 'idle' };
 }
 
 /**
@@ -84,3 +151,136 @@ export const planMarker = (participant, date) => `${participant}|${date}`;
 
 /** Whether today's plan was already saved on this phone by the same participant. */
 export const planDoneToday = (marker, participant, date) => marker === planMarker(participant, date);
+
+// ---------- Medición (design, odd/tasks/diseno-claro.md, T5) ----------
+
+const CATEGORY_LABELS = Object.freeze({
+  fonacion_atribuida: 'Fonación atribuida',
+  voz_no_atribuida: 'Voz no atribuida',
+  ruido_descartado: 'Ruido descartado',
+  silencio: 'Silencio',
+  senal_incierta: 'Señal incierta',
+});
+/** The four categories of «Uso de la voz», with the metrics' engine names. */
+const USAGE = Object.freeze([
+  ['fonacion_atribuida', 'attributed'],
+  ['voz_no_atribuida', 'unattributed_voice'],
+  ['ruido_descartado', 'noise'],
+  ['silencio', 'silence'],
+]);
+const DOSE_LABELS = Object.freeze({
+  exponential: 'Exponencial',
+  linear: 'Lineal',
+  power: 'Potencial',
+  saturating: 'Saturante',
+  none: 'Sin memoria (referencia)',
+});
+/** The principal model of the specification (v0.3, §11.4), shown first. */
+const PRINCIPAL_DOSE = 'exponential';
+
+const MINUS = '−';
+const fixedOrDash = (v, digits, suffix = '') => (Number.isFinite(v) ? `${v < 0 ? MINUS : ''}${Math.abs(v).toFixed(digits)}${suffix}` : '—');
+const pad = (n) => String(n).padStart(2, '0');
+/** m:ss, or h:mm:ss from the hour. */
+function clockText(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/**
+ * Text of the live screen: the live card (category, clock, F0, level, SNR, score), the recent load H
+ * with its provisional zone, the use of the voice and the dose of each model.
+ * @param {object} load the session's load (metrics, doses, h, params.beta, units)
+ * @param {object | undefined} analysis the latest frame
+ * @param {{ value: number, unit: string }} level the frame's level, in dBFS or dB SPL
+ */
+export function liveSummary(load, analysis, level) {
+  const m = load.metrics;
+  const beta = load.params?.beta ?? 0;
+  const byCategory = m.timeByCategory ?? {};
+  const doseValues = Object.keys(DOSE_LABELS).map((model) => ({ model, v: load.doses?.[model] }));
+  const top = Math.max(0, ...doseValues.map((d) => d.v).filter(Number.isFinite));
+  const base = load.doses?.none;
+  const order = (d) => (d.model === PRINCIPAL_DOSE ? -Infinity : d.model === 'none' ? Infinity : -d.v);
+  return {
+    clock: clockText(m.totalTime),
+    category: { id: analysis?.category ?? null, label: CATEGORY_LABELS[analysis?.category] ?? '—' },
+    readings: {
+      f0: analysis?.V === 1 && Number.isFinite(analysis.f0) ? `${Math.round(analysis.f0)} Hz` : '—',
+      level: fixedOrDash(level?.value, 0, ` ${level?.unit ?? 'dBFS'}`),
+      snr: fixedOrDash(analysis?.snrDb, 0, ' dB'),
+      score: fixedOrDash(analysis?.speakerScore ?? NaN, 2),
+    },
+    h: {
+      value: `${(load.h ?? 0).toFixed(1)} s`,
+      possible: beta > 0 ? `H · de ${Math.round(1 / beta)} s posibles` : 'H · sin recuperación',
+      zone: zoneTag(load.h ?? 0, beta),
+    },
+    usage: {
+      pct: `${Math.round(phonationPercentage(m))}%`,
+      items: USAGE.map(([id, engine]) => ({
+        id,
+        label: CATEGORY_LABELS[id],
+        time: clockText(byCategory[engine] ?? 0),
+        share: m.totalTime > 0 ? (byCategory[engine] ?? 0) / m.totalTime : 0,
+      })),
+      nonPhonation: clockText(m.nonPhonationTime),
+    },
+    doses: {
+      units: load.units === 'calibrated' ? 'presión calibrada' : 'unidades relativas',
+      items: doseValues.toSorted((a, b) => order(a) - order(b)).map(({ model, v }) => ({
+        model,
+        label: DOSE_LABELS[model],
+        principal: model === PRINCIPAL_DOSE,
+        value: fixedOrDash(v, 1),
+        ratio: base > 0 && Number.isFinite(v) ? `${(v / base).toFixed(2)}×` : '—',
+        share: top > 0 && Number.isFinite(v) ? v / top : 0,
+      })),
+    },
+  };
+}
+
+/** Groups of three digits with a narrow space (design: «17 930 tramas»). */
+const grouped = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+
+/**
+ * Text of the Resumen of the design: the session's result, its peak load, the three detail rows
+ * (use of the voice, the five models, the acquisition quality) and the export note.
+ * @param {object} load the session's load at its end
+ * @param {{ peak: { t: number, h: number } | null,
+ *   acquisition: { frames: number, dropped: number, discontinuities: number, overruns: number } }} session
+ */
+export function sessionSummary(load, { peak, acquisition }) {
+  const live = liveSummary(load, undefined, undefined);
+  const m = load.metrics;
+  const principal = live.doses.items.find((d) => d.principal);
+  const time = (id) => live.usage.items.find((i) => i.id === id).time;
+  const lost = acquisition.dropped + acquisition.discontinuities;
+  return {
+    duration: live.clock,
+    durationUnit: m.totalTime >= 3600 ? 'h de medición' : 'min de medición',
+    zone: live.h.zone,
+    phonation: `${live.usage.pct} · ${clockText(m.phonationTime)}`,
+    hFinal: live.h.value,
+    principalDose: `${principal.value} · ${principal.ratio}`,
+    peak: peak ? `Pico ${peak.h.toFixed(1)} s · min ${clockText(peak.t)}` : 'Pico —',
+    usageLine: `Voz no atribuida ${time('voz_no_atribuida')} · ruido ${time('ruido_descartado')} · silencio ${time('silencio')}`,
+    modelsLine: 'Lineal, saturante, potencial y sin memoria',
+    quality: {
+      line: lost === 0
+        ? `Completa · ${grouped(acquisition.frames)} tramas, sin caídas`
+        : `Con caídas · ${grouped(acquisition.frames)} tramas, ${grouped(lost)} perdidas o cortadas`,
+      items: [
+        { label: 'Tramas registradas', value: grouped(acquisition.frames) },
+        { label: 'Tramas perdidas', value: grouped(acquisition.dropped) },
+        { label: 'Cortes del audio', value: grouped(acquisition.discontinuities) },
+        { label: 'Tramas procesadas tarde', value: grouped(acquisition.overruns) },
+      ],
+    },
+    usage: live.usage,
+    doses: live.doses,
+    exportNote: `CSV con una fila por trama · ${load.units === 'calibrated' ? 'presión calibrada' : 'unidades relativas, sin calibrar'}`,
+  };
+}

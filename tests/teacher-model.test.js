@@ -3,7 +3,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MIN_HISTORY, comparisonText, nextTeacherStep, personalComparison } from '../src/ui/teacher/teacher-model.js';
+import { MODES } from '../src/audio/session-controller.js';
+
+import { MIN_HISTORY, comparisonText, flowStage, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
   codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
@@ -98,17 +100,26 @@ function near(a, b, tol = 1e-9) {
   assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
 }
 
-describe('initial view', () => {
-  it('keeps the user choice, else the teacher view on a phone-sized screen', async () => {
-    const { initialView } = await import('../src/ui/teacher/teacher-app.js');
-    const storage = (value) => ({ getItem: () => value });
-    const screen = (phone) => () => ({ matches: phone });
-    assert.equal(initialView({ storage: storage('technical'), matchMedia: screen(true) }), 'technical');
-    assert.equal(initialView({ storage: storage('teacher'), matchMedia: screen(false) }), 'teacher');
-    assert.equal(initialView({ storage: storage(null), matchMedia: screen(true) }), 'teacher');
-    assert.equal(initialView({ storage: storage(null), matchMedia: screen(false) }), 'technical');
-    const broken = { getItem: () => { throw new Error('blocked'); } };
-    assert.equal(initialView({ storage: broken, matchMedia: screen(true) }), 'teacher');
+describe('study screens hidden for now (odd/tasks/diseno-claro.md, S11)', () => {
+  const none = { ...ready, codesOk: false, planOk: false, preDone: false };
+  const hidden = { studyScreens: false };
+
+  it('skips Horario and the PRE tests, but keeps Tus datos and the voice reference: the reference is per participant', () => {
+    assert.equal(nextTeacherStep(none, hidden), 'codes');
+    const coded = { ...none, codesOk: true };
+    assert.equal(nextTeacherStep({ ...coded, connected: false }, hidden), 'microphone');
+    assert.equal(nextTeacherStep({ ...coded, referenceDone: false }, hidden), 'reference');
+    assert.equal(nextTeacherStep(coded, hidden), 'ready');
+  });
+
+  it('goes from the finished session straight to the summary, without POST', () => {
+    assert.equal(nextTeacherStep({ ...none, codesOk: true, recordCount: 10 }, hidden), 'summary');
+    assert.equal(nextTeacherStep({ ...none, mode: 'measuring', recordCount: 10 }, hidden), 'live');
+  });
+
+  it('the screens are still there when switched back on', () => {
+    assert.equal(nextTeacherStep(none), 'codes');
+    assert.equal(nextTeacherStep({ ...ready, recordCount: 10 }), 'post');
   });
 });
 
@@ -124,5 +135,99 @@ describe('fewer repeated steps on the phone (odd/tasks/pantallas-voz-laboral.md,
     assert.equal(planDoneToday('P-0421|2026-12-07', 'P-0421', '2026-12-08'), false, 'yesterday');
     assert.equal(planDoneToday('P-9|2026-12-08', 'P-0421', '2026-12-08'), false, 'another participant');
     assert.equal(planDoneToday(null, 'P-0421', '2026-12-08'), false);
+  });
+});
+
+describe('the four stages of the design (odd/tasks/diseno-claro.md, S3)', () => {
+  it('groups every screen of the flow into Preparación, Enrolamiento, Medición and Resumen', () => {
+    const stages = {
+      codes: 1, plan: 1, microphone: 1, ambient: 1,
+      enrol: 2, reference: 2,
+      pre: 3, ready: 3, live: 3,
+      post: 4, summary: 4,
+    };
+    for (const [step, index] of Object.entries(stages)) assert.equal(flowStage(step).index, index, step);
+  });
+
+  it('names the stage and the next one; the last one has none', () => {
+    assert.deepEqual(flowStage('ambient'), { index: 1, label: 'Preparación', next: 'Enrolamiento' });
+    assert.deepEqual(flowStage('live'), { index: 3, label: 'Medición', next: 'Resumen' });
+    assert.deepEqual(flowStage('summary'), { index: 4, label: 'Resumen', next: null });
+  });
+});
+
+describe('session state in the header', () => {
+  const idle = { mode: 'idle', enrolled: false, recordCount: 0 };
+
+  it('follows the session: no session, profile ready, measuring, paused, finished', () => {
+    assert.deepEqual(sessionBadge(idle), { text: 'Sin sesión', tone: 'idle' });
+    assert.deepEqual(sessionBadge({ ...idle, enrolled: true }), { text: 'Perfil listo', tone: 'ready' });
+    assert.deepEqual(sessionBadge({ ...idle, mode: 'measuring', recordCount: 5 }), { text: 'Midiendo', tone: 'live' });
+    assert.deepEqual(sessionBadge({ ...idle, mode: 'paused', recordCount: 5 }), { text: 'En pausa', tone: 'paused' });
+    assert.deepEqual(sessionBadge({ ...idle, enrolled: true, recordCount: 5 }), { text: 'Sesión finalizada', tone: 'done' });
+  });
+
+  it('says what a running preparation task is doing', () => {
+    assert.equal(sessionBadge({ ...idle, mode: 'calibrating' }).text, 'Midiendo silencio');
+    assert.equal(sessionBadge({ ...idle, mode: 'enrolling' }).text, 'Grabando tu voz');
+    assert.equal(sessionBadge({ ...idle, mode: 'enrolling' }).tone, 'busy');
+  });
+
+  it('without a microphone there is no session', () => {
+    assert.deepEqual(sessionBadge({ mode: null, enrolled: false, recordCount: 0 }), { text: 'Sin sesión', tone: 'idle' });
+  });
+});
+
+describe('Preparación as one screen of cards (odd/tasks/diseno-claro.md, T3)', () => {
+  it('stays on Preparación after the silence until «Continuar» is tapped', () => {
+    assert.equal(nextTeacherStep({ ...ready, prepConfirmed: false }), 'ambient');
+    assert.equal(nextTeacherStep({ ...ready, prepConfirmed: true }), 'ready');
+    assert.equal(nextTeacherStep({ ...ready, ambientDone: false, prepConfirmed: false }), 'ambient');
+  });
+
+  it('shows the active step as the main card and the others as rows, done before it', () => {
+    assert.deepEqual(stageCards('microphone', { studyScreens: false, doneScreens: [] }), [
+      { screen: 'codes', mode: 'row', done: true },
+      { screen: 'microphone', mode: 'full', done: false },
+      { screen: 'ambient', mode: 'row', done: false },
+    ]);
+  });
+
+  it('marks the silence done while it waits for «Continuar»', () => {
+    assert.deepEqual(stageCards('ambient', { studyScreens: false, doneScreens: ['ambient'] }).at(-1), { screen: 'ambient', mode: 'full', done: true });
+  });
+
+  it('includes Horario only with the study screens, and nothing outside Preparación', () => {
+    assert.deepEqual(stageCards('codes', { studyScreens: true, doneScreens: [] }).map((c) => c.screen), ['codes', 'plan', 'microphone', 'ambient']);
+    assert.equal(stageCards('pre', { studyScreens: true, doneScreens: [] }), null);
+  });
+});
+
+describe('Enrolamiento: sample, «Probá tu perfil» and the usual voice (odd/tasks/diseno-claro.md, T4, S12)', () => {
+  const enrolledOnly = { ...ready, referenceDone: false };
+  it('after enrolling comes the profile check, then the usual-voice reading', () => {
+    assert.equal(nextTeacherStep({ ...enrolledOnly, profileChecked: false }), 'check');
+    assert.equal(nextTeacherStep({ ...enrolledOnly, profileChecked: true }), 'reference');
+    assert.equal(nextTeacherStep({ ...enrolledOnly, profileChecked: false, mode: MODES.CHECKING }), 'check');
+  });
+
+  it('stays on Enrolamiento until «Empezar a medir», then measuring takes over', () => {
+    assert.equal(nextTeacherStep({ ...ready, profileChecked: true, enrolConfirmed: false }), 'reference');
+    assert.equal(nextTeacherStep({ ...ready, profileChecked: true, enrolConfirmed: true }), 'ready');
+    assert.equal(nextTeacherStep({ ...ready, profileChecked: true, enrolConfirmed: false, mode: MODES.MEASURING }), 'live');
+  });
+
+  it('is stage 2 with three cards', () => {
+    assert.equal(flowStage('check').index, 2);
+    assert.deepEqual(stageCards('check', { studyScreens: false, doneScreens: [] }), [
+      { screen: 'enrol', mode: 'row', done: true },
+      { screen: 'check', mode: 'full', done: false },
+      { screen: 'reference', mode: 'row', done: false },
+    ]);
+    assert.deepEqual(stageCards('reference', { studyScreens: false, doneScreens: ['reference'] }).at(-1), { screen: 'reference', mode: 'full', done: true });
+  });
+
+  it('the badge says the profile is being checked', () => {
+    assert.deepEqual(sessionBadge({ mode: MODES.CHECKING, enrolled: true, recordCount: 0 }), { text: 'Probando tu perfil', tone: 'busy' });
   });
 });

@@ -10,7 +10,10 @@ import { normalizeSector, validateSector } from '../../store/workday.js';
 import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
-import { codesSummary, comparisonText, nextTeacherStep, personalComparison, planDoneToday, planMarker } from './teacher-model.js';
+import { createWaveBuffer, waveHeights } from './waveform.js';
+import { createCurveBuffer } from './session-curve.js';
+import { createLoadChart } from '../load-chart.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -18,7 +21,7 @@ const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
   ['enrol', 'Tu voz'], ['reference', 'Voz habitual'], ['pre', 'Antes'],
 ];
-/** What each preparation step is for, in one line (shown under «Paso X de 7»). */
+/** What each preparation step is for, in one line (shown under the screen title). */
 const STEP_PURPOSE = {
   codes: 'Tus códigos identifican la jornada sin usar tu nombre.',
   plan: 'Tu horario ubica la jornada y las pausas que tenés previstas.',
@@ -38,8 +41,14 @@ const VAS_ITEMS = {
 /** Set once the teacher has read the three effort examples (familiarization before the first PRE). */
 const FAMILIARIZED_KEY = 'dosimetro.borg-familiarized';
 const vasInputId = (timepoint, item) => (item === 'fatigue' ? `jr-${timepoint}` : `va-${timepoint}-${item}`);
-const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
-const VIEW_KEY = 'dosimetro.view';
+const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.CHECKING]: 'Hablá con tu voz de siempre', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
+/**
+ * The study screens (Horario, PRE and POST tests) and «Mi jornada» are hidden for now, not removed:
+ * set this to true to bring them back (odd/tasks/diseno-claro.md, S11). «Tus datos» stays, because the
+ * voice reference that measuring needs is stored per participant.
+ */
+const STUDY_SCREENS = false;
+const FLOW_OPTIONS = Object.freeze({ studyScreens: STUDY_SCREENS });
 const RENDER_EVERY_MS = 250;
 const WINDOW_S = 10;
 
@@ -62,16 +71,6 @@ function setText(node, text) {
   if (node && node.textContent !== text) node.textContent = text;
 }
 
-/** The user's chosen view, else the teacher view on a phone-sized screen. */
-export function initialView({ storage = globalThis.localStorage, matchMedia = globalThis.matchMedia } = {}) {
-  try {
-    const saved = storage?.getItem(VIEW_KEY);
-    if (saved === 'teacher' || saved === 'technical') return saved;
-  } catch {
-    // storage unavailable: fall back to the screen size
-  }
-  return matchMedia?.('(max-width: 760px)').matches ? 'teacher' : 'technical';
-}
 
 /**
  * @param {object} deps
@@ -96,12 +95,19 @@ export function createTeacherApp(deps) {
   const q = (selector) => root.querySelector(selector);
   const screens = Object.fromEntries([...root.querySelectorAll('[data-screen]')].map((s) => [s.dataset.screen, s]));
   const navButtons = [...root.querySelectorAll('[data-tab]')];
+  root.querySelector('.t-nav').hidden = !STUDY_SCREENS; // «Mi jornada» lists saved workdays, which need POST
   const toastNode = $('t-toast');
   const ui = {
-    view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
+    view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, prepConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
+    check: null, checkedProfile: null, enrolConfirmed: false, // «Probá tu perfil»: { profile, score } of the last test phrase
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
   };
   const placeholders = new Map();
+  const wave = createWaveBuffer(); // levels of the test phrase and of the measurement, for [data-wave]
+  const curve = createCurveBuffer(); // H of the whole measurement, for the Resumen's chart and peak
+  let curveDrawn = '';
+  let sessionChart = null; // created when the Resumen is first shown, so it measures a visible canvas
+  let waveDrawn = '';
   let toastTimer = null;
 
   // ---------- codes and VAS mirror the technical view's fields ----------
@@ -136,6 +142,13 @@ export function createTeacherApp(deps) {
     });
   }
   q('[data-mirror="jr-activity"]').addEventListener('input', syncMode);
+  // «Exigencia» drives the similarity threshold of the technical view, which the session uses (spec §12).
+  $('t-threshold').addEventListener('input', (event) => {
+    const threshold = $('threshold');
+    threshold.value = event.target.value;
+    threshold.dispatchEvent(new Event('input'));
+    render(true);
+  });
   syncMode();
   // Today's work plan (odd/tasks/pantallas-voz-laboral.md, S4): from the saved schedule, saved back.
   const planBody = q('[data-plan-body]');
@@ -315,6 +328,20 @@ export function createTeacherApp(deps) {
     if (text) show(text);
     return result;
   }
+  /** A new voice sample: the profile changes, so its test and the «Seguir de todos modos» go too. */
+  function enrolAgain() {
+    ui.enrolAccepted = false;
+    ui.check = null;
+    ui.checkedProfile = null;
+    return run(actions.enrollSpeaker, enrolResult);
+  }
+  async function checkProfile() {
+    wave.clear(); // the wave shows this phrase only
+    waveDrawn = '';
+    const result = await run(actions.checkProfile);
+    if (result) ui.check = { profile: deps.getSession()?.profile, score: result.score };
+    render(true);
+  }
   const enrolResult = () => {
     const quality = deps.getSession()?.profileQuality;
     return quality !== null && quality !== undefined && quality < 0.6
@@ -339,10 +366,10 @@ export function createTeacherApp(deps) {
     // «Volver» only where the step is the teacher's own choice (data and plan): from the microphone
     // on, the step follows the audio session, which going back would have to discard.
     back: () => {
-      const step = nextTeacherStep(flowState(deps.getSession()));
+      const step = nextTeacherStep(flowState(deps.getSession()), FLOW_OPTIONS);
       if (step === 'plan') ui.codesConfirmed = false;
       else if (step === 'microphone') {
-        if ($('lab-mode').checked) ui.codesConfirmed = false;
+        if ($('lab-mode').checked || !STUDY_SCREENS) ui.codesConfirmed = false;
         else ui.planConfirmed = false; // the form keeps what was typed (plan.draft)
       }
     },
@@ -375,12 +402,24 @@ export function createTeacherApp(deps) {
       return true;
     }, 'Horario guardado.'),
     connect: () => run(async () => {
+      ui.prepConfirmed = false; // a new microphone: Preparación ends again with «Continuar»
       const ok = await actions.connectMicrophone();
       $('t-mic-alert').hidden = Boolean(ok); // denied permission or no device: say what to check
       return ok;
     }, 'Micrófono conectado.'),
     ambient: () => run(actions.calibrateAmbient, 'Listo: silencio medido.'),
-    enrol: () => run(actions.enrollSpeaker, enrolResult),
+    'cancel-task': () => { // cancels the running silence measurement; info toasts are muted while busy
+      deps.getSession()?.stop();
+      show('Medición del silencio cancelada.');
+    },
+    'prep-continue': () => { ui.prepConfirmed = true; },
+    enrol: () => enrolAgain(),
+    'enrol-again': () => enrolAgain(),
+    check: () => checkProfile(),
+    'check-again': () => checkProfile(),
+    'check-done': () => { ui.checkedProfile = deps.getSession()?.profile ?? null; },
+    // «Empezar a medir» (design): with the study screens the PRE tests come first.
+    'enrol-continue': () => (STUDY_SCREENS ? (ui.enrolConfirmed = true) : handlers.start()),
     'enrol-accept': () => { ui.enrolAccepted = true; },
     reference: () => run(actions.takeReference, (r) => (r.done
       ? 'Listo: tu voz habitual quedó registrada.'
@@ -401,7 +440,15 @@ export function createTeacherApp(deps) {
       ui.history = await deps.repository.list().catch(() => []);
       ui.lastVoicedAt = null;
       ui.windows = [];
-      return actions.startSession();
+      wave.clear();
+      const before = deps.getSession()?.stats; // the Resumen counts only this measurement's frames
+      const started = await actions.startSession();
+      if (started) {
+        curve.clear();
+        curveDrawn = '';
+        ui.statsAtStart = before ?? null;
+      }
+      return started;
     }, 'La jornada empezó. Dejá el celular con la pantalla encendida.'),
     // Pauses marked live (odd/tasks/pantallas-voz-laboral.md, S4-S5): they only mark the pause, the
     // measurement goes on. «Continuar la medición» is for a capture paused by the phone itself.
@@ -411,9 +458,12 @@ export function createTeacherApp(deps) {
       toast('Volviste al trabajo.');
     },
     resume: () => run(actions.resumeSession),
+    // «Pausar» / «Continuar» of the design: pauses the measurement itself (and resumes a capture the phone paused).
+    'live-pause': () => (deps.getSession()?.mode === MODES.PAUSED ? run(actions.resumeSession) : run(actions.pauseSession)),
     finish: () => {
       // eslint-disable-next-line no-alert
-      if (globalThis.confirm('¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.')) actions.finishSession();
+      const question = STUDY_SCREENS ? '¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.' : '¿Finalizar la sesión?';
+      if (globalThis.confirm(question)) actions.finishSession();
     },
     save: () => {
       if (!effortSet('post')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
@@ -430,6 +480,17 @@ export function createTeacherApp(deps) {
       }, 'Jornada guardada.');
     },
     'new-day': () => globalThis.location.reload(),
+    // Resumen of the design: «Nueva sesión» measures again with the same profile and reading (the
+    // session asks first, since this one is not saved); «Exportar CSV» downloads its frames.
+    'new-session': () => handlers.start(),
+    'export-csv': () => actions.exportCsv(),
+    // «Ver» of a Resumen row: opens or closes its detail in place.
+    'sum-detail': (button) => {
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      setText(button, open ? 'Ocultar' : 'Ver');
+      $(button.getAttribute('aria-controls')).hidden = !open;
+    },
   };
   root.addEventListener('click', (event) => {
     const target = event.target.closest('button');
@@ -447,7 +508,6 @@ export function createTeacherApp(deps) {
     else if (target.dataset.tab) selectTab(target.dataset.tab);
     render(true);
   });
-  $('to-technical').addEventListener('click', () => setView('technical'));
   // Connection lost: a banner, because the measurement itself goes on without internet.
   const offline = $('t-offline');
   const syncOnline = () => { offline.hidden = globalThis.navigator?.onLine !== false; };
@@ -497,7 +557,6 @@ export function createTeacherApp(deps) {
     ui.view = view;
     document.body.dataset.view = view;
     root.hidden = view !== 'teacher';
-    try { globalThis.localStorage?.setItem(VIEW_KEY, view); } catch { /* storage unavailable */ }
     if (view === 'teacher') {
       adopt();
       selectTab(ui.tab);
@@ -519,6 +578,9 @@ export function createTeacherApp(deps) {
       planOk: ui.planConfirmed || $('lab-mode').checked, // the laboratory session has its own timing
       connected: Boolean(session),
       ambientDone: session?.noiseFloorRms != null,
+      prepConfirmed: ui.prepConfirmed,
+      profileChecked: Boolean(session?.profile) && ui.checkedProfile === session.profile,
+      enrolConfirmed: ui.enrolConfirmed,
       enrolled: Boolean(session?.profile) && (!lowProfile(session) || ui.enrolAccepted),
       // With the stable reference of decision 2: the day's reading and, on this phone and headset, the three enrolment readings.
       referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
@@ -530,38 +592,46 @@ export function createTeacherApp(deps) {
     };
   }
 
-  /** «Paso X de 7 · name», a progress bar, «Volver» where it applies, and what the step is for under its title. */
+  /** The band: session state, «Paso N de 4», the next stage and the four segments (design, S3). */
+  function renderBand(step, session) {
+    const badge = sessionBadge({ mode: session?.mode ?? null, enrolled: Boolean(session?.profile), recordCount: session?.recordCount ?? 0 });
+    const state = $('t-state');
+    if (state.dataset.tone !== badge.tone) state.dataset.tone = badge.tone;
+    setText($('t-state-text'), badge.text);
+    const flow = $('t-flow');
+    flow.hidden = ui.tab !== 'flow';
+    if (flow.hidden) return;
+    const stage = flowStage(step);
+    setText($('t-flow-count'), `Paso ${stage.index} de ${STAGE_LABELS.length}`);
+    setText($('t-flow-next'), stage.next ? `Sigue: ${stage.next}` : 'Listo');
+    for (const li of flow.querySelectorAll('[data-stage]')) {
+      const n = Number(li.dataset.stage);
+      const value = n < stage.index ? 'done' : n === stage.index ? 'current' : 'pending';
+      if (li.dataset.state !== value) li.dataset.state = value;
+      if (n === stage.index) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    }
+  }
+
+  /** «Volver» where it applies, and what the step is for under its title. */
   function renderSteps(step) {
     const box = $('t-stepper');
-    const index = PREP_STEPS.findIndex(([id]) => id === step);
-    const inPrep = index >= 0 || step === 'ready';
-    box.hidden = !inPrep || ui.tab !== 'flow';
-    if (box.hidden) return;
-    const total = PREP_STEPS.length;
-    const ready = step === 'ready';
-    const count = $('t-step-count');
-    const html = ready
-      ? `<strong>Preparación completa</strong> · ${total} de ${total} pasos`
-      : `<strong>Paso ${index + 1} de ${total}</strong> · ${PREP_STEPS[index][1]}`;
-    if (count.innerHTML !== html) count.innerHTML = html;
-    const done = ready ? total : index;
-    $('t-step-bar').style.width = `${(100 * done) / total}%`;
-    const track = $('t-step-track');
-    track.setAttribute('aria-valuenow', String(done));
-    track.setAttribute('aria-valuetext', ready ? 'Preparación completa' : `Paso ${index + 1} de ${total}`);
+    const inPrep = PREP_STEPS.some(([id]) => id === step) || step === 'ready';
     setText(screens[step]?.querySelector('[data-purpose]'), STEP_PURPOSE[step] ?? '');
-    q('[data-action="back"]').hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
+    const back = q('[data-action="back"]');
+    back.hidden = !(step === 'plan' || step === 'microphone') || ui.busy;
+    box.hidden = !inPrep || ui.tab !== 'flow' || back.hidden;
   }
 
   function renderProgress(session) {
     const progress = deps.getProgress();
     for (const box of root.querySelectorAll('[data-progress]')) {
       const screen = box.closest('[data-screen]').dataset.screen;
-      const active = progress && nextTeacherStep({ ...flowState(session), mode: progress.mode }) === screen
-        && [MODES.CALIBRATING, MODES.ENROLLING, MODES.REFERENCING].includes(progress.mode);
+      const active = progress && nextTeacherStep({ ...flowState(session), mode: progress.mode }, FLOW_OPTIONS) === screen
+        && [MODES.CALIBRATING, MODES.ENROLLING, MODES.CHECKING, MODES.REFERENCING].includes(progress.mode);
       box.hidden = !active;
       if (!active) continue;
-      const done = progress.mode === MODES.ENROLLING ? progress.validTime : progress.elapsed;
+      const done = progress.mode === MODES.ENROLLING || progress.mode === MODES.CHECKING ? progress.validTime : progress.elapsed;
       const label = progress.mode === MODES.ENROLLING
         ? (done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta, como en el trabajo')
         : TASK_LABELS[progress.mode];
@@ -569,7 +639,7 @@ export function createTeacherApp(deps) {
       box.querySelector('.t-progress-bar').style.width = `${Math.min(100, (100 * done) / progress.target)}%`;
     }
     const idle = session?.mode === MODES.IDLE;
-    for (const name of ['ambient', 'enrol', 'reference']) {
+    for (const name of ['ambient', 'enrol', 'check', 'reference']) {
       const button = q(`[data-screen="${name}"] [data-action="${name}"]`);
       button.disabled = ui.busy || !idle;
     }
@@ -585,15 +655,107 @@ export function createTeacherApp(deps) {
     q('[data-action="save"]').disabled = ui.busy || deps.isSaved();
   }
 
+  /** Preparación: the rows' marks and one-line summaries, the silence ring and «Continuar». */
+  function renderPrep(step, cards, session) {
+    const sub = {
+      codes: (done) => (done ? ['CUIL vinculado', $('jr-classroom').value.trim()].filter(Boolean).join(' · ') : 'CUIL, CUIT y sector'),
+      plan: (done) => (done ? 'Tu horario de hoy' : 'Tus horas y pausas de hoy'),
+      microphone: (done) => (done ? deps.getMicrophone?.() || 'Conectado' : 'Diadema cerca de la boca'),
+      ambient: (done) => (done ? 'Listo' : '5 segundos sin hablar'),
+    };
+    cards.forEach((card, i) => {
+      const node = screens[card.screen];
+      setText(node.querySelector('[data-row-mark]'), card.done ? '' : String(i + 1));
+      setText(node.querySelector('[data-row-sub]'), sub[card.screen](card.done));
+    });
+    const extra = q('[data-stage-extra="calibration"]');
+    setText(extra.querySelector('[data-row-mark]'), String(cards.length + 1));
+    setText(extra.querySelector('[data-row-sub]'), session?.acousticCalibration ? 'Calibrado' : 'Sin calibrar: valores relativos');
+    q('#t-stage-prep [data-row-change]').hidden = step !== 'microphone' || ui.busy;
+    renderRing(session);
+    const ambientDone = session?.noiseFloorRms != null;
+    q('[data-action="prep-continue"]').disabled = ui.busy || !(step === 'ambient' && ambientDone);
+    q('#t-stage-prep .t-stage-foot').hidden = step === 'codes' || step === 'plan'; // those cards have their own «Continuar»
+  }
+
+  /** Enrolamiento: the rows, the test of the profile against «Exigencia» and «Empezar a medir». */
+  function renderEnrol(step, cards, session) {
+    const check = ui.check?.profile === session?.profile ? ui.check : null;
+    const threshold = Number($('threshold').value);
+    const recognized = check ? check.score >= threshold : false;
+    const sub = {
+      enrol: (done) => (done ? `Perfil creado · ${lowProfile(session) ? 'calidad baja' : 'buena calidad'}` : 'Hablá de 10 a 20 s'),
+      check: (done) => (done ? (recognized ? 'Te reconoce' : 'No te reconoce') : 'Una frase con tu voz de siempre'),
+      reference: (done) => (done ? (session?.acousticCalibration ? 'No hace falta: micrófono calibrado' : 'Lista') : 'Lectura de 30 s'),
+    };
+    cards.forEach((card, i) => {
+      const node = screens[card.screen];
+      setText(node.querySelector('[data-row-mark]'), card.done ? '' : String(i + 1));
+      setText(node.querySelector('[data-row-sub]'), sub[card.screen](card.done));
+    });
+    q('[data-action="enrol-again"]').hidden = step === 'enrol' || ui.busy;
+
+    const checking = deps.getProgress()?.mode === MODES.CHECKING;
+    const card = screens.check;
+    card.querySelector('[data-check-intro]').hidden = Boolean(check) || checking;
+    card.querySelector('[data-wave]').hidden = !check && !checking; // live while speaking, the phrase after
+    const verdict = card.querySelector('[data-check-verdict]');
+    verdict.hidden = !check || checking;
+    verdict.dataset.ok = String(recognized);
+    setText(card.querySelector('[data-check-text]'), recognized ? 'Te reconoce' : 'No te reconoce');
+    const hint = card.querySelector('[data-check-hint]');
+    hint.hidden = !check || checking;
+    setText(hint, recognized ? 'Decí una frase más con tu voz de siempre.' : 'Repetí la muestra de voz o bajá la exigencia.');
+    card.querySelector('[data-exigencia]').hidden = !check || checking;
+    const slider = $('t-threshold');
+    if (document.activeElement !== slider) slider.value = $('threshold').value;
+    slider.style.setProperty('--pos', String((threshold - Number(slider.min)) / (Number(slider.max) - Number(slider.min))));
+    setText(card.querySelector('[data-threshold-value]'), `Exigencia ${threshold.toFixed(2)}`);
+    if (check) {
+      const [min, max] = [Number(slider.min), Number(slider.max)];
+      const at = Math.min(1, Math.max(0, (check.score - min) / (max - min)));
+      card.querySelector('[data-voice-mark]').style.setProperty('--at', String(at));
+    }
+    card.querySelector('[data-action="check"]').hidden = Boolean(check) || checking;
+    card.querySelector('[data-action="check-done"]').hidden = !check || checking || step !== 'check';
+    card.querySelector('[data-action="check-again"]').hidden = !check || checking;
+    card.querySelector('[data-action="check-again"]').disabled = ui.busy;
+
+    const foot = $('t-stage-enrol').querySelector('[data-action="enrol-continue"]');
+    const { referenceDone, calibrated } = flowState(session);
+    foot.disabled = ui.busy || !(step === 'reference' && (referenceDone || calibrated));
+    setText(foot, STUDY_SCREENS ? 'Continuar' : 'Empezar a medir');
+  }
+
+  /** Countdown ring of the silence: seconds left while measuring, full and «Listo» once measured. */
+  function renderRing(session) {
+    const progress = deps.getProgress();
+    const running = progress?.mode === MODES.CALIBRATING;
+    const done = !running && session?.noiseFloorRms != null;
+    const box = q('[data-ring]');
+    box.hidden = !running && !done;
+    box.dataset.state = running ? 'running' : 'done';
+    q('[data-ring-intro]').hidden = running || done;
+    q('[data-ring-hint]').hidden = !running;
+    q('[data-action="cancel-task"]').hidden = !running;
+    q('[data-screen="ambient"] [data-action="ambient"]').hidden = running || done;
+    const fraction = running ? Math.min(1, progress.elapsed / progress.target) : 1;
+    q('[data-ring-arc]').style.strokeDashoffset = String(100 * (1 - fraction));
+    setText(q('[data-ring-value]'), running ? String(Math.max(0, Math.ceil(progress.target - progress.elapsed))) : 'Listo');
+    setText(q('[data-ring-unit]'), running ? 'segundos' : '');
+  }
+
   function renderReady(session) {
     const items = [
       ['Micrófono conectado', Boolean(session)],
       ['Silencio medido', session?.noiseFloorRms != null],
       ['Tu voz reconocida', Boolean(session?.profile)],
       [session?.acousticCalibration ? 'Micrófono calibrado' : 'Voz habitual registrada', Boolean(session?.voiceReference || session?.acousticCalibration)],
-      ['Cómo estás antes de empezar', fatigueSet('pre')],
-      ['Pruebas de voz antes de empezar', deps.samplesDone('PRE')],
-      ['Esfuerzo para producir la voz', effortSet('pre')],
+      ...(STUDY_SCREENS ? [
+        ['Cómo estás antes de empezar', fatigueSet('pre')],
+        ['Pruebas de voz antes de empezar', deps.samplesDone('PRE')],
+        ['Esfuerzo para producir la voz', effortSet('pre')],
+      ] : []),
     ];
     const html = items.map(([label, ok]) => `<li data-ok="${ok}">${label}</li>`).join('');
     const list = $('t-ready-list');
@@ -617,6 +779,89 @@ export function createTeacherApp(deps) {
     setText(node, text);
   }
 
+  /** Medición of the design: live card, recent load, use of the voice and doses (S13). */
+  /** «Uso de la voz»: share, bar, the four categories and the time without phonation (Medición, Resumen). */
+  function fillUsage(scope, usage) {
+    setText(scope.querySelector('[data-usage-pct]'), usage.pct);
+    for (const item of usage.items) {
+      scope.querySelector(`[data-usage-seg="${item.id}"]`).style.flexGrow = String(item.share);
+      setText(scope.querySelector(`.t-usage-list [data-category="${item.id}"] [data-usage-time]`), item.time);
+    }
+    setText(scope.querySelector('[data-usage-nonphonation]'), usage.nonPhonation);
+  }
+
+  /** The dose of each model, the principal first, with its ratio to the memoryless one (Medición, Resumen). */
+  function fillDoses(scope, doses) {
+    setText(scope.querySelector('[data-dose-units]'), doses.units);
+    const list = scope.querySelector('[data-dose-list]');
+    if (list.children.length !== doses.items.length) {
+      list.innerHTML = doses.items.map(() => '<li><p class="t-dose-row"><span data-dose-name></span><span class="t-num" data-dose-value></span></p><span class="t-dose-bar" aria-hidden="true"><span></span></span></li>').join('');
+    }
+    doses.items.forEach((d, i) => {
+      const li = list.children[i];
+      li.dataset.principal = String(d.principal);
+      setText(li.querySelector('[data-dose-name]'), d.principal ? `${d.label} · principal` : d.label);
+      setText(li.querySelector('[data-dose-value]'), `${d.value} · ${d.ratio}`);
+      li.querySelector('.t-dose-bar span').style.width = `${(100 * d.share).toFixed(1)}%`;
+    });
+  }
+
+  /** Resumen of the design (S14): the result, the load of the whole session and the three detail rows. */
+  function renderSessionSummary(session) {
+    const load = session.load;
+    if (!load) return;
+    const now = session.stats;
+    const before = ui.statsAtStart ?? { droppedFrames: 0, discontinuities: 0, overruns: 0 };
+    const s = sessionSummary(load, {
+      peak: curve.peak(),
+      acquisition: {
+        frames: session.recordCount,
+        dropped: Math.max(0, now.droppedFrames - before.droppedFrames),
+        discontinuities: Math.max(0, now.discontinuities - before.discontinuities),
+        overruns: Math.max(0, now.overruns - before.overruns),
+      },
+    });
+    const scope = screens.summary;
+    for (const node of scope.querySelectorAll('[data-sum]')) {
+      const value = node.dataset.sum === 'quality' ? s.quality.line : s[node.dataset.sum];
+      if (typeof value === 'string') setText(node, value);
+    }
+    fillUsage(scope, s.usage);
+    fillDoses(scope, s.doses);
+    const quality = scope.querySelector('[data-sum-quality]');
+    const qualityHtml = s.quality.items.map((i) => `<div><dt>${i.label}</dt><dd class="t-num">${i.value}</dd></div>`).join('');
+    if (quality.innerHTML !== qualityHtml) quality.innerHTML = qualityHtml;
+    const points = curve.points();
+    const key = `${points.length}:${points.at(-1)?.t}`;
+    if (key === curveDrawn) return;
+    curveDrawn = key;
+    sessionChart ??= createLoadChart($('t-session-chart'), { beta: load.params.beta, minimal: true, fit: true });
+    sessionChart.reset({ beta: load.params.beta });
+    for (const p of points) sessionChart.push(p.t, p.h);
+    sessionChart.start();
+  }
+
+  function renderMeasurement(session, load, a, paused) {
+    const calibrated = load.units === 'calibrated';
+    const level = calibrated
+      ? { value: a?.pressure > 0 ? splFromPressure(a.pressure) : NaN, unit: 'dB SPL' }
+      : { value: a?.levelDb ?? NaN, unit: 'dBFS' };
+    const s = liveSummary(load, a, level);
+    const chip = q('[data-live-category]');
+    const category = paused ? '' : s.category.id ?? ''; // paused: a neutral dot, not the last frame's colour
+    if (chip.dataset.category !== category) chip.dataset.category = category;
+    setText(q('[data-live-category-text]'), paused ? 'En pausa' : s.category.label);
+    setText(q('[data-live-clock]'), s.clock);
+    for (const [key, text] of Object.entries(s.readings)) setText(q(`[data-reading="${key}"]`), text);
+    setText(q('[data-live-h]'), s.h.value);
+    setText(q('[data-live-h-possible]'), s.h.possible);
+    setText(q('[data-live-zone]'), s.h.zone);
+    fillUsage(screens.live, s.usage);
+    fillDoses(screens.live, s.doses);
+    setText(q('[data-action="live-pause"]'), paused ? 'Continuar' : 'Pausar');
+    q('[data-action="live-pause"]').disabled = ui.busy;
+  }
+
   function renderLive(session) {
     const load = session.load;
     if (!load) return;
@@ -625,6 +870,7 @@ export function createTeacherApp(deps) {
     const t = session.latest?.timestamp ?? 0;
     const paused = session.mode === MODES.PAUSED;
     const interruption = deps.getInterruption();
+    renderMeasurement(session, load, a, paused || Boolean(interruption));
     setText($('t-live-clock'), clock(m.totalTime));
     // The state in words and shape (recording dot, pause bars, warning triangle), not only color.
     const liveState = interruption ? 'interrupted' : paused ? 'paused' : 'measuring';
@@ -735,22 +981,71 @@ export function createTeacherApp(deps) {
       : '<li class="t-empty"><span>Todavía no hay jornadas guardadas en este celular.</span><button type="button" class="t-btn secondary" data-tab="flow">Empezar una jornada</button></li>';
   }
 
+  /**
+   * The waveform follows the voice on every animation frame: it takes the frames of the test phrase
+   * and of the measurement, and stays as it was when they end (the test phrase's voice).
+   */
+  /** The load of the whole session, for the Resumen: one point per second of measured time. */
+  function trackCurve(session) {
+    const load = session?.load;
+    if (load && session.mode === MODES.MEASURING) curve.push(load.metrics.totalTime, load.h);
+  }
+
+  function drawWave(session) {
+    const a = session?.latest?.analysis;
+    if (a && (session.mode === MODES.CHECKING || session.mode === MODES.MEASURING)) wave.push(a.timestamp, a.levelDb);
+    const floorDb = session?.noiseFloorRms > 0 ? 20 * Math.log10(session.noiseFloorRms) : null;
+    const heights = waveHeights(wave.levels(), { floorDb });
+    const key = heights.map((h) => h.toFixed(2)).join();
+    if (key === waveDrawn) return;
+    waveDrawn = key;
+    for (const svg of root.querySelectorAll('[data-wave]:not([hidden]) svg')) {
+      const full = svg.viewBox.baseVal.height;
+      [...svg.children].forEach((bar, i) => {
+        const h = Math.max(4, full * heights[i]);
+        bar.setAttribute('y', String((full - h) / 2));
+        bar.setAttribute('height', String(h));
+      });
+    }
+  }
+
   function render(force = false) {
     if (ui.view !== 'teacher') return;
+    drawWave(deps.getSession());
+    trackCurve(deps.getSession());
     const now = performance.now();
     if (!force && now - ui.lastRender < RENDER_EVERY_MS) return;
     ui.lastRender = now;
     const session = deps.getSession();
-    const step = nextTeacherStep(flowState(session));
+    const step = nextTeacherStep(flowState(session), FLOW_OPTIONS);
     const screen = ui.tab === 'flow' ? step : ui.tab;
-    for (const [name, node] of Object.entries(screens)) node.hidden = name !== screen;
-    setText($('t-sub'), step === 'live' ? 'Dosimetría en curso' : 'Dosimetría vocal');
+    const state = flowState(session);
+    const doneScreens = [
+      ...(state.ambientDone ? ['ambient'] : []),
+      ...(ui.check && ui.check.profile === session?.profile ? ['check'] : []),
+      ...(state.referenceDone || state.calibrated ? ['reference'] : []),
+    ];
+    const cards = ui.tab === 'flow' ? stageCards(step, { studyScreens: STUDY_SCREENS, doneScreens }) : null;
+    const stage = flowStage(step).index;
+    $('t-stage-prep').hidden = !cards || stage !== 1;
+    $('t-stage-enrol').hidden = !cards || stage !== 2;
+    for (const [name, node] of Object.entries(screens)) {
+      const card = cards?.find((c) => c.screen === name);
+      node.hidden = !card && name !== screen;
+      if (card) {
+        node.dataset.card = card.mode;
+        node.dataset.done = String(card.done);
+      } else delete node.dataset.card;
+    }
+    if (cards) (stage === 1 ? renderPrep : renderEnrol)(step, cards, session);
+    renderBand(step, session);
     renderSteps(step);
     renderProgress(session);
     if (screen === 'codes') renderCodes();
     if (screen === 'plan' && !plan.draft && !plan.loading) loadPlan();
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
+    if (screen === 'summary' && session) renderSessionSummary(session);
     if (screen === 'pre' || screen === 'post') renderRemaining(screen);
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);
   }

@@ -19,7 +19,7 @@ import { createBoards } from './boards/boards.js';
 import { carryMorningFatigue, preserveRecovery } from '../store/recovery.js';
 import { createRecoveryNotifier } from '../store/recovery-reminders.js';
 import { DEFAULT_MODEL_PARAMS, meanDuration, phonationPercentage } from '../vocal-load.js';
-import { createLoadChart, zoneFor } from './load-chart.js';
+import { createLoadChart, zoneTag } from './load-chart.js';
 import { createScoreChart } from './score-chart.js';
 import { createScoreSeries } from './score-series.js';
 import { createSecondSeries } from '../store/second-series.js';
@@ -28,7 +28,7 @@ import { frameSizeFor } from '../audio/frame-accumulator.js';
 import { createIndexedDbFrameStore, withFrameDeletion } from '../store/frame-store.js';
 import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
-import { createTeacherApp, initialView } from './teacher/teacher-app.js';
+import { createTeacherApp } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
@@ -80,6 +80,7 @@ const MODE_LABELS = {
   [MODES.ACOUSTIC_CALIBRATING]: 'Calibrando nivel',
   [MODES.ENROLLING]: 'Enrolando hablante',
   [MODES.REFERENCING]: 'Tomando referencia vocal',
+  [MODES.CHECKING]: 'Probando el perfil',
   [MODES.RECORDING]: 'Grabando muestra (solo en memoria)',
   [MODES.MEASURING]: 'Midiendo',
   [MODES.PAUSED]: 'En pausa',
@@ -136,7 +137,8 @@ const doseRows = Object.fromEntries(
 const categoryTimes = Object.fromEntries(Object.keys(CATEGORY_LABELS).map((c) => [c, $(`t-${c}`)]));
 
 const manager = createAudioManager();
-const chart = createLoadChart($('load-chart'), { beta: DEFAULT_MODEL_PARAMS.beta });
+// The chart is shown only in the design's Medición (the technical view stays hidden): its minimal form.
+const chart = createLoadChart($('load-chart'), { beta: DEFAULT_MODEL_PARAMS.beta, minimal: true });
 let progress = null;
 let busy = false;
 let sessionStartedAt = null;
@@ -697,7 +699,9 @@ async function runTask(label, fn, done) {
     say(done(result));
     return true;
   } catch (error) {
-    say(`${label}: ${error.message}`, 'error');
+    // Cancelled from the flow («Cancelar»): no error, just say so.
+    if (/ cancelled$/.test(error.message)) say(`${label} cancelada.`);
+    else say(`${label}: ${error.message}`, 'error');
     return false;
   } finally {
     progress = null;
@@ -743,6 +747,14 @@ const enrollSpeaker = () =>
     return `Perfil creado${quality === null ? '' : `: reconoce el ${percent(quality)} de tu voz de prueba`}.${f0} ${next}`;
   });
 el.enroll.addEventListener('click', enrollSpeaker);
+
+/** «Probá tu perfil» (design, Enrolamiento): the test phrase's score against the threshold, or false. */
+async function checkProfile() {
+  let result = null;
+  const ok = await runTask('Prueba del perfil', async () => (result = await manager.session.checkProfile()),
+    (r) => (r.recognized ? 'Te reconoce.' : 'No te reconoce con esta exigencia.'));
+  return ok ? result : false;
+}
 
 /** P90 - P10 of the reference reading: how steady the habitual voice was (spec §10.1). */
 const referenceSpread = (ref) => ref.p90Dbfs - ref.p10Dbfs;
@@ -935,7 +947,7 @@ function finishSession() {
   manager.keepAwake(false);
   autosave?.stop();
   autosave?.checkpoint(); // kept until the manual save replaces it or the session is discarded
-  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas. Completá el cierre y guardá la jornada.`);
+  say(`Sesión finalizada: ${manager.session.recordCount} tramas registradas.`); // the closing tests are hidden for now (S11)
   selectTab(tabIndex('close')); // POST, the PRE-POST change and saving
 }
 el.finish.addEventListener('click', finishSession);
@@ -946,7 +958,8 @@ if (!supportsGzip()) {
   gzipOption.parentElement.title = 'Este navegador no puede comprimir: se exporta el .csv sin comprimir.';
 }
 let exporting = false;
-el.export.addEventListener('click', async () => {
+/** Downloads the session's frames as CSV (one row per frame), compressed when the option is on. */
+async function exportCsv() {
   const chunks = manager.session?.exportCsvChunks(); // pieces of ~10 000 rows, never one huge string
   if (!chunks) return say('No hay tramas registradas para exportar.', 'error');
   const fileName = csvFileName(sessionStartedAt ?? new Date());
@@ -960,7 +973,8 @@ el.export.addEventListener('click', async () => {
   } finally {
     exporting = false;
   }
-});
+}
+el.export.addEventListener('click', exportCsv);
 
 // ---------- render loop ----------
 function renderControls(session) {
@@ -1023,7 +1037,7 @@ function renderControls(session) {
   el.progress.hidden = !progress;
   if (progress) {
     const enrolling = progress.mode === MODES.ENROLLING;
-    const done = enrolling ? progress.validTime : progress.elapsed;
+    const done = enrolling || progress.mode === MODES.CHECKING ? progress.validTime : progress.elapsed;
     // Guided enrolment: the profile must cover the raised classroom voice too (spec §6.1).
     const enrolPhase = done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta';
     const recordingPhase = done < progress.leadInSeconds ? 'Silencio' : 'Grabando (solo en memoria)';
@@ -1031,6 +1045,8 @@ function renderControls(session) {
       ? enrolPhase
       : progress.mode === MODES.REFERENCING
         ? 'Leé el texto con tu voz habitual'
+        : progress.mode === MODES.CHECKING
+        ? 'Hablá con tu voz de siempre'
         : progress.mode === MODES.RECORDING
         ? recordingPhase
         : progress.mode === MODES.ACOUSTIC_CALIBRATING ? 'Tono de referencia' : 'Ambiente';
@@ -1071,7 +1087,7 @@ function renderLive(session) {
   setText(el['kpi-episodes'], String(m.episodes.count));
   setText(el['kpi-pause'], m.pauses.count ? fixed(meanDuration(m.pauses), 1) : '—');
   setText(el['kpi-h'], fixed(load.h, 1));
-  setText(el['kpi-zone'], zoneFor(load.h, load.params.beta).label.toLowerCase());
+  setText(el['kpi-zone'], zoneTag(load.h, load.params.beta));
   for (const [engineName, seconds] of Object.entries(m.timeByCategory)) {
     setText(categoryTimes[ENGINE_TO_CATEGORY[engineName]], `${fixed(seconds, 0)} s`);
   }
@@ -1173,24 +1189,24 @@ teacher = createTeacherApp({
     onSaved: () => showScorePreview(),
   },
   actions: {
-    connectMicrophone, calibrateAmbient, enrollSpeaker, takeReference, startSession,
-    pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause,
+    connectMicrophone, calibrateAmbient, enrollSpeaker, checkProfile, takeReference, startSession,
+    pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause, exportCsv,
   },
   getSession: () => manager.session,
+  getMicrophone: () => microphoneLabel,
   referenceStatus,
   getProgress: () => progress,
   isSaved: () => workdaySaved,
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
   getInterruption: () => manager.interruption,
   scoreSeries,
-  adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer') },
+  adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer'), 'load-chart': $('load-chart') },
   boards,
   repository: workdayRepository,
   outbox,
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
 });
-$('to-teacher').addEventListener('click', () => teacher.setView('teacher'));
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
 const schedulePanel = createSchedulePanel({
@@ -1238,7 +1254,8 @@ Promise.race([
   account.start().catch((error) => say(error.message, 'error')),
   new Promise((resolve) => { setTimeout(resolve, ACCOUNT_WAIT_MS); }),
 ]).finally(recoverLostSessions);
-teacher.setView(initialView());
+// The page is the design's flow; the technical markup stays hidden because the flow reads its values.
+teacher.setView('teacher');
 
 populateDevices().catch((error) => say(error.message, 'error'));
 chart.start();

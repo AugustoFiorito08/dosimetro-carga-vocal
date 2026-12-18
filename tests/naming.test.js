@@ -1,5 +1,5 @@
-// Occupational voice dosimetry (odd/tasks/pantallas-voz-laboral.md, S1): the screens are «Celular» and
-// «Computadora», the person is «Participante», the school «Lugar de trabajo» and the classroom «Sector».
+// Occupational voice dosimetry (odd/tasks/pantallas-voz-laboral.md, S1): the person is «Participante», the
+// school «Lugar de trabajo» and the classroom «Sector». There is no view switch (odd/tasks/diseno-claro.md, S10).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,9 +9,10 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 const outsideConsent = html.replace(/<section class="sync-consent"[\s\S]*?<\/section>/, '');
 
 describe('names of the screens and fields', () => {
-  it('the view buttons say Celular and Computadora', () => {
-    assert.match(html, /id="to-teacher">Celular<\/button>/);
-    assert.match(html, /id="to-technical">Computadora<\/button>/);
+  it('there is no button to switch views: the technical view has its own address (odd/tasks/diseno-claro.md, S10)', () => {
+    assert.ok(!html.includes('id="to-teacher"'));
+    assert.ok(!html.includes('id="to-technical"'));
+    assert.ok(!/>(Celular|Computadora)<\/button>/.test(html));
   });
 
   it('the codes are CUIL Trabajador, CUIT Contrato, Sector, Puesto de trabajo and CIUO, in both views (odd/tasks/cuil-seudonimo-ciuo.md, S1, S2)', () => {

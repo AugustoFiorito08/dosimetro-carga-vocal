@@ -30,17 +30,47 @@ export function zoneFor(h, beta) {
   return PROVISIONAL_ZONES.find((z) => ratio < z.to) ?? PROVISIONAL_ZONES.at(-1);
 }
 
+/** Text for a zone: always marked as provisional (spec §12), e.g. «Moderada · provisional». */
+export function zoneTag(h, beta) {
+  return `${zoneFor(h, beta).label} · provisional`;
+}
+
+/**
+ * Zone bands visible under the axis top, in H units and clipped to it. `edge` marks a real
+ * boundary between zones (drawn dashed), not the axis top a band was clipped to.
+ */
+export function visibleZoneBands(top, beta) {
+  const hInf = steadyStateLoad(beta);
+  if (!Number.isFinite(hInf)) return [];
+  return PROVISIONAL_ZONES.filter((zone) => zone.from * hInf < top).map((zone) => ({
+    id: zone.id,
+    label: zone.label,
+    from: zone.from * hInf,
+    to: Math.min(zone.to * hInf, top),
+    edge: zone.to * hInf <= top,
+  }));
+}
+
 /** Y-axis top: data max with headroom, at least `minTop`, at most H_inf. */
 export function axisTop(maxH, beta, minTop = 10) {
   const cap = steadyStateLoad(beta);
   return Math.min(cap, Math.max(minTop, maxH * 1.15));
 }
 
+/** Axis top of the minimal chart: the whole possible H (1/β), so the three zones always show. */
+export function minimalAxisTop(maxH, beta) {
+  const cap = steadyStateLoad(beta);
+  return Number.isFinite(cap) ? cap : axisTop(maxH, beta);
+}
+
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ beta: number, windowSeconds?: number, capacity?: number }} options
+ * @param {{ beta: number, windowSeconds?: number, capacity?: number, minimal?: boolean }} options
+ * `minimal`: the design's chart (Medición): zones and curve only, no axis numbers or category tape;
+ * the page puts «hace 2 min» and «ahora» under it. `fit`: the whole series, from its first point to
+ * its last (the Resumen's «Carga durante la sesión»), instead of the last `windowSeconds`.
  */
-export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384 } = {}) {
+export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384, minimal = false, fit = false } = {}) {
   const ctx = canvas.getContext('2d');
   const times = new Float64Array(capacity);
   const values = new Float64Array(capacity);
@@ -56,12 +86,14 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     const css = getComputedStyle(canvas);
     const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
     return {
-      line: v('--chart-line', '#4fc3f7'),
-      fill: v('--chart-fill', 'rgba(79,195,247,0.12)'),
-      grid: v('--chart-grid', 'rgba(255,255,255,0.08)'),
-      text: v('--chart-text', '#9aa4b2'),
-      tape: TAPE_CATEGORIES.map((c, i) => v(`--cat-${c}`, ['#5cc8d6', '#e0a458', '#d9675f', '#3a4654', '#9b8fd6'][i])),
-      zones: [v('--zone-low', 'rgba(76,175,80,0.07)'), v('--zone-moderate', 'rgba(255,193,7,0.08)'), v('--zone-high', 'rgba(244,67,54,0.09)')],
+      line: v('--chart-line', '#0f6e6a'),
+      fill: v('--chart-fill', 'rgba(15,110,106,0.08)'),
+      grid: v('--chart-grid', 'rgba(28,27,25,0.08)'),
+      text: v('--chart-text', '#6b675f'),
+      zoneEdge: v('--chart-zone-edge', '#c9c4ba'),
+      font: v('--font-sans', 'system-ui, sans-serif'),
+      tape: TAPE_CATEGORIES.map((c, i) => v(`--cat-${c}`, ['#0f6e6a', '#6a4fb3', '#b7791f', '#a8a39a', '#7a8899'][i])),
+      zones: { low: v('--zone-low', '#f1eee8'), moderate: v('--zone-moderate', '#e7e1d6'), high: v('--zone-high', '#d9d0c1') },
     };
   };
 
@@ -101,58 +133,69 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     if (!colors) resize();
     const { width, height } = canvas.getBoundingClientRect();
     const tapeHeight = 8;
-    const pad = { left: 44, right: 12, top: 10, bottom: 24 + tapeHeight + 6 };
+    const pad = minimal ? { left: 0, right: 8, top: 1, bottom: 1 } : { left: 44, right: 12, top: 10, bottom: 24 + tapeHeight + 6 };
     const w = Math.max(1, width - pad.left - pad.right);
     const h = Math.max(1, height - pad.top - pad.bottom);
     ctx.clearRect(0, 0, width, height);
 
     const tEnd = size ? times[at(size - 1)] : 0;
-    const tStart = Math.max(0, tEnd - windowSeconds);
+    // Minimal: «ahora» is always the right edge (the page labels it), even in the first two minutes.
+    const tStart = fit ? (size ? times[at(0)] : 0) : minimal ? tEnd - windowSeconds : Math.max(0, tEnd - windowSeconds);
+    const span = fit ? Math.max(1, tEnd - tStart) : windowSeconds;
     let first = 0;
     while (first < size && times[at(first)] < tStart) first++;
     let maxH = 0;
     for (let i = first; i < size; i++) maxH = Math.max(maxH, values[at(i)]);
-    const top = axisTop(maxH, currentBeta);
-    const hInf = steadyStateLoad(currentBeta);
-    const x = (t) => pad.left + ((t - tStart) / windowSeconds) * w;
+    const top = minimal ? minimalAxisTop(maxH, currentBeta) : axisTop(maxH, currentBeta);
+    const x = (t) => pad.left + ((t - tStart) / span) * w;
     const y = (v) => pad.top + h - (v / top) * h;
 
-    // Provisional zones (subtle bands).
-    PROVISIONAL_ZONES.forEach((zone, i) => {
-      const lo = zone.from * hInf;
-      const hi = Math.min(zone.to * hInf, top);
-      if (!Number.isFinite(lo) || lo >= top) return;
-      ctx.fillStyle = colors.zones[i];
-      ctx.fillRect(pad.left, y(hi), w, y(lo) - y(hi));
+    // Provisional zones: warm bands, a dashed line on each boundary and the zone name
+    // (the «provisional» notice goes right below the chart).
+    for (const band of visibleZoneBands(top, currentBeta)) {
+      ctx.fillStyle = colors.zones[band.id];
+      ctx.fillRect(pad.left, y(band.to), w, y(band.from) - y(band.to));
+      if (band.edge) {
+        ctx.strokeStyle = colors.zoneEdge;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, Math.round(y(band.to)) + 0.5);
+        ctx.lineTo(pad.left + w, Math.round(y(band.to)) + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = colors.text;
-      ctx.font = '10px system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(zone.label, pad.left + w - 4, y(hi) + 12);
-    });
+      ctx.font = `${minimal ? 14 : 11}px ${colors.font}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(band.label, pad.left + (minimal ? 8 : 6), y(band.to) + (minimal ? 18 : 14));
+    }
 
     // Grid and axes labels.
     ctx.strokeStyle = colors.grid;
     ctx.fillStyle = colors.text;
     ctx.lineWidth = 1;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = `11px ${colors.font}`;
     ctx.textAlign = 'right';
-    for (let k = 0; k <= 4; k++) {
+    // Only the baseline is ruled: the zone bands already give the vertical reading.
+    ctx.beginPath();
+    ctx.moveTo(pad.left, Math.round(y(0)) + 0.5);
+    ctx.lineTo(pad.left + w, Math.round(y(0)) + 0.5);
+    ctx.strokeStyle = colors.zoneEdge;
+    ctx.stroke();
+    for (let k = 0; k <= 4 && !minimal; k++) {
       const v = (top * k) / 4;
-      ctx.beginPath();
-      ctx.moveTo(pad.left, Math.round(y(v)) + 0.5);
-      ctx.lineTo(pad.left + w, Math.round(y(v)) + 0.5);
-      ctx.stroke();
       ctx.fillText(v.toFixed(v < 10 ? 1 : 0), pad.left - 6, y(v) + 4);
     }
     ctx.textAlign = 'center';
-    for (let k = 0; k <= 4; k++) {
+    for (let k = 0; k <= 4 && !minimal; k++) {
       const t = tStart + (windowSeconds * k) / 4;
       ctx.fillText(`${Math.round(t)} s`, x(t), height - 6);
     }
 
     // Category tape: one segment per frame, gaps where the session was paused.
     const tapeY = pad.top + h + 6;
-    for (let i = first; i < size; i++) {
+    for (let i = first; i < size && !minimal; i++) {
       const idx = at(i);
       const next = i + 1 < size ? times[at(i + 1)] : times[idx];
       const span = Math.min(next - times[idx], 0.5);
@@ -174,6 +217,14 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
       ctx.closePath();
       ctx.fillStyle = colors.fill;
       ctx.fill();
+      // The latest value, as a dot with a light ring.
+      ctx.beginPath();
+      ctx.arc(x(times[at(size - 1)]), y(values[at(size - 1)]), 4, 0, 2 * Math.PI);
+      ctx.fillStyle = colors.line;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
     }
   }
 
