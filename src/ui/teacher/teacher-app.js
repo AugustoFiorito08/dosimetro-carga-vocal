@@ -38,7 +38,7 @@ const VAS_ITEMS = {
 /** Set once the teacher has read the three effort examples (familiarization before the first PRE). */
 const FAMILIARIZED_KEY = 'dosimetro.borg-familiarized';
 const vasInputId = (timepoint, item) => (item === 'fatigue' ? `jr-${timepoint}` : `va-${timepoint}-${item}`);
-const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
+const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.CHECKING]: 'Hablá con tu voz de siempre', [MODES.REFERENCING]: 'Leé con tu voz habitual' };
 /**
  * The study screens (Horario, PRE and POST tests) and «Mi jornada» are hidden for now, not removed:
  * set this to true to bring them back (odd/tasks/diseno-claro.md, S11). «Tus datos» stays, because the
@@ -96,6 +96,7 @@ export function createTeacherApp(deps) {
   const toastNode = $('t-toast');
   const ui = {
     view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, prepConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
+    check: null, checkedProfile: null, enrolConfirmed: false, // «Probá tu perfil»: { profile, score } of the last test phrase
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
   };
   const placeholders = new Map();
@@ -133,6 +134,13 @@ export function createTeacherApp(deps) {
     });
   }
   q('[data-mirror="jr-activity"]').addEventListener('input', syncMode);
+  // «Exigencia» drives the similarity threshold of the technical view, which the session uses (spec §12).
+  $('t-threshold').addEventListener('input', (event) => {
+    const threshold = $('threshold');
+    threshold.value = event.target.value;
+    threshold.dispatchEvent(new Event('input'));
+    render(true);
+  });
   syncMode();
   // Today's work plan (odd/tasks/pantallas-voz-laboral.md, S4): from the saved schedule, saved back.
   const planBody = q('[data-plan-body]');
@@ -312,6 +320,18 @@ export function createTeacherApp(deps) {
     if (text) show(text);
     return result;
   }
+  /** A new voice sample: the profile changes, so its test and the «Seguir de todos modos» go too. */
+  function enrolAgain() {
+    ui.enrolAccepted = false;
+    ui.check = null;
+    ui.checkedProfile = null;
+    return run(actions.enrollSpeaker, enrolResult);
+  }
+  async function checkProfile() {
+    const result = await run(actions.checkProfile);
+    if (result) ui.check = { profile: deps.getSession()?.profile, score: result.score };
+    render(true);
+  }
   const enrolResult = () => {
     const quality = deps.getSession()?.profileQuality;
     return quality !== null && quality !== undefined && quality < 0.6
@@ -383,7 +403,13 @@ export function createTeacherApp(deps) {
       show('Medición del silencio cancelada.');
     },
     'prep-continue': () => { ui.prepConfirmed = true; },
-    enrol: () => run(actions.enrollSpeaker, enrolResult),
+    enrol: () => enrolAgain(),
+    'enrol-again': () => enrolAgain(),
+    check: () => checkProfile(),
+    'check-again': () => checkProfile(),
+    'check-done': () => { ui.checkedProfile = deps.getSession()?.profile ?? null; },
+    // «Empezar a medir» (design): with the study screens the PRE tests come first.
+    'enrol-continue': () => (STUDY_SCREENS ? (ui.enrolConfirmed = true) : handlers.start()),
     'enrol-accept': () => { ui.enrolAccepted = true; },
     reference: () => run(actions.takeReference, (r) => (r.done
       ? 'Listo: tu voz habitual quedó registrada.'
@@ -522,6 +548,8 @@ export function createTeacherApp(deps) {
       connected: Boolean(session),
       ambientDone: session?.noiseFloorRms != null,
       prepConfirmed: ui.prepConfirmed,
+      profileChecked: Boolean(session?.profile) && ui.checkedProfile === session.profile,
+      enrolConfirmed: ui.enrolConfirmed,
       enrolled: Boolean(session?.profile) && (!lowProfile(session) || ui.enrolAccepted),
       // With the stable reference of decision 2: the day's reading and, on this phone and headset, the three enrolment readings.
       referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
@@ -569,10 +597,10 @@ export function createTeacherApp(deps) {
     for (const box of root.querySelectorAll('[data-progress]')) {
       const screen = box.closest('[data-screen]').dataset.screen;
       const active = progress && nextTeacherStep({ ...flowState(session), mode: progress.mode }, FLOW_OPTIONS) === screen
-        && [MODES.CALIBRATING, MODES.ENROLLING, MODES.REFERENCING].includes(progress.mode);
+        && [MODES.CALIBRATING, MODES.ENROLLING, MODES.CHECKING, MODES.REFERENCING].includes(progress.mode);
       box.hidden = !active;
       if (!active) continue;
-      const done = progress.mode === MODES.ENROLLING ? progress.validTime : progress.elapsed;
+      const done = progress.mode === MODES.ENROLLING || progress.mode === MODES.CHECKING ? progress.validTime : progress.elapsed;
       const label = progress.mode === MODES.ENROLLING
         ? (done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta, como en el trabajo')
         : TASK_LABELS[progress.mode];
@@ -580,7 +608,7 @@ export function createTeacherApp(deps) {
       box.querySelector('.t-progress-bar').style.width = `${Math.min(100, (100 * done) / progress.target)}%`;
     }
     const idle = session?.mode === MODES.IDLE;
-    for (const name of ['ambient', 'enrol', 'reference']) {
+    for (const name of ['ambient', 'enrol', 'check', 'reference']) {
       const button = q(`[data-screen="${name}"] [data-action="${name}"]`);
       button.disabled = ui.busy || !idle;
     }
@@ -612,11 +640,60 @@ export function createTeacherApp(deps) {
     const extra = q('[data-stage-extra="calibration"]');
     setText(extra.querySelector('[data-row-mark]'), String(cards.length + 1));
     setText(extra.querySelector('[data-row-sub]'), session?.acousticCalibration ? 'Calibrado' : 'Sin calibrar: valores relativos');
-    q('[data-row-change]').hidden = step !== 'microphone' || ui.busy;
+    q('#t-stage-prep [data-row-change]').hidden = step !== 'microphone' || ui.busy;
     renderRing(session);
     const ambientDone = session?.noiseFloorRms != null;
     q('[data-action="prep-continue"]').disabled = ui.busy || !(step === 'ambient' && ambientDone);
-    q('.t-stage-foot').hidden = step === 'codes' || step === 'plan'; // those cards have their own «Continuar»
+    q('#t-stage-prep .t-stage-foot').hidden = step === 'codes' || step === 'plan'; // those cards have their own «Continuar»
+  }
+
+  /** Enrolamiento: the rows, the test of the profile against «Exigencia» and «Empezar a medir». */
+  function renderEnrol(step, cards, session) {
+    const check = ui.check?.profile === session?.profile ? ui.check : null;
+    const threshold = Number($('threshold').value);
+    const recognized = check ? check.score >= threshold : false;
+    const sub = {
+      enrol: (done) => (done ? `Perfil creado · ${lowProfile(session) ? 'calidad baja' : 'buena calidad'}` : 'Hablá de 10 a 20 s'),
+      check: (done) => (done ? (recognized ? 'Te reconoce' : 'No te reconoce') : 'Una frase con tu voz de siempre'),
+      reference: (done) => (done ? (session?.acousticCalibration ? 'No hace falta: micrófono calibrado' : 'Lista') : 'Lectura de 30 s'),
+    };
+    cards.forEach((card, i) => {
+      const node = screens[card.screen];
+      setText(node.querySelector('[data-row-mark]'), card.done ? '' : String(i + 1));
+      setText(node.querySelector('[data-row-sub]'), sub[card.screen](card.done));
+    });
+    q('[data-action="enrol-again"]').hidden = step === 'enrol' || ui.busy;
+
+    const checking = deps.getProgress()?.mode === MODES.CHECKING;
+    const card = screens.check;
+    card.querySelector('[data-check-intro]').hidden = Boolean(check) || checking;
+    card.querySelector('[data-wave]').hidden = !check || checking;
+    const verdict = card.querySelector('[data-check-verdict]');
+    verdict.hidden = !check || checking;
+    verdict.dataset.ok = String(recognized);
+    setText(card.querySelector('[data-check-text]'), recognized ? 'Te reconoce' : 'No te reconoce');
+    const hint = card.querySelector('[data-check-hint]');
+    hint.hidden = !check || checking;
+    setText(hint, recognized ? 'Decí una frase más con tu voz de siempre.' : 'Repetí la muestra de voz o bajá la exigencia.');
+    card.querySelector('[data-exigencia]').hidden = !check || checking;
+    const slider = $('t-threshold');
+    if (document.activeElement !== slider) slider.value = $('threshold').value;
+    slider.style.setProperty('--pos', String((threshold - Number(slider.min)) / (Number(slider.max) - Number(slider.min))));
+    setText(card.querySelector('[data-threshold-value]'), `Exigencia ${threshold.toFixed(2)}`);
+    if (check) {
+      const [min, max] = [Number(slider.min), Number(slider.max)];
+      const at = Math.min(1, Math.max(0, (check.score - min) / (max - min)));
+      card.querySelector('[data-voice-mark]').style.setProperty('--at', String(at));
+    }
+    card.querySelector('[data-action="check"]').hidden = Boolean(check) || checking;
+    card.querySelector('[data-action="check-done"]').hidden = !check || checking || step !== 'check';
+    card.querySelector('[data-action="check-again"]').hidden = !check || checking;
+    card.querySelector('[data-action="check-again"]').disabled = ui.busy;
+
+    const foot = $('t-stage-enrol').querySelector('[data-action="enrol-continue"]');
+    const { referenceDone, calibrated } = flowState(session);
+    foot.disabled = ui.busy || !(step === 'reference' && (referenceDone || calibrated));
+    setText(foot, STUDY_SCREENS ? 'Continuar' : 'Empezar a medir');
   }
 
   /** Countdown ring of the silence: seconds left while measuring, full and «Listo» once measured. */
@@ -797,8 +874,16 @@ export function createTeacherApp(deps) {
     const session = deps.getSession();
     const step = nextTeacherStep(flowState(session), FLOW_OPTIONS);
     const screen = ui.tab === 'flow' ? step : ui.tab;
-    const cards = ui.tab === 'flow' ? stageCards(step, { studyScreens: STUDY_SCREENS, ambientDone: session?.noiseFloorRms != null }) : null;
-    $('t-stage-prep').hidden = !cards;
+    const state = flowState(session);
+    const doneScreens = [
+      ...(state.ambientDone ? ['ambient'] : []),
+      ...(ui.check && ui.check.profile === session?.profile ? ['check'] : []),
+      ...(state.referenceDone || state.calibrated ? ['reference'] : []),
+    ];
+    const cards = ui.tab === 'flow' ? stageCards(step, { studyScreens: STUDY_SCREENS, doneScreens }) : null;
+    const stage = flowStage(step).index;
+    $('t-stage-prep').hidden = !cards || stage !== 1;
+    $('t-stage-enrol').hidden = !cards || stage !== 2;
     for (const [name, node] of Object.entries(screens)) {
       const card = cards?.find((c) => c.screen === name);
       node.hidden = !card && name !== screen;
@@ -807,7 +892,7 @@ export function createTeacherApp(deps) {
         node.dataset.done = String(card.done);
       } else delete node.dataset.card;
     }
-    if (cards) renderPrep(step, cards, session);
+    if (cards) (stage === 1 ? renderPrep : renderEnrol)(step, cards, session);
     renderBand(step, session);
     renderSteps(step);
     renderProgress(session);

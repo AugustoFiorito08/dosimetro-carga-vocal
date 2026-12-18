@@ -9,14 +9,14 @@ import { workLabel } from '../../store/work-activity.js';
 export const MIN_HISTORY = 5;
 
 /** A preparation task running keeps its own screen, even before it is done. */
-const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol', [MODES.REFERENCING]: 'reference', [MODES.RECORDING]: 'pre' };
+const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol', [MODES.CHECKING]: 'check', [MODES.REFERENCING]: 'reference', [MODES.RECORDING]: 'pre' };
 
 /**
  * Screen the teacher should be on: the first missing preparation step, then the live panel,
  * POST (finished, not saved) and the summary (saved).
  * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
- *   recordCount: number, saved: boolean, prepConfirmed?: boolean }} s
+ *   recordCount: number, saved: boolean, prepConfirmed?: boolean, profileChecked?: boolean, enrolConfirmed?: boolean }} s
  * @param {{ studyScreens?: boolean }} [options] `studyScreens: false` skips the study screens (plan, PRE
  *   and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and the voice reference
  *   stay: measuring needs the reference, and the reference belongs to a participant.
@@ -32,7 +32,9 @@ export function nextTeacherStep(s, { studyScreens = true } = {}) {
   // Preparación ends with «Continuar» (design): the silence screen stays, done, until it is tapped.
   if (!s.ambientDone || s.prepConfirmed === false) return 'ambient';
   if (!s.enrolled) return 'enrol';
-  if (!s.referenceDone && !s.calibrated) return 'reference';
+  if (s.profileChecked === false) return 'check'; // «Probá tu perfil» (design)
+  // Enrolamiento ends with «Empezar a medir» (design): the reading stays, done, until it is tapped.
+  if ((!s.referenceDone && !s.calibrated) || s.enrolConfirmed === false) return 'reference';
   if (studyScreens && !s.preDone) return 'pre';
   return 'ready';
 }
@@ -40,7 +42,7 @@ export function nextTeacherStep(s, { studyScreens = true } = {}) {
 /** The four stages of the design (odd/tasks/diseno-claro.md, S3) and the screens each one groups. */
 const STAGES = [
   { label: 'Preparación', screens: ['codes', 'plan', 'microphone', 'ambient'] },
-  { label: 'Enrolamiento', screens: ['enrol', 'reference'] },
+  { label: 'Enrolamiento', screens: ['enrol', 'check', 'reference'] },
   { label: 'Medición', screens: ['pre', 'ready', 'live'] },
   { label: 'Resumen', screens: ['post', 'summary'] },
 ];
@@ -56,18 +58,20 @@ export function flowStage(step) {
 }
 
 /**
- * Cards of the Preparación screen (design: one screen, the active step as the main card, the others
- * as compact rows), or null when the step is not in Preparación.
+ * Cards of the Preparación and Enrolamiento screens (design: one screen per stage, the active step as
+ * the main card, the others as compact rows), or null for the other stages.
  * @returns {{ screen: string, mode: 'full' | 'row', done: boolean }[] | null}
  */
-export function stageCards(step, { studyScreens, ambientDone }) {
-  const screens = STAGES[0].screens.filter((name) => studyScreens || name !== 'plan');
+export function stageCards(step, { studyScreens, doneScreens = [] }) {
+  const stage = STAGES.slice(0, 2).find((s) => s.screens.includes(step));
+  if (!stage) return null;
+  const screens = stage.screens.filter((name) => studyScreens || name !== 'plan');
   const active = screens.indexOf(step);
   if (active < 0) return null;
   return screens.map((screen, i) => ({
     screen,
     mode: i === active ? 'full' : 'row',
-    done: i < active || (screen === 'ambient' && ambientDone),
+    done: i < active || doneScreens.includes(screen),
   }));
 }
 
@@ -75,6 +79,7 @@ const TASK_BADGES = {
   [MODES.CALIBRATING]: 'Midiendo silencio',
   [MODES.ACOUSTIC_CALIBRATING]: 'Calibrando',
   [MODES.ENROLLING]: 'Grabando tu voz',
+  [MODES.CHECKING]: 'Probando tu perfil',
   [MODES.REFERENCING]: 'Grabando tu voz habitual',
   [MODES.RECORDING]: 'Grabando la prueba',
 };

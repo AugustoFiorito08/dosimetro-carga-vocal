@@ -20,6 +20,7 @@ export const MODES = Object.freeze({
   ACOUSTIC_CALIBRATING: 'acoustic_calibrating',
   ENROLLING: 'enrolling',
   REFERENCING: 'referencing',
+  CHECKING: 'checking',
   RECORDING: 'recording',
   MEASURING: 'measuring',
   PAUSED: 'paused',
@@ -34,6 +35,8 @@ export const DEFAULT_SESSION_CONFIG = Object.freeze({
   enrollMinSeconds: 10,
   enrollMaxWallSeconds: 45, // give up if not enough valid voice within this audio time
   maxPrototypes: 8,
+  checkSeconds: 4, // «Probá tu perfil»: valid voice scored against the profile
+  checkMaxWallSeconds: 15,
   referenceSeconds: 30, // spec §10.1: standardised reading in the habitual voice
   referenceMinValidSeconds: 8, // accepted phonation needed for A_0
   acousticCalibrationSeconds: 5, // reference tone capture (protocol §10.1)
@@ -213,6 +216,38 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
       else if (elapsed >= cfg.enrollMaxWallSeconds) {
         if (validTime >= cfg.enrollMinSeconds) finish();
         else task.reject(new Error(`only ${validTime.toFixed(1)} s of valid voice in ${elapsed.toFixed(1)} s; need ${cfg.enrollMinSeconds} s`));
+      }
+    });
+  }
+
+  /**
+   * «Probá tu perfil» (design, Enrolamiento): scores `checkSeconds` of valid voice against the
+   * profile. `score` is the median speaker score of those frames; it is recognised when it reaches
+   * the similarity threshold the measurement will use. Nothing of the session changes.
+   * @returns {Promise<{ score: number, threshold: number, recognized: boolean, voicedS: number }>}
+   */
+  function checkProfile() {
+    if (profile === null) return Promise.reject(new Error('enrol the speaker before checking the profile'));
+    let state = createFrameClassifier({ profile, config: classifierConfig, noiseFloorRms });
+    const scores = [];
+    let validTime = 0;
+    let elapsed = 0;
+    return beginTask(MODES.CHECKING, (samples, dt) => {
+      const result = classifyFrame(state, samples, sampleRate);
+      state = result.state;
+      elapsed += dt;
+      if (result.analysis.speakerScore !== null) {
+        scores.push(result.analysis.speakerScore);
+        validTime += dt;
+      }
+      latest = { analysis: result.analysis, load: null };
+      emit({ type: 'progress', mode, elapsed, validTime, target: cfg.checkSeconds });
+      if (validTime >= cfg.checkSeconds) {
+        const sorted = scores.toSorted((a, b) => a - b);
+        const score = sorted[Math.floor(sorted.length / 2)];
+        task.resolve({ score, threshold: similarityThreshold, recognized: score >= similarityThreshold, voicedS: validTime });
+      } else if (elapsed >= cfg.checkMaxWallSeconds) {
+        task.reject(new Error(`only ${validTime.toFixed(1)} s of valid voice in ${elapsed.toFixed(1)} s; need ${cfg.checkSeconds} s`));
       }
     });
   }
@@ -494,6 +529,7 @@ export function createSessionController({ sampleRate, config, classifierConfig, 
       return () => listeners.delete(fn);
     },
     get mode() { return mode; },
+    checkProfile,
     calibrateAcoustic,
     get noiseFloorRms() { return noiseFloorRms; },
     get acousticCalibration() { return acousticCalibration; },

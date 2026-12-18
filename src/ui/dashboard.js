@@ -80,6 +80,7 @@ const MODE_LABELS = {
   [MODES.ACOUSTIC_CALIBRATING]: 'Calibrando nivel',
   [MODES.ENROLLING]: 'Enrolando hablante',
   [MODES.REFERENCING]: 'Tomando referencia vocal',
+  [MODES.CHECKING]: 'Probando el perfil',
   [MODES.RECORDING]: 'Grabando muestra (solo en memoria)',
   [MODES.MEASURING]: 'Midiendo',
   [MODES.PAUSED]: 'En pausa',
@@ -746,6 +747,14 @@ const enrollSpeaker = () =>
   });
 el.enroll.addEventListener('click', enrollSpeaker);
 
+/** «Probá tu perfil» (design, Enrolamiento): the test phrase's score against the threshold, or false. */
+async function checkProfile() {
+  let result = null;
+  const ok = await runTask('Prueba del perfil', async () => (result = await manager.session.checkProfile()),
+    (r) => (r.recognized ? 'Te reconoce.' : 'No te reconoce con esta exigencia.'));
+  return ok ? result : false;
+}
+
 /** P90 - P10 of the reference reading: how steady the habitual voice was (spec §10.1). */
 const referenceSpread = (ref) => ref.p90Dbfs - ref.p10Dbfs;
 
@@ -1025,7 +1034,7 @@ function renderControls(session) {
   el.progress.hidden = !progress;
   if (progress) {
     const enrolling = progress.mode === MODES.ENROLLING;
-    const done = enrolling ? progress.validTime : progress.elapsed;
+    const done = enrolling || progress.mode === MODES.CHECKING ? progress.validTime : progress.elapsed;
     // Guided enrolment: the profile must cover the raised classroom voice too (spec §6.1).
     const enrolPhase = done < progress.target / 2 ? 'Voz normal' : 'Ahora en voz alta';
     const recordingPhase = done < progress.leadInSeconds ? 'Silencio' : 'Grabando (solo en memoria)';
@@ -1033,6 +1042,8 @@ function renderControls(session) {
       ? enrolPhase
       : progress.mode === MODES.REFERENCING
         ? 'Leé el texto con tu voz habitual'
+        : progress.mode === MODES.CHECKING
+        ? 'Hablá con tu voz de siempre'
         : progress.mode === MODES.RECORDING
         ? recordingPhase
         : progress.mode === MODES.ACOUSTIC_CALIBRATING ? 'Tono de referencia' : 'Ambiente';
@@ -1175,7 +1186,7 @@ teacher = createTeacherApp({
     onSaved: () => showScorePreview(),
   },
   actions: {
-    connectMicrophone, calibrateAmbient, enrollSpeaker, takeReference, startSession,
+    connectMicrophone, calibrateAmbient, enrollSpeaker, checkProfile, takeReference, startSession,
     pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause,
   },
   getSession: () => manager.session,

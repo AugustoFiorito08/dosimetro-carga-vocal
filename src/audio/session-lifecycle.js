@@ -2,7 +2,7 @@
 // interrupted, and when leaving the page would lose data.
 import { MODES } from './session-controller.js';
 
-const TASK_MODES = new Set([MODES.CALIBRATING, MODES.ACOUSTIC_CALIBRATING, MODES.ENROLLING, MODES.RECORDING]);
+const TASK_MODES = new Set([MODES.CALIBRATING, MODES.ACOUSTIC_CALIBRATING, MODES.ENROLLING, MODES.CHECKING, MODES.RECORDING]);
 
 /**
  * A measurement is paused (its records stay available for export and save); a

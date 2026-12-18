@@ -215,7 +215,20 @@
           </div>
         </div>
 
+        <!-- Enrolamiento (design): voice sample, «Probá tu perfil» and the usual-voice reading on one screen. -->
+        <div class="t-stage" id="t-stage-enrol" hidden>
+          <div class="t-stage-head">
+            <h2 class="t-stage-title">Enrolamiento</h2>
+            <p class="t-stage-lead">Hablá normal de 10 a 20 s para crear tu perfil.</p>
+          </div>
+          <div class="t-stage-cards">
         <section class="t-screen t-panel" data-screen="enrol" aria-labelledby="t-enrol-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Muestra de voz</p><p class="t-row-sub" data-row-sub></p></div>
+            <button type="button" class="t-row-action" data-action="enrol-again" data-row-change hidden>Repetir</button>
+            <p class="t-row-detail">Hablá 15 segundos de corrido: la mitad con tu voz normal y la otra mitad en voz alta.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-enrol-title">Que la app reconozca tu voz</h2>
             <p class="t-purpose" data-purpose></p>
@@ -227,7 +240,40 @@
           <button type="button" class="t-btn secondary" data-action="enrol-accept" hidden>Seguir de todos modos</button>
         </section>
 
+        <section class="t-screen t-panel" data-screen="check" aria-labelledby="t-check-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Probá tu perfil</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Decí una frase con tu voz de siempre y fijate si la app te reconoce.</p>
+          </div>
+          <div class="t-head">
+            <h2 id="t-check-title">Probá tu perfil</h2>
+            <p class="t-purpose" data-purpose></p>
+          </div>
+          <p class="t-lead" data-check-intro>Decí una frase con tu voz de siempre, como si hablaras con alguien. Te mostramos si la app te reconoce.</p>
+          <div class="t-wave" data-wave hidden><svg  viewBox="0 0 228 52" aria-hidden="true" focusable="false"><rect x="0" y="21.0" width="4" height="10" rx="2" /><rect x="8" y="15.0" width="4" height="22" rx="2" /><rect x="16" y="7.0" width="4" height="38" rx="2" /><rect x="24" y="2.0" width="4" height="48" rx="2" /><rect x="32" y="9.0" width="4" height="34" rx="2" /><rect x="40" y="18.0" width="4" height="16" rx="2" /><rect x="48" y="22.0" width="4" height="8" rx="2" /><rect x="56" y="11.0" width="4" height="30" rx="2" /><rect x="64" y="4.0" width="4" height="44" rx="2" /><rect x="72" y="2.0" width="4" height="48" rx="2" /><rect x="80" y="13.0" width="4" height="26" rx="2" /><rect x="88" y="20.0" width="4" height="12" rx="2" /><rect x="96" y="21.0" width="4" height="10" rx="2" /><rect x="104" y="19.0" width="4" height="14" rx="2" /><rect x="112" y="21.0" width="4" height="10" rx="2" /><rect x="120" y="20.0" width="4" height="12" rx="2" /><rect x="128" y="19.0" width="4" height="14" rx="2" /><rect x="136" y="21.0" width="4" height="10" rx="2" /><rect x="144" y="14.0" width="4" height="24" rx="2" /><rect x="152" y="5.0" width="4" height="42" rx="2" /><rect x="160" y="2.0" width="4" height="48" rx="2" /><rect x="168" y="11.0" width="4" height="30" rx="2" /><rect x="176" y="19.0" width="4" height="14" rx="2" /><rect x="184" y="8.0" width="4" height="36" rx="2" /><rect x="192" y="2.0" width="4" height="48" rx="2" /><rect x="200" y="4.0" width="4" height="44" rx="2" /><rect x="208" y="15.0" width="4" height="22" rx="2" /><rect x="216" y="20.0" width="4" height="12" rx="2" /><rect x="224" y="21.0" width="4" height="10" rx="2" /></svg></div>
+          <p class="t-verdict" data-check-verdict role="status" hidden><span class="t-verdict-mark" aria-hidden="true"></span><span data-check-text></span></p>
+          <p class="t-check-hint" data-check-hint hidden></p>
+          <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
+          <!-- «Exigencia»: the similarity threshold of the measurement; the mark is the score of the test phrase. -->
+          <div class="t-exigencia" data-exigencia hidden>
+            <div class="t-exigencia-track">
+              <span class="t-exigencia-voice" data-voice-mark aria-hidden="true">tu voz</span>
+              <input id="t-threshold" type="range" min="0.50" max="0.99" step="0.01" value="0.65" aria-label="Exigencia del reconocimiento" />
+            </div>
+            <div class="t-exigencia-scale"><span>Permisivo</span><output for="t-threshold" data-threshold-value>Exigencia 0.65</output><span>Estricto</span></div>
+          </div>
+          <button type="button" class="t-btn t-cta" data-action="check">Probar mi voz</button>
+          <button type="button" class="t-btn t-cta" data-action="check-done" hidden>Continuar</button>
+          <button type="button" class="t-text-btn" data-action="check-again" hidden>Probar de nuevo</button>
+        </section>
+
         <section class="t-screen t-panel" data-screen="reference" aria-labelledby="t-reference-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Tu voz habitual</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Una lectura de 30 segundos con tu voz cómoda: es el punto de partida para comparar.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-reference-title">Tu voz habitual</h2>
             <p class="t-purpose" data-purpose></p>
@@ -238,7 +284,14 @@
           <p class="t-hint">Es el punto de partida para comparar cuánto elevás la voz durante el día.</p>
           <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
           <button type="button" class="t-btn t-cta" data-action="reference">Empezar la lectura (30 s)</button>
+          <p class="t-done-note">Listo: tu voz habitual quedó registrada. Ya podés empezar a medir.</p>
         </section>
+          </div>
+          <div class="t-stage-foot">
+            <button type="button" class="t-btn" data-action="enrol-continue" disabled>Empezar a medir</button>
+            <p class="t-stage-note">Reconocimiento experimental, no biométrico.</p>
+          </div>
+        </div>
 
         <section class="t-screen" data-screen="pre" aria-labelledby="t-pre-title">
           <div class="t-head">
