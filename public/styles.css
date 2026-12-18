@@ -1329,3 +1329,125 @@ body[data-view='teacher'] [data-action="score-open"] { display: none; }
 .altas-import { display: flex; flex-wrap: wrap; gap: 8px; }
 .altas-table tr[data-status="error"] td { color: var(--danger, #b42318); }
 body[data-view='teacher'] #tab-altas { display: none; }
+
+/* ---------- Account screens (odd/tasks/cuenta-email.md, T3b, S7; design/exports/*-0*.png) ---------- */
+/* Signed out, only these screens show. Phone: the teal band on top (the brand on «Ingresá», the
+   title of the other screens); computer: the brand on a teal panel at the left, the form at the right. */
+body[data-gate='open'] > :not(.gate):not(dialog):not(script) { display: none !important; }
+body[data-gate='open'] { background: var(--fondo-base); }
+.gate {
+  color-scheme: light; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+  background: var(--fondo-base); color: var(--texto-primario); font-family: var(--font-sans); font-size: 16px; line-height: 1.5;
+}
+.gate[hidden] { display: none; }
+.gate-hero {
+  padding: calc(env(safe-area-inset-top, 0px) + 84px) 24px 30px;
+  background: var(--marca-profundo); color: var(--texto-inverso); border-radius: 0 0 28px 28px; text-align: center;
+}
+.gate:not([data-view='sign-in']) .gate-hero { display: none; }
+.gate-brand { display: grid; justify-items: center; }
+.gate-logo { width: 96px; height: 96px; }
+.gate-logo .logo-track { stroke: var(--marca-acento-claro); stroke-opacity: 0.35; }
+.gate-logo .logo-arc { stroke: var(--marca-acento-claro); }
+.gate-logo .logo-bars { fill: var(--texto-inverso); }
+.gate-name { margin: 24px 0 0; font-size: 23px; font-weight: 600; line-height: 1.25; color: var(--texto-inverso); }
+.gate-tagline { margin: 4px 0 0; font-size: 15px; color: var(--marca-texto-suave); }
+.gate-wave { width: 100%; max-width: 360px; height: 28px; margin-top: 36px; fill: var(--marca-acento-claro); fill-opacity: 0.55; }
+.gate-main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+.gate-view { flex: 1; display: flex; flex-direction: column; }
+.gate-view[hidden] { display: none; }
+.gate-head { padding-top: 36px; }
+.gate-head h2 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: 0; text-transform: none; color: var(--texto-primario); outline: none; }
+.gate-head p { margin: 6px 0 0; font-size: 15px; color: var(--texto-secundario); }
+/* The other screens on a phone: their title is the band. */
+.gate-view:not([data-gate-view='sign-in']) .gate-head {
+  margin: 0 -16px; padding: calc(env(safe-area-inset-top, 0px) + 56px) 16px 28px;
+  background: var(--marca-profundo); border-radius: 0 0 28px 28px;
+}
+.gate-view:not([data-gate-view='sign-in']) .gate-head h2 { color: var(--texto-inverso); }
+.gate-view:not([data-gate-view='sign-in']) .gate-head p { color: var(--marca-texto-suave); }
+.gate-back {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 0 20px -8px; padding: 0 8px;
+  border: 0; border-radius: var(--radio-m); background: none; color: var(--texto-inverso); font: 500 16px var(--font-sans); cursor: pointer;
+}
+.gate-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.gate-fields { display: grid; gap: 18px; padding-top: 24px; }
+.gate-fields > p { margin: 0; }
+.gate-field { display: grid; gap: 8px; font-size: 15px; font-weight: 500; color: var(--texto-secundario); }
+.gate-field input {
+  width: 100%; min-height: 48px; padding: 11px 14px; box-sizing: border-box;
+  border: 1.5px solid #8a8578; border-radius: var(--radio-l); background: var(--fondo-superficie); color: var(--texto-primario);
+  font: 400 16px var(--font-sans);
+}
+.gate-field input[aria-invalid='true'] { border-color: var(--estado-error); border-width: 2px; }
+.gate-control { position: relative; display: block; }
+.gate-control input { padding-right: 104px; }
+.gate-inline {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); min-height: 40px; padding: 0 12px;
+  border: 0; border-radius: var(--radio-m); background: none; color: var(--accion-primaria); font: 500 15px var(--font-sans); cursor: pointer;
+}
+.gate-help { margin: -8px 0 0; font-size: 14px; color: var(--texto-secundario); }
+.gate-text-link {
+  display: inline; min-height: 0; padding: 2px 0; border: 0; border-radius: var(--radio-s); background: none;
+  color: var(--accion-primaria); font: 500 15px var(--font-sans); cursor: pointer;
+}
+.gate-text-link[hidden] { display: none; }
+.gate-fields > .gate-text-link { justify-self: start; }
+.gate-check { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 1.5; color: var(--texto-secundario); cursor: pointer; }
+.gate-check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accion-primaria); }
+.gate-check input[aria-invalid='true'] { outline: 2px solid var(--estado-error); outline-offset: 2px; }
+.gate-info { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: var(--radio-l); background: var(--accion-primaria-suave); }
+.gate-info svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--accion-primaria); stroke-width: 1.8; stroke-linejoin: round; }
+.gate-info p { margin: 0; font-size: 15px; color: var(--texto-primario); }
+.gate-status { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--estado-error); }
+.gate-status[data-kind='ok'] { color: var(--marca-profundo); font-weight: 500; }
+.gate-status:empty { display: none; }
+.gate-foot { margin-top: auto; padding-top: 32px; display: grid; gap: 16px; text-align: center; }
+.gate-switch { margin: 0; font-size: 15px; color: var(--texto-secundario); }
+.gate-note { margin: 0; font-size: 12.5px; color: var(--texto-secundario); }
+.gate-btn {
+  position: relative; width: 100%; min-height: 52px; padding: 12px 16px; border: 0; border-radius: var(--radio-l);
+  background: var(--accion-primaria); color: var(--texto-inverso); font: 600 17px var(--font-sans); cursor: pointer;
+  transition: background-color 180ms ease-out, box-shadow 180ms ease-out, transform 120ms ease-out;
+}
+.gate-btn:disabled { cursor: progress; opacity: 0.85; }
+.gate-btn[aria-busy='true']::after {
+  content: ''; position: absolute; right: 16px; top: 50%; width: 18px; height: 18px; margin-top: -9px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-spin 0.8s linear infinite;
+}
+.gate :is(button, input):focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px var(--accion-primaria); }
+.gate .gate-field input:focus-visible { border-color: var(--texto-primario); }
+@media (hover: hover) {
+  .gate-btn:hover:not(:disabled) { background: #0b5a56; box-shadow: 0 2px 8px rgba(15, 110, 106, 0.25); }
+  .gate-inline:hover, .gate-text-link:hover { background: var(--accion-primaria-suave); }
+  .gate-back:hover { background: rgba(255, 255, 255, 0.12); }
+}
+.gate-btn:active:not(:disabled) { background: #08474a; transform: scale(0.97); }
+.gate-text-link:active, .gate-inline:active, .gate-back:active { transform: scale(0.95); }
+@media (prefers-reduced-motion: reduce) {
+  .gate-btn, .gate-text-link, .gate-inline, .gate-back { transition: none; }
+  .gate-btn:active:not(:disabled), .gate-text-link:active, .gate-inline:active, .gate-back:active { transform: none; }
+  .gate-btn[aria-busy='true']::after { animation: none; }
+}
+/* Computer: the brand on a teal panel at the left, the form centred at the right. */
+@media (min-width: 900px) {
+  .gate { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .gate-hero, .gate:not([data-view='sign-in']) .gate-hero {
+    display: flex; align-items: center; justify-content: center; position: sticky; top: 0; height: 100vh; height: 100dvh;
+    padding: 48px; border-radius: 0 40px 40px 0; box-sizing: border-box;
+  }
+  .gate-name { font-size: 32px; }
+  .gate-tagline { font-size: 16px; }
+  .gate-main { align-items: center; justify-content: center; padding: 48px 32px; }
+  .gate-view { flex: none; width: min(400px, 100%); }
+  .gate-head, .gate-view:not([data-gate-view='sign-in']) .gate-head { margin: 0; padding: 0; background: none; border-radius: 0; }
+  .gate-view:not([data-gate-view='sign-in']) .gate-head h2 { color: var(--texto-primario); }
+  .gate-view:not([data-gate-view='sign-in']) .gate-head p { color: var(--texto-secundario); }
+  .gate-back { color: var(--accion-primaria); margin-bottom: 16px; }
+  .gate-head h2 { font-size: 26px; }
+  .gate-foot { margin-top: 0; padding-top: 28px; }
+  .gate-btn { min-height: 44px; font-size: 16px; }
+}
+@media (min-width: 900px) and (hover: hover) {
+  .gate-back:hover { background: var(--accion-primaria-suave); }
+}

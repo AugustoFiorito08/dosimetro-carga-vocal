@@ -223,6 +223,52 @@ describe('email and password accounts (Supabase Auth over REST)', () => {
     assert.equal(await enter(['offline']), 'network');
   });
 
+  it('keeps the name she gives in the account, and reads it back from the session', async () => {
+    const f = fakeFetch([200, { access_token: jwt({ sub: USER, email: 'ana@correo.com', user_metadata: { name: 'Ana Pérez' } }), refresh_token: 'r1', expires_in: 3600 }]);
+    const { auth } = client(f.fetch);
+    const got = await auth.signUp('ana@correo.com', 'una clave larga', 'https://app.example/', { name: '  Ana Pérez ' });
+    assert.deepEqual(f.calls[0].body, { email: 'ana@correo.com', password: 'una clave larga', data: { name: 'Ana Pérez' } });
+    assert.equal(got.session.name, 'Ana Pérez');
+  });
+
+  it('recovers the password with a 6-digit code from the email, then saves the new one', async () => {
+    const f = fakeFetch([200, {}], [200, SESSION], [200, { id: USER }]);
+    const { auth } = client(f.fetch);
+    await auth.requestRecovery(' Ana@correo.com');
+    assert.equal(f.calls[0].url, `${URL_OK}/auth/v1/recover`);
+    assert.deepEqual(f.calls[0].body, { email: 'ana@correo.com' });
+    const s = await auth.verifyRecovery('ana@correo.com', ' 482 916 ');
+    assert.equal(f.calls[1].url, `${URL_OK}/auth/v1/verify`);
+    assert.deepEqual(f.calls[1].body, { type: 'recovery', email: 'ana@correo.com', token: '482916' });
+    assert.equal(s.userId, USER);
+    await auth.updatePassword('otra clave larga');
+    assert.equal(f.calls[2].url, `${URL_OK}/auth/v1/user`);
+    assert.equal(f.calls[2].init.method, 'PUT');
+    assert.equal(f.calls[2].init.headers.authorization, `Bearer ${SESSION.access_token}`);
+    assert.deepEqual(f.calls[2].body, { password: 'otra clave larga' });
+  });
+
+  it('explains why the code or the new password were not accepted', async () => {
+    const verify = (answer, token = '482916') => failure(() => client(fakeFetch(answer).fetch).auth.verifyRecovery('a@b.co', token));
+    assert.equal(await verify([200, {}], '12345'), 'invalid_code');
+    assert.equal(await verify([403, { error_code: 'otp_expired' }]), 'invalid_code');
+    assert.equal(await verify(['offline']), 'network');
+    assert.equal(await failure(() => client(fakeFetch([429, {}]).fetch).auth.requestRecovery('a@b.co')), 'rate_limited');
+    assert.equal(await failure(() => client(fakeFetch().fetch).auth.updatePassword('corta')), 'weak_password');
+    assert.equal(await failure(() => client(fakeFetch().fetch).auth.updatePassword('una clave larga')), 'expired', 'needs the session from the code');
+    const f = fakeFetch([200, SESSION], [422, { error_code: 'same_password' }]);
+    const { auth } = client(f.fetch);
+    await auth.verifyRecovery('a@b.co', '482916');
+    assert.equal(await failure(() => auth.updatePassword('una clave larga')), 'same_password');
+  });
+
+  it('knows a session is kept on this device without asking the server (offline at start)', async () => {
+    const { auth } = client(fakeFetch([200, SESSION]).fetch);
+    assert.equal(auth.hasSession(), false);
+    await auth.signIn('ana@correo.com', 'una clave larga');
+    assert.equal(auth.hasSession(), true);
+  });
+
   it('sends the confirmation email again', async () => {
     const f = fakeFetch([200, {}]);
     const { auth } = client(f.fetch);

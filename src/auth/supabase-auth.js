@@ -15,7 +15,7 @@ export const MIN_PASSWORD = 8;
 
 export class AuthError extends Error {
   /** @param {'invalid_email' | 'weak_password' | 'exists' | 'invalid_credentials' | 'email_not_confirmed'
-   *   | 'not_allowed' | 'rate_limited' | 'network' | 'expired' | 'server'} code */
+   *   | 'invalid_code' | 'same_password' | 'not_allowed' | 'rate_limited' | 'network' | 'expired' | 'server'} code */
   constructor(code, message) {
     super(message ?? code);
     this.code = code;
@@ -26,7 +26,8 @@ export class AuthError extends Error {
 function claims(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '=')));
+    const bytes = Uint8Array.from(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), '=')), (ch) => ch.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)); // UTF-8: names with accents («Pérez»)
   } catch {
     return {};
   }
@@ -125,11 +126,13 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
     /**
      * Creates an account. Resolves to { confirm: true } when the project asks her to confirm the
      * address first (the email links back to `redirectTo`), or to { session } when it does not.
+     * Her name, when given, is kept in the account (user metadata) and comes back in the session.
      */
-    async signUp(email, password, redirectTo) {
+    async signUp(email, password, redirectTo, { name } = {}) {
       const a = address(email);
       if (String(password ?? '').length < MIN_PASSWORD) throw new AuthError('weak_password', `at least ${MIN_PASSWORD} characters`);
-      const res = await post(`/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, { email: a, password });
+      const who = String(name ?? '').trim();
+      const res = await post(`/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, { email: a, password, ...(who ? { data: { name: who } } : {}) });
       if (!res.ok) throw await failure(res, { weak_password: 'weak_password', user_already_exists: 'exists', email_exists: 'exists' });
       const data = await body(res);
       if (data.access_token) return { session: keep(data) };
@@ -145,6 +148,37 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
       const res = await post('/auth/v1/token?grant_type=password', { email: a, password });
       if (!res.ok) throw await failure(res, { invalid_credentials: 'invalid_credentials', invalid_grant: 'invalid_credentials', email_not_confirmed: 'email_not_confirmed' });
       return keep(await body(res));
+    },
+
+    /** Sends the password recovery email, with a 6-digit code (odd/tasks/cuenta-email.md, S7). */
+    async requestRecovery(email) {
+      const res = await post('/auth/v1/recover', { email: address(email) });
+      if (!res.ok) throw await failure(res);
+    },
+
+    /** Checks the recovery code; resolves to a session that may set the new password. */
+    async verifyRecovery(email, code) {
+      const token = String(code ?? '').replace(/\s/g, '');
+      if (!/^\d{6}$/.test(token)) throw new AuthError('invalid_code', 'six digits');
+      const res = await post('/auth/v1/verify', { type: 'recovery', email: address(email), token });
+      if (!res.ok) {
+        const error = await failure(res);
+        throw error.code === 'rate_limited' || error.code === 'server' ? error : new AuthError('invalid_code', error.message);
+      }
+      return keep(await body(res));
+    },
+
+    /** Sets a new password for the signed-in account (after verifyRecovery). */
+    async updatePassword(password) {
+      if (String(password ?? '').length < MIN_PASSWORD) throw new AuthError('weak_password', `at least ${MIN_PASSWORD} characters`);
+      const current = await this.session();
+      if (!current) throw new AuthError('expired', 'sign in again');
+      const res = await call('/auth/v1/user', {
+        method: 'PUT',
+        headers: { apikey: anonKey, authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) throw await failure(res, { weak_password: 'weak_password', same_password: 'same_password' });
     },
 
     /** Sends the account confirmation email again. */
@@ -181,6 +215,11 @@ export function createAuthClient({ url, anonKey, fetch = globalThis.fetch, stora
       memory = toSession({ access_token: params.get('access_token'), refresh_token: params.get('refresh_token'), expires_in: params.get('expires_in') ?? 3600 });
       write(memory);
       return { session: memory };
+    },
+
+    /** Whether a session is kept on this device, without refreshing it (works offline). */
+    hasSession() {
+      return Boolean(memory ?? read());
     },
 
     /** The current session, refreshed when about to expire; null when signed out. */

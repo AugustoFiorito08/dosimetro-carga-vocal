@@ -127,5 +127,7 @@ export function createAccountPanel({ auth, $, buttons, onAccess, onSignOut, loca
     },
     access: () => access,
     session: () => session,
+    /** Reads the session and the roles again (after signing in from the account screens). */
+    refresh: () => refreshAccess(),
   };
 }

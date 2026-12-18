@@ -30,6 +30,7 @@ import { createSyncPanel } from './sync-panel.js';
 import { createVoiceAssessmentPanel } from './voice-assessment-panel.js';
 import { createTeacherApp } from './teacher/teacher-app.js';
 import { createAccountPanel } from './account-panel.js';
+import { createAccountGate } from './account-gate.js';
 import { createSchedulePanel } from './schedule-panel.js';
 import { createScheduleStore } from '../store/schedule-store.js';
 import { BASELINE_READINGS, buildBaseline, createBaselineStore, installationId } from '../store/voice-baseline.js';
@@ -1248,6 +1249,10 @@ const account = createAccountPanel({
     currentAccess = access;
     const s = access ? account.session() : null;
     signedInName = s ? s.name ?? s.email ?? '' : '';
+    // Signed out, the app opens on the account screens (odd/tasks/cuenta-email.md, S7). A session kept
+    // on the phone stays in, also offline.
+    if (auth.configured && !auth.hasSession()) gate.open();
+    else gate.close();
     // The person is her account (odd/tasks/cuenta-email.md, S2): her code and, if she has one, her school.
     if (access?.teacher) {
       setTechnicalField('jr-participant', access.teacher.participantId);
@@ -1266,6 +1271,7 @@ const account = createAccountPanel({
     await syncPanel.signedOut();
   },
 });
+const gate = createAccountGate({ auth, root: $('account-gate'), onSignedIn: () => account.refresh() });
 // Lost sessions are recovered once the account is known (so they are queued when she uploads),
 // or after 10 s if the start hangs, never later.
 const ACCOUNT_WAIT_MS = 10 * 1000;
