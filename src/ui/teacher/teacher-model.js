@@ -2,6 +2,8 @@
 // guided flow, and today's load against the teacher's own history. There are no validated
 // thresholds yet, so the load is never put in green / yellow / red zones (S2).
 import { MODES } from '../../audio/session-controller.js';
+import { phonationPercentage } from '../../math/usage-metrics.js';
+import { zoneTag } from '../load-chart.js';
 import { describe } from '../../stats/descriptive.js';
 import { workLabel } from '../../store/work-activity.js';
 
@@ -149,3 +151,93 @@ export const planMarker = (participant, date) => `${participant}|${date}`;
 
 /** Whether today's plan was already saved on this phone by the same participant. */
 export const planDoneToday = (marker, participant, date) => marker === planMarker(participant, date);
+
+// ---------- Medición (design, odd/tasks/diseno-claro.md, T5) ----------
+
+const CATEGORY_LABELS = Object.freeze({
+  fonacion_atribuida: 'Fonación atribuida',
+  voz_no_atribuida: 'Voz no atribuida',
+  ruido_descartado: 'Ruido descartado',
+  silencio: 'Silencio',
+  senal_incierta: 'Señal incierta',
+});
+/** The four categories of «Uso de la voz», with the metrics' engine names. */
+const USAGE = Object.freeze([
+  ['fonacion_atribuida', 'attributed'],
+  ['voz_no_atribuida', 'unattributed_voice'],
+  ['ruido_descartado', 'noise'],
+  ['silencio', 'silence'],
+]);
+const DOSE_LABELS = Object.freeze({
+  exponential: 'Exponencial',
+  linear: 'Lineal',
+  power: 'Potencial',
+  saturating: 'Saturante',
+  none: 'Sin memoria (referencia)',
+});
+/** The principal model of the specification (v0.3, §11.4), shown first. */
+const PRINCIPAL_DOSE = 'exponential';
+
+const MINUS = '−';
+const fixedOrDash = (v, digits, suffix = '') => (Number.isFinite(v) ? `${v < 0 ? MINUS : ''}${Math.abs(v).toFixed(digits)}${suffix}` : '—');
+const pad = (n) => String(n).padStart(2, '0');
+/** m:ss, or h:mm:ss from the hour. */
+function clockText(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/**
+ * Text of the live screen: the live card (category, clock, F0, level, SNR, score), the recent load H
+ * with its provisional zone, the use of the voice and the dose of each model.
+ * @param {object} load the session's load (metrics, doses, h, params.beta, units)
+ * @param {object | undefined} analysis the latest frame
+ * @param {{ value: number, unit: string }} level the frame's level, in dBFS or dB SPL
+ */
+export function liveSummary(load, analysis, level) {
+  const m = load.metrics;
+  const beta = load.params?.beta ?? 0;
+  const byCategory = m.timeByCategory ?? {};
+  const doseValues = Object.keys(DOSE_LABELS).map((model) => ({ model, v: load.doses?.[model] }));
+  const top = Math.max(0, ...doseValues.map((d) => d.v).filter(Number.isFinite));
+  const base = load.doses?.none;
+  const order = (d) => (d.model === PRINCIPAL_DOSE ? -Infinity : d.model === 'none' ? Infinity : -d.v);
+  return {
+    clock: clockText(m.totalTime),
+    category: { id: analysis?.category ?? null, label: CATEGORY_LABELS[analysis?.category] ?? '—' },
+    readings: {
+      f0: analysis?.V === 1 && Number.isFinite(analysis.f0) ? `${Math.round(analysis.f0)} Hz` : '—',
+      level: fixedOrDash(level?.value, 0, ` ${level?.unit ?? 'dBFS'}`),
+      snr: fixedOrDash(analysis?.snrDb, 0, ' dB'),
+      score: fixedOrDash(analysis?.speakerScore ?? NaN, 2),
+    },
+    h: {
+      value: `${(load.h ?? 0).toFixed(1)} s`,
+      possible: beta > 0 ? `H · de ${Math.round(1 / beta)} s posibles` : 'H · sin recuperación',
+      zone: zoneTag(load.h ?? 0, beta),
+    },
+    usage: {
+      pct: `${Math.round(phonationPercentage(m))}%`,
+      items: USAGE.map(([id, engine]) => ({
+        id,
+        label: CATEGORY_LABELS[id],
+        time: clockText(byCategory[engine] ?? 0),
+        share: m.totalTime > 0 ? (byCategory[engine] ?? 0) / m.totalTime : 0,
+      })),
+      nonPhonation: clockText(m.nonPhonationTime),
+    },
+    doses: {
+      units: load.units === 'calibrated' ? 'presión calibrada' : 'unidades relativas',
+      items: doseValues.toSorted((a, b) => order(a) - order(b)).map(({ model, v }) => ({
+        model,
+        label: DOSE_LABELS[model],
+        principal: model === PRINCIPAL_DOSE,
+        value: fixedOrDash(v, 1),
+        ratio: base > 0 && Number.isFinite(v) ? `${(v / base).toFixed(2)}×` : '—',
+        share: top > 0 && Number.isFinite(v) ? v / top : 0,
+      })),
+    },
+  };
+}

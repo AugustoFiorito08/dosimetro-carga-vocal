@@ -355,8 +355,53 @@
 
         <section class="t-screen" data-screen="live" aria-labelledby="t-live-title">
           <div data-slot="lab-timer"></div>
+          <h2 id="t-live-title" class="visually-hidden">Medición en curso</h2>
+          <!-- Medición (design pc-3 / celular-3): live card and recent load; use of the voice and doses beside them. -->
+          <div class="t-live">
+            <div class="t-live-main">
+              <article class="t-live-card" aria-label="En vivo">
+                <div class="t-live-top">
+                  <p class="t-cat-chip" data-live-category data-category="" role="status" aria-live="polite"><span class="t-cat-dot" aria-hidden="true"></span><span data-live-category-text>—</span></p>
+                  <p class="t-live-clock"><span class="visually-hidden">Tiempo medido: </span><span data-live-clock>0:00</span></p>
+                </div>
+                <div class="t-wave t-wave-live" data-wave><svg viewBox="0 0 228 52" aria-hidden="true" focusable="false"><rect x="0" y="21.0" width="4" height="10" rx="2" /><rect x="8" y="15.0" width="4" height="22" rx="2" /><rect x="16" y="7.0" width="4" height="38" rx="2" /><rect x="24" y="2.0" width="4" height="48" rx="2" /><rect x="32" y="9.0" width="4" height="34" rx="2" /><rect x="40" y="18.0" width="4" height="16" rx="2" /><rect x="48" y="22.0" width="4" height="8" rx="2" /><rect x="56" y="11.0" width="4" height="30" rx="2" /><rect x="64" y="4.0" width="4" height="44" rx="2" /><rect x="72" y="2.0" width="4" height="48" rx="2" /><rect x="80" y="13.0" width="4" height="26" rx="2" /><rect x="88" y="20.0" width="4" height="12" rx="2" /><rect x="96" y="21.0" width="4" height="10" rx="2" /><rect x="104" y="19.0" width="4" height="14" rx="2" /><rect x="112" y="21.0" width="4" height="10" rx="2" /><rect x="120" y="20.0" width="4" height="12" rx="2" /><rect x="128" y="19.0" width="4" height="14" rx="2" /><rect x="136" y="21.0" width="4" height="10" rx="2" /><rect x="144" y="14.0" width="4" height="24" rx="2" /><rect x="152" y="5.0" width="4" height="42" rx="2" /><rect x="160" y="2.0" width="4" height="48" rx="2" /><rect x="168" y="11.0" width="4" height="30" rx="2" /><rect x="176" y="19.0" width="4" height="14" rx="2" /><rect x="184" y="8.0" width="4" height="36" rx="2" /><rect x="192" y="2.0" width="4" height="48" rx="2" /><rect x="200" y="4.0" width="4" height="44" rx="2" /><rect x="208" y="15.0" width="4" height="22" rx="2" /><rect x="216" y="20.0" width="4" height="12" rx="2" /><rect x="224" y="21.0" width="4" height="10" rx="2" /></svg></div>
+                <dl class="t-readings"><div><dt>F0</dt><dd data-reading="f0">—</dd></div><div><dt>Nivel</dt><dd data-reading="level">—</dd></div><div><dt>SNR</dt><dd data-reading="snr">—</dd></div><div><dt>Score</dt><dd data-reading="score">—</dd></div></dl>
+              </article>
+              <article class="t-panel-card" aria-labelledby="t-load-title">
+                <div class="t-card-head"><h3 id="t-load-title">Carga reciente</h3><p class="t-zone-tag" data-live-zone>—</p></div>
+                <p class="t-big"><span data-live-h>—</span> <small data-live-h-possible></small></p>
+                <div class="t-chart" data-slot="load-chart"></div>
+                <div class="t-chart-axis" aria-hidden="true"><span>hace 2 min</span><span>ahora</span></div>
+                <p class="t-card-foot">Zonas provisionales: no son límites clínicos ni legales.</p>
+              </article>
+            </div>
+            <div class="t-live-side">
+              <article class="t-panel-card" aria-labelledby="t-usage-title">
+                <h3 id="t-usage-title">Uso de la voz</h3>
+                <p class="t-big"><span data-usage-pct>—</span> <small>del tiempo con fonación atribuida</small></p>
+                <div class="t-usage-bar" aria-hidden="true"><span data-usage-seg="fonacion_atribuida"></span><span data-usage-seg="voz_no_atribuida"></span><span data-usage-seg="ruido_descartado"></span><span data-usage-seg="silencio"></span></div>
+                <ul class="t-usage-list">
+              <li data-category="fonacion_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Fonación atribuida</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="voz_no_atribuida"><span class="t-cat-dot" aria-hidden="true"></span><span>Voz no atribuida</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="ruido_descartado"><span class="t-cat-dot" aria-hidden="true"></span><span>Ruido descartado</span><span class="t-num" data-usage-time>0:00</span></li>
+              <li data-category="silencio"><span class="t-cat-dot" aria-hidden="true"></span><span>Silencio</span><span class="t-num" data-usage-time>0:00</span></li>
+                </ul>
+                <p class="t-usage-total"><span>Tiempo sin fonación</span><span class="t-num" data-usage-nonphonation>0:00</span></p>
+              </article>
+              <article class="t-panel-card" aria-labelledby="t-doses-title">
+                <div class="t-card-head"><h3 id="t-doses-title">Dosis acumulada</h3><p class="t-card-note" data-dose-units>unidades relativas</p></div>
+                <ol class="t-dose-list" data-dose-list></ol>
+                <p class="t-card-foot">La relación compara cada modelo con el modelo sin memoria. Parámetros experimentales, sin validar.</p>
+              </article>
+            </div>
+          </div>
+          <div class="t-live-bar">
+            <button type="button" class="t-btn secondary" data-action="live-pause">Pausar</button>
+            <button type="button" class="t-btn" data-action="finish">Finalizar</button>
+          </div>
+          <!-- The previous live screen (pause marks, comparison with earlier days): hidden for now, not removed (S11). -->
+          <div class="t-legacy-live" data-legacy-live hidden>
           <div class="t-hero" id="t-hero" data-state="measuring">
-            <h2 id="t-live-title" class="visually-hidden">Dosimetría en curso</h2>
             <p class="t-hero-state" role="status" aria-live="polite"><span class="t-rec" aria-hidden="true"></span><span id="t-live-state">Midiendo tu jornada</span></p>
             <p class="t-hero-clock" id="t-live-clock" aria-describedby="t-live-clock-label">00:00:00</p>
             <p class="t-hero-clock-label" id="t-live-clock-label">Tiempo transcurrido</p>
@@ -397,6 +442,7 @@
               <button type="button" class="t-btn" data-action="resume" hidden>Continuar la medición</button>
               <button type="button" class="t-btn danger" data-action="finish">Finalizar la jornada</button>
             </div>
+          </div>
           </div>
         </section>
 

@@ -11,7 +11,7 @@ import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
 import { createWaveBuffer, waveHeights } from './waveform.js';
-import { STAGE_LABELS, codesSummary, comparisonText, flowStage, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -446,6 +446,8 @@ export function createTeacherApp(deps) {
       toast('Volviste al trabajo.');
     },
     resume: () => run(actions.resumeSession),
+    // «Pausar» / «Continuar» of the design: pauses the measurement itself (and resumes a capture the phone paused).
+    'live-pause': () => (deps.getSession()?.mode === MODES.PAUSED ? run(actions.resumeSession) : run(actions.pauseSession)),
     finish: () => {
       // eslint-disable-next-line no-alert
       const question = STUDY_SCREENS ? '¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.' : '¿Finalizar la sesión?';
@@ -754,6 +756,44 @@ export function createTeacherApp(deps) {
     setText(node, text);
   }
 
+  /** Medición of the design: live card, recent load, use of the voice and doses (S13). */
+  function renderMeasurement(session, load, a, paused) {
+    const calibrated = load.units === 'calibrated';
+    const level = calibrated
+      ? { value: a?.pressure > 0 ? splFromPressure(a.pressure) : NaN, unit: 'dB SPL' }
+      : { value: a?.levelDb ?? NaN, unit: 'dBFS' };
+    const s = liveSummary(load, a, level);
+    const chip = q('[data-live-category]');
+    const category = paused ? '' : s.category.id ?? ''; // paused: a neutral dot, not the last frame's colour
+    if (chip.dataset.category !== category) chip.dataset.category = category;
+    setText(q('[data-live-category-text]'), paused ? 'En pausa' : s.category.label);
+    setText(q('[data-live-clock]'), s.clock);
+    for (const [key, text] of Object.entries(s.readings)) setText(q(`[data-reading="${key}"]`), text);
+    setText(q('[data-live-h]'), s.h.value);
+    setText(q('[data-live-h-possible]'), s.h.possible);
+    setText(q('[data-live-zone]'), s.h.zone);
+    setText(q('[data-usage-pct]'), s.usage.pct);
+    for (const item of s.usage.items) {
+      q(`[data-usage-seg="${item.id}"]`).style.flexGrow = String(item.share);
+      setText(q(`.t-usage-list [data-category="${item.id}"] [data-usage-time]`), item.time);
+    }
+    setText(q('[data-usage-nonphonation]'), s.usage.nonPhonation);
+    setText(q('[data-dose-units]'), s.doses.units);
+    const list = q('[data-dose-list]');
+    if (list.children.length !== s.doses.items.length) {
+      list.innerHTML = s.doses.items.map(() => '<li><p class="t-dose-row"><span data-dose-name></span><span class="t-num" data-dose-value></span></p><span class="t-dose-bar" aria-hidden="true"><span></span></span></li>').join('');
+    }
+    s.doses.items.forEach((d, i) => {
+      const li = list.children[i];
+      li.dataset.principal = String(d.principal);
+      setText(li.querySelector('[data-dose-name]'), d.principal ? `${d.label} · principal` : d.label);
+      setText(li.querySelector('[data-dose-value]'), `${d.value} · ${d.ratio}`);
+      li.querySelector('.t-dose-bar span').style.width = `${(100 * d.share).toFixed(1)}%`;
+    });
+    setText(q('[data-action="live-pause"]'), paused ? 'Continuar' : 'Pausar');
+    q('[data-action="live-pause"]').disabled = ui.busy;
+  }
+
   function renderLive(session) {
     const load = session.load;
     if (!load) return;
@@ -762,6 +802,7 @@ export function createTeacherApp(deps) {
     const t = session.latest?.timestamp ?? 0;
     const paused = session.mode === MODES.PAUSED;
     const interruption = deps.getInterruption();
+    renderMeasurement(session, load, a, paused || Boolean(interruption));
     setText($('t-live-clock'), clock(m.totalTime));
     // The state in words and shape (recording dot, pause bars, warning triangle), not only color.
     const liveState = interruption ? 'interrupted' : paused ? 'paused' : 'measuring';

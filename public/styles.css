@@ -1043,6 +1043,68 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-exigencia-scale output { font-size: 15px; font-weight: 500; color: var(--t-ink); font-variant-numeric: tabular-nums; }
 .t-stage-note { margin: var(--t-space-3) 0 0; text-align: center; font-size: 14px; color: var(--t-ink-soft); }
 
+/* ---------- Medición (design pc-3 / celular-3) ---------- */
+.t-live { display: grid; gap: var(--t-space-4); }
+.t-live-main, .t-live-side { display: grid; gap: var(--t-space-4); align-content: start; min-width: 0; }
+.t-live-card {
+  display: grid; gap: var(--t-space-4); padding: 20px; border-radius: var(--radio-xl);
+  background: var(--fondo-activo); border: 1.5px solid var(--accion-primaria);
+}
+.t-live-top { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3); }
+.t-cat-chip {
+  margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: var(--radio-pill);
+  background: var(--accion-primaria-suave); font-size: 15px; font-weight: 500; color: var(--t-ink);
+}
+.t-cat-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--cat-silencio); }
+[data-category='fonacion_atribuida'] .t-cat-dot, [data-usage-seg='fonacion_atribuida'] { background: var(--cat-fonacion_atribuida); }
+[data-category='voz_no_atribuida'] .t-cat-dot, [data-usage-seg='voz_no_atribuida'] { background: var(--cat-voz_no_atribuida); }
+[data-category='ruido_descartado'] .t-cat-dot, [data-usage-seg='ruido_descartado'] { background: var(--cat-ruido_descartado); }
+[data-category='silencio'] .t-cat-dot, [data-usage-seg='silencio'] { background: var(--cat-silencio); }
+[data-category='senal_incierta'] .t-cat-dot, [data-usage-seg='senal_incierta'] { background: var(--cat-senal_incierta); }
+.t-live-clock { margin: 0; font: 500 28px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--t-ink); }
+.t-wave-live { width: min(100%, 300px); }
+.t-readings { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--t-space-2); text-align: center; }
+.t-readings dt { font-size: 13px; color: var(--t-ink-soft); }
+.t-readings dd { margin: 4px 0 0; font: 400 15px var(--font-mono); color: var(--t-ink); white-space: nowrap; }
+.t-panel-card {
+  display: grid; gap: var(--t-space-3); padding: 20px; border-radius: var(--radio-xl);
+  background: var(--fondo-superficie); border: 1px solid var(--borde-sutil); min-width: 0;
+}
+.t-panel-card h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; color: var(--t-ink); text-transform: none; letter-spacing: 0; }
+.t-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--t-space-3); flex-wrap: wrap; }
+.t-zone-tag {
+  margin: 0; padding: 4px 12px; border-radius: var(--radio-pill); border: 1px solid var(--borde-fuerte);
+  background: var(--fondo-hundido); font-size: 14px; font-weight: 500; color: var(--t-ink);
+}
+.t-card-note { margin: 0; font-size: 14px; color: var(--t-ink-soft); }
+.t-big { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.t-big > span { font-size: 44px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--t-ink); }
+.t-big small { font-size: 15px; color: var(--t-ink-soft); }
+.t-chart canvas { display: block; width: 100%; height: 140px; }
+.t-chart-axis { display: flex; justify-content: space-between; margin-top: calc(-1 * var(--t-space-2)); font-size: 14px; color: var(--t-ink-soft); }
+.t-card-foot { margin: 0; font-size: 14px; line-height: 1.45; color: var(--t-ink-soft); }
+.t-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.t-usage-bar { display: flex; gap: 2px; height: 8px; border-radius: var(--radio-pill); overflow: hidden; background: var(--fondo-hundido); }
+.t-usage-bar > span { flex: 0 1 0; min-width: 0; }
+.t-usage-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.t-usage-list li { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--t-ink); }
+.t-usage-list li > span:nth-child(2) { flex: 1; }
+.t-usage-total { margin: 0; padding-top: var(--t-space-3); border-top: 1px solid var(--borde-sutil); display: flex; justify-content: space-between; font-size: 16px; font-weight: 500; color: var(--t-ink); }
+.t-dose-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--t-space-4); }
+.t-dose-list li { display: grid; gap: 8px; }
+.t-dose-row { margin: 0; display: flex; justify-content: space-between; gap: var(--t-space-3); font-size: 16px; color: var(--t-ink); }
+.t-dose-row .t-num { font-size: 15px; white-space: nowrap; }
+.t-dose-list li[data-principal='true'] .t-dose-row { font-weight: 600; }
+.t-dose-list li[data-principal='true'] .t-num { font-weight: 400; color: var(--accion-primaria); }
+.t-dose-bar { display: block; height: 6px; }
+.t-dose-bar > span { display: block; height: 100%; border-radius: var(--radio-pill); background: var(--borde-fuerte); }
+.t-dose-list li[data-principal='true'] .t-dose-bar > span { background: var(--accion-primaria); }
+.t-live-bar {
+  position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--t-space-3); margin-top: var(--t-space-4);
+  padding: var(--t-space-3) 0 calc(var(--t-space-4) + env(safe-area-inset-bottom, 0px)); background: var(--bg);
+}
+.t-live-bar .t-btn { margin: 0; }
+
 /* Countdown ring (design: «anillo de progreso»). */
 .t-ring { display: grid; place-items: center; justify-self: center; width: 156px; height: 156px; margin: var(--t-space-2) 0; }
 .t-ring[hidden] { display: none; }
@@ -1085,7 +1147,14 @@ body[data-view='teacher'] > .layout { display: none; }
   .t-flow-track li:is([data-state='done'], [data-state='current'])::after { background: var(--texto-inverso); }
   .t-main { width: 100%; max-width: 520px; margin: 0 auto; }
   /* Preparación and Enrolamiento on a computer: the steps side by side, the active one wider (design pc-1, pc-2). */
-  .t-main:has(.t-stage:not([hidden])) { max-width: 1120px; padding-top: 40px; }
+  .t-main:has(.t-stage:not([hidden])), .t-main:has([data-screen='live']:not([hidden])) { max-width: 1120px; padding-top: 40px; }
+  /* Medición on a computer: live card and recent load on the left, use of the voice and doses on the right. */
+  .t-live { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .t-live-main, .t-live-side { gap: 24px; }
+  .t-live-card, .t-panel-card { padding: 24px; }
+  .t-chart canvas { height: 228px; }
+  .t-live-bar { position: static; display: flex; justify-content: flex-end; gap: 16px; padding: 0; margin-top: 24px; }
+  .t-live-bar .t-btn { width: 240px; }
   /* The active card is the wider one, wherever it is (design: 1 : 1.35 : 1). */
   .t-stage-cards { display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; }
   .t-stage-cards > * { flex: 1 1 0; min-width: 0; }

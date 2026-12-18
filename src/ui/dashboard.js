@@ -137,7 +137,8 @@ const doseRows = Object.fromEntries(
 const categoryTimes = Object.fromEntries(Object.keys(CATEGORY_LABELS).map((c) => [c, $(`t-${c}`)]));
 
 const manager = createAudioManager();
-const chart = createLoadChart($('load-chart'), { beta: DEFAULT_MODEL_PARAMS.beta });
+// The chart is shown only in the design's Medición (the technical view stays hidden): its minimal form.
+const chart = createLoadChart($('load-chart'), { beta: DEFAULT_MODEL_PARAMS.beta, minimal: true });
 let progress = null;
 let busy = false;
 let sessionStartedAt = null;
@@ -1197,7 +1198,7 @@ teacher = createTeacherApp({
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
   getInterruption: () => manager.interruption,
   scoreSeries,
-  adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer') },
+  adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer'), 'load-chart': $('load-chart') },
   boards,
   repository: workdayRepository,
   outbox,

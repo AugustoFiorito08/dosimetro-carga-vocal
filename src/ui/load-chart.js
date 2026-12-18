@@ -57,11 +57,19 @@ export function axisTop(maxH, beta, minTop = 10) {
   return Math.min(cap, Math.max(minTop, maxH * 1.15));
 }
 
+/** Axis top of the minimal chart: the whole possible H (1/β), so the three zones always show. */
+export function minimalAxisTop(maxH, beta) {
+  const cap = steadyStateLoad(beta);
+  return Number.isFinite(cap) ? cap : axisTop(maxH, beta);
+}
+
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ beta: number, windowSeconds?: number, capacity?: number }} options
+ * @param {{ beta: number, windowSeconds?: number, capacity?: number, minimal?: boolean }} options
+ * `minimal`: the design's chart (Medición): zones and curve only, no axis numbers or category tape;
+ * the page puts «hace 2 min» and «ahora» under it.
  */
-export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384 } = {}) {
+export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 16384, minimal = false } = {}) {
   const ctx = canvas.getContext('2d');
   const times = new Float64Array(capacity);
   const values = new Float64Array(capacity);
@@ -124,18 +132,19 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     if (!colors) resize();
     const { width, height } = canvas.getBoundingClientRect();
     const tapeHeight = 8;
-    const pad = { left: 44, right: 12, top: 10, bottom: 24 + tapeHeight + 6 };
+    const pad = minimal ? { left: 0, right: 8, top: 1, bottom: 1 } : { left: 44, right: 12, top: 10, bottom: 24 + tapeHeight + 6 };
     const w = Math.max(1, width - pad.left - pad.right);
     const h = Math.max(1, height - pad.top - pad.bottom);
     ctx.clearRect(0, 0, width, height);
 
     const tEnd = size ? times[at(size - 1)] : 0;
-    const tStart = Math.max(0, tEnd - windowSeconds);
+    // Minimal: «ahora» is always the right edge (the page labels it), even in the first two minutes.
+    const tStart = minimal ? tEnd - windowSeconds : Math.max(0, tEnd - windowSeconds);
     let first = 0;
     while (first < size && times[at(first)] < tStart) first++;
     let maxH = 0;
     for (let i = first; i < size; i++) maxH = Math.max(maxH, values[at(i)]);
-    const top = axisTop(maxH, currentBeta);
+    const top = minimal ? minimalAxisTop(maxH, currentBeta) : axisTop(maxH, currentBeta);
     const x = (t) => pad.left + ((t - tStart) / windowSeconds) * w;
     const y = (v) => pad.top + h - (v / top) * h;
 
@@ -155,9 +164,9 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
         ctx.setLineDash([]);
       }
       ctx.fillStyle = colors.text;
-      ctx.font = `11px ${colors.font}`;
+      ctx.font = `${minimal ? 14 : 11}px ${colors.font}`;
       ctx.textAlign = 'left';
-      ctx.fillText(band.label, pad.left + 6, y(band.to) + 14);
+      ctx.fillText(band.label, pad.left + (minimal ? 8 : 6), y(band.to) + (minimal ? 18 : 14));
     }
 
     // Grid and axes labels.
@@ -172,19 +181,19 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     ctx.lineTo(pad.left + w, Math.round(y(0)) + 0.5);
     ctx.strokeStyle = colors.zoneEdge;
     ctx.stroke();
-    for (let k = 0; k <= 4; k++) {
+    for (let k = 0; k <= 4 && !minimal; k++) {
       const v = (top * k) / 4;
       ctx.fillText(v.toFixed(v < 10 ? 1 : 0), pad.left - 6, y(v) + 4);
     }
     ctx.textAlign = 'center';
-    for (let k = 0; k <= 4; k++) {
+    for (let k = 0; k <= 4 && !minimal; k++) {
       const t = tStart + (windowSeconds * k) / 4;
       ctx.fillText(`${Math.round(t)} s`, x(t), height - 6);
     }
 
     // Category tape: one segment per frame, gaps where the session was paused.
     const tapeY = pad.top + h + 6;
-    for (let i = first; i < size; i++) {
+    for (let i = first; i < size && !minimal; i++) {
       const idx = at(i);
       const next = i + 1 < size ? times[at(i + 1)] : times[idx];
       const span = Math.min(next - times[idx], 0.5);
