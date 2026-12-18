@@ -10,6 +10,7 @@ import { normalizeSector, validateSector } from '../../store/workday.js';
 import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
+import { createWaveBuffer, waveHeights } from './waveform.js';
 import { STAGE_LABELS, codesSummary, comparisonText, flowStage, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
@@ -100,6 +101,8 @@ export function createTeacherApp(deps) {
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
   };
   const placeholders = new Map();
+  const wave = createWaveBuffer(); // levels of the test phrase and of the measurement, for [data-wave]
+  let waveDrawn = '';
   let toastTimer = null;
 
   // ---------- codes and VAS mirror the technical view's fields ----------
@@ -328,6 +331,8 @@ export function createTeacherApp(deps) {
     return run(actions.enrollSpeaker, enrolResult);
   }
   async function checkProfile() {
+    wave.clear(); // the wave shows this phrase only
+    waveDrawn = '';
     const result = await run(actions.checkProfile);
     if (result) ui.check = { profile: deps.getSession()?.profile, score: result.score };
     render(true);
@@ -430,6 +435,7 @@ export function createTeacherApp(deps) {
       ui.history = await deps.repository.list().catch(() => []);
       ui.lastVoicedAt = null;
       ui.windows = [];
+      wave.clear();
       return actions.startSession();
     }, 'La jornada empezó. Dejá el celular con la pantalla encendida.'),
     // Pauses marked live (odd/tasks/pantallas-voz-laboral.md, S4-S5): they only mark the pause, the
@@ -667,7 +673,7 @@ export function createTeacherApp(deps) {
     const checking = deps.getProgress()?.mode === MODES.CHECKING;
     const card = screens.check;
     card.querySelector('[data-check-intro]').hidden = Boolean(check) || checking;
-    card.querySelector('[data-wave]').hidden = !check || checking;
+    card.querySelector('[data-wave]').hidden = !check && !checking; // live while speaking, the phrase after
     const verdict = card.querySelector('[data-check-verdict]');
     verdict.hidden = !check || checking;
     verdict.dataset.ok = String(recognized);
@@ -866,8 +872,31 @@ export function createTeacherApp(deps) {
       : '<li class="t-empty"><span>Todavía no hay jornadas guardadas en este celular.</span><button type="button" class="t-btn secondary" data-tab="flow">Empezar una jornada</button></li>';
   }
 
+  /**
+   * The waveform follows the voice on every animation frame: it takes the frames of the test phrase
+   * and of the measurement, and stays as it was when they end (the test phrase's voice).
+   */
+  function drawWave(session) {
+    const a = session?.latest?.analysis;
+    if (a && (session.mode === MODES.CHECKING || session.mode === MODES.MEASURING)) wave.push(a.timestamp, a.levelDb);
+    const floorDb = session?.noiseFloorRms > 0 ? 20 * Math.log10(session.noiseFloorRms) : null;
+    const heights = waveHeights(wave.levels(), { floorDb });
+    const key = heights.map((h) => h.toFixed(2)).join();
+    if (key === waveDrawn) return;
+    waveDrawn = key;
+    for (const svg of root.querySelectorAll('[data-wave]:not([hidden]) svg')) {
+      const full = svg.viewBox.baseVal.height;
+      [...svg.children].forEach((bar, i) => {
+        const h = Math.max(4, full * heights[i]);
+        bar.setAttribute('y', String((full - h) / 2));
+        bar.setAttribute('height', String(h));
+      });
+    }
+  }
+
   function render(force = false) {
     if (ui.view !== 'teacher') return;
+    drawWave(deps.getSession());
     const now = performance.now();
     if (!force && now - ui.lastRender < RENDER_EVERY_MS) return;
     ui.lastRender = now;
