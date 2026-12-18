@@ -733,9 +733,8 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-btn {
   position: relative; width: 100%; min-height: 52px; padding: 12px 16px; border: 1.5px solid transparent; border-radius: var(--t-radius-sm);
   background: var(--t-primary); color: var(--t-primary-ink); font: inherit; font-weight: 600; font-size: 17px; line-height: 1.3; cursor: pointer;
-  transition: background-color var(--t-ease), transform 120ms ease-out;
+  transition: background-color var(--t-ease), border-color var(--t-ease), box-shadow var(--t-ease), transform 120ms ease-out;
 }
-.t-btn:active:not(:disabled) { transform: scale(0.99); }
 .t-btn.secondary { background: var(--t-surface); color: var(--t-primary); border-color: var(--t-primary); }
 .t-btn.danger { background: var(--t-surface); color: var(--t-ink); border-color: var(--t-control-line); }
 .t-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -984,7 +983,7 @@ body[data-view='teacher'] > .layout { display: none; }
   flex: none; min-height: 44px; padding: 0 var(--t-space-2); border: 0; border-radius: var(--radio-m); background: none;
   color: var(--accion-primaria); font: inherit; font-size: 16px; font-weight: 500; cursor: pointer;
 }
-.t-row-action:hover, .t-text-btn:hover { text-decoration: underline; }
+
 .t-text-btn { justify-self: center; }
 
 /* Cards of a stage: rows are compact white cards; the main card is the soft-teal one of the design. */
@@ -1121,10 +1120,10 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-sum-row-head h3 { margin: 0; font-size: 18px; font-weight: 500; color: var(--t-ink); text-transform: none; letter-spacing: 0; }
 .t-sum-row-head p { margin: 4px 0 0; font-size: 15px; color: var(--t-ink-soft); }
 .t-link {
-  flex: none; min-width: 44px; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer;
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; margin-right: -12px; border: 0; background: none; cursor: pointer;
   font: 500 17px var(--font-sans); color: var(--accion-primaria); border-radius: var(--radio-md);
 }
-.t-link:hover { text-decoration: underline; }
+
 .t-sum-detail { display: grid; gap: var(--t-space-3); padding: 0 0 20px; }
 .t-sum-quality { margin: 0; display: grid; gap: 10px; }
 .t-sum-quality div { display: flex; justify-content: space-between; gap: var(--t-space-3); font-size: 16px; color: var(--t-ink); }
@@ -1217,8 +1216,30 @@ body[data-view='teacher'] > .layout { display: none; }
   .t-stage-foot { align-items: center; }
   .t-stage-note { order: 1; margin: 0 auto 0 0; text-align: left; }
 }
+/* ---------- Hover and press of every button (pointer over it; tap or click) ---------- */
+.teacher {
+  --t-primary-hover: #0b5a56;   /* white text: 7.6:1 */
+  --t-primary-press: #08474a;
+  --t-soft-press: #cde4e2;
+}
+@media (hover: hover) {
+  .t-btn:hover:not(:disabled) { background: var(--t-primary-hover); box-shadow: 0 2px 8px rgba(15, 110, 106, 0.25); }
+  .t-btn.secondary:hover:not(:disabled) { background: var(--t-primary-soft); box-shadow: none; }
+  .t-btn.danger:hover:not(:disabled) { background: var(--fondo-hundido); border-color: var(--t-ink-soft); box-shadow: none; }
+  .t-row-action:hover, .t-text-btn:hover, .t-link:hover { background: var(--t-primary-soft); }
+  .t-nav button:hover { color: var(--t-primary-deep); }
+}
+.t-btn:active:not(:disabled) { background: var(--t-primary-press); box-shadow: none; transform: scale(0.97); }
+.t-btn.secondary:active:not(:disabled) { background: var(--t-soft-press); }
+.t-btn.danger:active:not(:disabled) { background: var(--borde-fuerte); }
+.t-row-action, .t-text-btn, .t-link { transition: background-color var(--t-ease), transform 120ms ease-out; }
+.t-row-action:active, .t-text-btn:active, .t-link:active { background: var(--t-soft-press); transform: scale(0.95); }
+.t-nav button:active { transform: scale(0.95); }
+
 @media (prefers-reduced-motion: reduce) {
   .teacher *, .teacher *::before, .teacher *::after { animation: none !important; transition: none !important; }
+  /* No shrinking on press: the colour change alone says it was pressed. */
+  .t-btn:active:not(:disabled), .t-row-action:active, .t-text-btn:active, .t-link:active, .t-nav button:active { transform: none; }
   .t-rec { box-shadow: 0 0 0 3px rgba(15, 110, 106, 0.35); }
 }
 
