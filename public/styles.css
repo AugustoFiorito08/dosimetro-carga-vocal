@@ -1182,6 +1182,10 @@ body[data-view='teacher'] > .layout { display: none; }
   .t-sum-result { grid-column: 1; grid-row: 1; align-self: stretch; }
   .t-sum-rows { grid-column: 2; grid-row: 1; align-self: stretch; padding: 4px 24px; }
   .t-sum-chart { grid-column: 1 / -1; grid-row: 2; }
+  /* A detail open («Ver»): the result keeps its height and the load chart moves up under it, beside the rows. */
+  .t-sum:has(.t-sum-detail:not([hidden])) .t-sum-result { align-self: start; }
+  .t-sum:has(.t-sum-detail:not([hidden])) .t-sum-rows { grid-row: 1 / span 2; }
+  .t-sum:has(.t-sum-detail:not([hidden])) .t-sum-chart { grid-column: 1; }
   .t-sum-result .t-card-head h3 { font-size: 18px; }
   .t-sum-result .t-zone-tag { padding: 4px 12px; font-size: 14px; }
   .t-sum-chart .t-chart canvas { height: 230px; }
