@@ -19,7 +19,7 @@ import { createBoards } from './boards/boards.js';
 import { carryMorningFatigue, preserveRecovery } from '../store/recovery.js';
 import { createRecoveryNotifier } from '../store/recovery-reminders.js';
 import { DEFAULT_MODEL_PARAMS, meanDuration, phonationPercentage } from '../vocal-load.js';
-import { createLoadChart, zoneFor } from './load-chart.js';
+import { createLoadChart, zoneTag } from './load-chart.js';
 import { createScoreChart } from './score-chart.js';
 import { createScoreSeries } from './score-series.js';
 import { createSecondSeries } from '../store/second-series.js';
@@ -1071,7 +1071,7 @@ function renderLive(session) {
   setText(el['kpi-episodes'], String(m.episodes.count));
   setText(el['kpi-pause'], m.pauses.count ? fixed(meanDuration(m.pauses), 1) : '—');
   setText(el['kpi-h'], fixed(load.h, 1));
-  setText(el['kpi-zone'], zoneFor(load.h, load.params.beta).label.toLowerCase());
+  setText(el['kpi-zone'], zoneTag(load.h, load.params.beta));
   for (const [engineName, seconds] of Object.entries(m.timeByCategory)) {
     setText(categoryTimes[ENGINE_TO_CATEGORY[engineName]], `${fixed(seconds, 0)} s`);
   }

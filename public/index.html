@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <title>Dosímetro de Carga Vocal v0.9.0</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
@@ -595,9 +595,9 @@
         <section class="panel chart-panel" aria-labelledby="chart-title">
           <div class="panel-head">
             <h2 id="chart-title">Estado de carga reciente H<sub>k</sub></h2>
-            <p class="h-readout"><span id="kpi-h">—</span> s · zona <span id="kpi-zone">—</span></p>
+            <p class="h-readout"><span id="kpi-h">—</span> s · <span id="kpi-zone">—</span></p>
           </div>
-          <canvas id="load-chart" class="chart" role="img" aria-label="Evolución de H_k en los últimos dos minutos"></canvas>
+          <canvas id="load-chart" class="chart" role="img" aria-label="Evolución de H_k en los últimos dos minutos, con zonas provisionales"></canvas>
           <ul class="legend" aria-label="Categorías de trama">
             <li data-category="fonacion_atribuida">Fonación atribuida <span id="t-fonacion_atribuida">0 s</span></li>
             <li data-category="voz_no_atribuida">Voz no atribuida <span id="t-voz_no_atribuida">0 s</span></li>
@@ -605,7 +605,7 @@
             <li data-category="silencio">Silencio <span id="t-silencio">0 s</span></li>
             <li data-category="senal_incierta">Señal incierta <span id="t-senal_incierta">0 s</span></li>
           </ul>
-          <p class="disclaimer">Zonas provisionales relativas a H<sub>∞</sub> = 1/β. No son límites clínicos ni legales.</p>
+          <p class="disclaimer">Zonas provisionales: no son límites clínicos ni legales.</p>
         </section>
 
         <section class="panel" aria-labelledby="doses-title">

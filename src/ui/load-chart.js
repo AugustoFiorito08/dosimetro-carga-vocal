@@ -30,6 +30,27 @@ export function zoneFor(h, beta) {
   return PROVISIONAL_ZONES.find((z) => ratio < z.to) ?? PROVISIONAL_ZONES.at(-1);
 }
 
+/** Text for a zone: always marked as provisional (spec §12), e.g. «Moderada · provisional». */
+export function zoneTag(h, beta) {
+  return `${zoneFor(h, beta).label} · provisional`;
+}
+
+/**
+ * Zone bands visible under the axis top, in H units and clipped to it. `edge` marks a real
+ * boundary between zones (drawn dashed), not the axis top a band was clipped to.
+ */
+export function visibleZoneBands(top, beta) {
+  const hInf = steadyStateLoad(beta);
+  if (!Number.isFinite(hInf)) return [];
+  return PROVISIONAL_ZONES.filter((zone) => zone.from * hInf < top).map((zone) => ({
+    id: zone.id,
+    label: zone.label,
+    from: zone.from * hInf,
+    to: Math.min(zone.to * hInf, top),
+    edge: zone.to * hInf <= top,
+  }));
+}
+
 /** Y-axis top: data max with headroom, at least `minTop`, at most H_inf. */
 export function axisTop(maxH, beta, minTop = 10) {
   const cap = steadyStateLoad(beta);
@@ -56,12 +77,14 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     const css = getComputedStyle(canvas);
     const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
     return {
-      line: v('--chart-line', '#4fc3f7'),
-      fill: v('--chart-fill', 'rgba(79,195,247,0.12)'),
-      grid: v('--chart-grid', 'rgba(255,255,255,0.08)'),
-      text: v('--chart-text', '#9aa4b2'),
-      tape: TAPE_CATEGORIES.map((c, i) => v(`--cat-${c}`, ['#5cc8d6', '#e0a458', '#d9675f', '#3a4654', '#9b8fd6'][i])),
-      zones: [v('--zone-low', 'rgba(76,175,80,0.07)'), v('--zone-moderate', 'rgba(255,193,7,0.08)'), v('--zone-high', 'rgba(244,67,54,0.09)')],
+      line: v('--chart-line', '#0f6e6a'),
+      fill: v('--chart-fill', 'rgba(15,110,106,0.08)'),
+      grid: v('--chart-grid', 'rgba(28,27,25,0.08)'),
+      text: v('--chart-text', '#6b675f'),
+      zoneEdge: v('--chart-zone-edge', '#c9c4ba'),
+      font: v('--font-sans', 'system-ui, sans-serif'),
+      tape: TAPE_CATEGORIES.map((c, i) => v(`--cat-${c}`, ['#0f6e6a', '#6a4fb3', '#b7791f', '#a8a39a', '#7a8899'][i])),
+      zones: { low: v('--zone-low', '#f1eee8'), moderate: v('--zone-moderate', '#e7e1d6'), high: v('--zone-high', '#d9d0c1') },
     };
   };
 
@@ -113,35 +136,44 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
     let maxH = 0;
     for (let i = first; i < size; i++) maxH = Math.max(maxH, values[at(i)]);
     const top = axisTop(maxH, currentBeta);
-    const hInf = steadyStateLoad(currentBeta);
     const x = (t) => pad.left + ((t - tStart) / windowSeconds) * w;
     const y = (v) => pad.top + h - (v / top) * h;
 
-    // Provisional zones (subtle bands).
-    PROVISIONAL_ZONES.forEach((zone, i) => {
-      const lo = zone.from * hInf;
-      const hi = Math.min(zone.to * hInf, top);
-      if (!Number.isFinite(lo) || lo >= top) return;
-      ctx.fillStyle = colors.zones[i];
-      ctx.fillRect(pad.left, y(hi), w, y(lo) - y(hi));
+    // Provisional zones: warm bands, a dashed line on each boundary and the zone name
+    // (the «provisional» notice goes right below the chart).
+    for (const band of visibleZoneBands(top, currentBeta)) {
+      ctx.fillStyle = colors.zones[band.id];
+      ctx.fillRect(pad.left, y(band.to), w, y(band.from) - y(band.to));
+      if (band.edge) {
+        ctx.strokeStyle = colors.zoneEdge;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, Math.round(y(band.to)) + 0.5);
+        ctx.lineTo(pad.left + w, Math.round(y(band.to)) + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = colors.text;
-      ctx.font = '10px system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(zone.label, pad.left + w - 4, y(hi) + 12);
-    });
+      ctx.font = `11px ${colors.font}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(band.label, pad.left + 6, y(band.to) + 14);
+    }
 
     // Grid and axes labels.
     ctx.strokeStyle = colors.grid;
     ctx.fillStyle = colors.text;
     ctx.lineWidth = 1;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = `11px ${colors.font}`;
     ctx.textAlign = 'right';
+    // Only the baseline is ruled: the zone bands already give the vertical reading.
+    ctx.beginPath();
+    ctx.moveTo(pad.left, Math.round(y(0)) + 0.5);
+    ctx.lineTo(pad.left + w, Math.round(y(0)) + 0.5);
+    ctx.strokeStyle = colors.zoneEdge;
+    ctx.stroke();
     for (let k = 0; k <= 4; k++) {
       const v = (top * k) / 4;
-      ctx.beginPath();
-      ctx.moveTo(pad.left, Math.round(y(v)) + 0.5);
-      ctx.lineTo(pad.left + w, Math.round(y(v)) + 0.5);
-      ctx.stroke();
       ctx.fillText(v.toFixed(v < 10 ? 1 : 0), pad.left - 6, y(v) + 4);
     }
     ctx.textAlign = 'center';
@@ -174,6 +206,14 @@ export function createLoadChart(canvas, { beta, windowSeconds = 120, capacity = 
       ctx.closePath();
       ctx.fillStyle = colors.fill;
       ctx.fill();
+      // The latest value, as a dot with a light ring.
+      ctx.beginPath();
+      ctx.arc(x(times[at(size - 1)]), y(values[at(size - 1)]), 4, 0, 2 * Math.PI);
+      ctx.fillStyle = colors.line;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
     }
   }
 
