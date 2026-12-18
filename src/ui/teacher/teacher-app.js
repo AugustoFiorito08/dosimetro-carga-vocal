@@ -10,7 +10,7 @@ import { normalizeSector, validateSector } from '../../store/workday.js';
 import { attachCiuoSearch } from '../ciuo-search.js';
 import { isValidCuit } from '../../identity/cuit.js';
 import { LINKED_PATTERN } from '../cuil-link.js';
-import { STAGE_LABELS, codesSummary, comparisonText, flowStage, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge } from './teacher-model.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, nextTeacherStep, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 
@@ -95,7 +95,7 @@ export function createTeacherApp(deps) {
   root.querySelector('.t-nav').hidden = !STUDY_SCREENS; // «Mi jornada» lists saved workdays, which need POST
   const toastNode = $('t-toast');
   const ui = {
-    view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
+    view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, prepConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
     history: [], lastSaved: null, lastRender: 0, lastVoicedAt: null, windows: [], f0Median: NaN, f0At: 0,
   };
   const placeholders = new Map();
@@ -372,11 +372,17 @@ export function createTeacherApp(deps) {
       return true;
     }, 'Horario guardado.'),
     connect: () => run(async () => {
+      ui.prepConfirmed = false; // a new microphone: Preparación ends again with «Continuar»
       const ok = await actions.connectMicrophone();
       $('t-mic-alert').hidden = Boolean(ok); // denied permission or no device: say what to check
       return ok;
     }, 'Micrófono conectado.'),
     ambient: () => run(actions.calibrateAmbient, 'Listo: silencio medido.'),
+    'cancel-task': () => { // cancels the running silence measurement; info toasts are muted while busy
+      deps.getSession()?.stop();
+      show('Medición del silencio cancelada.');
+    },
+    'prep-continue': () => { ui.prepConfirmed = true; },
     enrol: () => run(actions.enrollSpeaker, enrolResult),
     'enrol-accept': () => { ui.enrolAccepted = true; },
     reference: () => run(actions.takeReference, (r) => (r.done
@@ -515,6 +521,7 @@ export function createTeacherApp(deps) {
       planOk: ui.planConfirmed || $('lab-mode').checked, // the laboratory session has its own timing
       connected: Boolean(session),
       ambientDone: session?.noiseFloorRms != null,
+      prepConfirmed: ui.prepConfirmed,
       enrolled: Boolean(session?.profile) && (!lowProfile(session) || ui.enrolAccepted),
       // With the stable reference of decision 2: the day's reading and, on this phone and headset, the three enrolment readings.
       referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
@@ -587,6 +594,47 @@ export function createTeacherApp(deps) {
     q('[data-reference-first]').hidden = !first;
     q('[data-action="start"]').disabled = ui.busy || !idle;
     q('[data-action="save"]').disabled = ui.busy || deps.isSaved();
+  }
+
+  /** Preparación: the rows' marks and one-line summaries, the silence ring and «Continuar». */
+  function renderPrep(step, cards, session) {
+    const sub = {
+      codes: (done) => (done ? ['CUIL vinculado', $('jr-classroom').value.trim()].filter(Boolean).join(' · ') : 'CUIL, CUIT y sector'),
+      plan: (done) => (done ? 'Tu horario de hoy' : 'Tus horas y pausas de hoy'),
+      microphone: (done) => (done ? deps.getMicrophone?.() || 'Conectado' : 'Diadema cerca de la boca'),
+      ambient: (done) => (done ? 'Listo' : '5 segundos sin hablar'),
+    };
+    cards.forEach((card, i) => {
+      const node = screens[card.screen];
+      setText(node.querySelector('[data-row-mark]'), card.done ? '' : String(i + 1));
+      setText(node.querySelector('[data-row-sub]'), sub[card.screen](card.done));
+    });
+    const extra = q('[data-stage-extra="calibration"]');
+    setText(extra.querySelector('[data-row-mark]'), String(cards.length + 1));
+    setText(extra.querySelector('[data-row-sub]'), session?.acousticCalibration ? 'Calibrado' : 'Sin calibrar: valores relativos');
+    q('[data-row-change]').hidden = step !== 'microphone' || ui.busy;
+    renderRing(session);
+    const ambientDone = session?.noiseFloorRms != null;
+    q('[data-action="prep-continue"]').disabled = ui.busy || !(step === 'ambient' && ambientDone);
+    q('.t-stage-foot').hidden = step === 'codes' || step === 'plan'; // those cards have their own «Continuar»
+  }
+
+  /** Countdown ring of the silence: seconds left while measuring, full and «Listo» once measured. */
+  function renderRing(session) {
+    const progress = deps.getProgress();
+    const running = progress?.mode === MODES.CALIBRATING;
+    const done = !running && session?.noiseFloorRms != null;
+    const box = q('[data-ring]');
+    box.hidden = !running && !done;
+    box.dataset.state = running ? 'running' : 'done';
+    q('[data-ring-intro]').hidden = running || done;
+    q('[data-ring-hint]').hidden = !running;
+    q('[data-action="cancel-task"]').hidden = !running;
+    q('[data-screen="ambient"] [data-action="ambient"]').hidden = running || done;
+    const fraction = running ? Math.min(1, progress.elapsed / progress.target) : 1;
+    q('[data-ring-arc]').style.strokeDashoffset = String(100 * (1 - fraction));
+    setText(q('[data-ring-value]'), running ? String(Math.max(0, Math.ceil(progress.target - progress.elapsed))) : 'Listo');
+    setText(q('[data-ring-unit]'), running ? 'segundos' : '');
   }
 
   function renderReady(session) {
@@ -749,7 +797,17 @@ export function createTeacherApp(deps) {
     const session = deps.getSession();
     const step = nextTeacherStep(flowState(session), FLOW_OPTIONS);
     const screen = ui.tab === 'flow' ? step : ui.tab;
-    for (const [name, node] of Object.entries(screens)) node.hidden = name !== screen;
+    const cards = ui.tab === 'flow' ? stageCards(step, { studyScreens: STUDY_SCREENS, ambientDone: session?.noiseFloorRms != null }) : null;
+    $('t-stage-prep').hidden = !cards;
+    for (const [name, node] of Object.entries(screens)) {
+      const card = cards?.find((c) => c.screen === name);
+      node.hidden = !card && name !== screen;
+      if (card) {
+        node.dataset.card = card.mode;
+        node.dataset.done = String(card.done);
+      } else delete node.dataset.card;
+    }
+    if (cards) renderPrep(step, cards, session);
     renderBand(step, session);
     renderSteps(step);
     renderProgress(session);

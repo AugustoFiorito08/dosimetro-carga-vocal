@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MIN_HISTORY, comparisonText, flowStage, nextTeacherStep, personalComparison, sessionBadge } from '../src/ui/teacher/teacher-model.js';
+import { MIN_HISTORY, comparisonText, flowStage, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
   codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
@@ -173,5 +173,30 @@ describe('session state in the header', () => {
 
   it('without a microphone there is no session', () => {
     assert.deepEqual(sessionBadge({ mode: null, enrolled: false, recordCount: 0 }), { text: 'Sin sesión', tone: 'idle' });
+  });
+});
+
+describe('Preparación as one screen of cards (odd/tasks/diseno-claro.md, T3)', () => {
+  it('stays on Preparación after the silence until «Continuar» is tapped', () => {
+    assert.equal(nextTeacherStep({ ...ready, prepConfirmed: false }), 'ambient');
+    assert.equal(nextTeacherStep({ ...ready, prepConfirmed: true }), 'ready');
+    assert.equal(nextTeacherStep({ ...ready, ambientDone: false, prepConfirmed: false }), 'ambient');
+  });
+
+  it('shows the active step as the main card and the others as rows, done before it', () => {
+    assert.deepEqual(stageCards('microphone', { studyScreens: false, ambientDone: false }), [
+      { screen: 'codes', mode: 'row', done: true },
+      { screen: 'microphone', mode: 'full', done: false },
+      { screen: 'ambient', mode: 'row', done: false },
+    ]);
+  });
+
+  it('marks the silence done while it waits for «Continuar»', () => {
+    assert.deepEqual(stageCards('ambient', { studyScreens: false, ambientDone: true }).at(-1), { screen: 'ambient', mode: 'full', done: true });
+  });
+
+  it('includes Horario only with the study screens, and nothing outside Preparación', () => {
+    assert.deepEqual(stageCards('codes', { studyScreens: true, ambientDone: false }).map((c) => c.screen), ['codes', 'plan', 'microphone', 'ambient']);
+    assert.equal(stageCards('enrol', { studyScreens: false, ambientDone: true }), null);
   });
 });

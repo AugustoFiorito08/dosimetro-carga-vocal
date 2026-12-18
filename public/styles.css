@@ -739,6 +739,8 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-btn.secondary { background: var(--t-surface); color: var(--t-primary); border-color: var(--t-primary); }
 .t-btn.danger { background: var(--t-surface); color: var(--t-ink); border-color: var(--t-control-line); }
 .t-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Design «Botón · Deshabilitado»: a sunken grey, not a faded teal. */
+.t-btn:disabled:not(.secondary):not(.danger) { opacity: 1; background: var(--fondo-hundido); color: var(--categoria-silencio); }
 /* The main action of a screen stays in reach above the bottom bar; a halo of the surface behind it
    keeps the text it passes over from showing through. */
 .t-cta {
@@ -951,6 +953,73 @@ body[data-view='teacher'] > .layout { display: none; }
 
 .t-screen:not([hidden]) { animation: t-in var(--t-ease); }
 
+/* ---------- Stage screens (design: Preparación) ---------- */
+/* One screen per stage: a title and a line, the active step as the main card, the rest as rows. */
+.t-stage { display: grid; gap: var(--t-space-5); }
+.t-stage[hidden] { display: none; }
+.t-stage-head { display: grid; gap: var(--t-space-1); }
+.t-stage-title { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.33; color: var(--t-ink); text-transform: none; letter-spacing: 0; }
+.t-stage-lead { margin: 0; font-size: 15px; line-height: 1.45; color: var(--t-ink-soft); }
+.t-stage-cards { display: grid; gap: var(--t-space-3); align-items: start; }
+.t-stage-foot { position: sticky; bottom: 0; padding: var(--t-space-3) 0 calc(var(--t-space-4) + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
+
+/* A row: mark (number, check or the current step), title, one line and at most one action. */
+.t-row { display: flex; align-items: center; gap: var(--t-space-4); min-width: 0; }
+.t-screen:not([data-card]) > .t-row { display: none; }
+.t-row-mark {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.5px solid var(--borde-fuerte); color: var(--t-ink-soft); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
+}
+[data-done='true'] > .t-row .t-row-mark {
+  border-color: var(--accion-primaria); background: var(--accion-primaria) center / 11px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 12 10'%3E%3Cpath d='M0 4 L3.5 7.5 L10 1' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.t-row-text { flex: 1; min-width: 0; }
+.t-row-title { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.4; color: var(--t-ink); }
+.t-row-sub { margin: 0; font-size: 14px; line-height: 1.4; color: var(--t-ink-soft); overflow-wrap: anywhere; }
+.t-row-sub:empty { display: none; }
+/* Longer help, only on a computer, where the steps are side-by-side cards (design pc-1). */
+.t-row-detail { display: none; }
+.t-row-action, .t-text-btn {
+  flex: none; min-height: 44px; padding: 0 var(--t-space-2); border: 0; border-radius: var(--radio-m); background: none;
+  color: var(--accion-primaria); font: inherit; font-size: 16px; font-weight: 500; cursor: pointer;
+}
+.t-row-action:hover, .t-text-btn:hover { text-decoration: underline; }
+.t-text-btn { justify-self: center; }
+
+/* Cards of a stage: rows are compact white cards; the main card is the soft-teal one of the design. */
+.t-stage .t-screen[data-card] { gap: var(--t-space-4); }
+.t-stage .t-screen[data-card='row'] { padding: var(--t-space-4); border-radius: var(--radio-l); background: var(--fondo-superficie); border: 1px solid var(--borde-sutil); }
+.t-stage .t-screen[data-card='row'] > :not(.t-row) { display: none; }
+.t-stage .t-screen[data-card='full'] {
+  padding: 20px; border-radius: var(--radio-xl); background: var(--fondo-activo);
+  border: 1.5px solid var(--accion-primaria); --t-cta-halo: var(--fondo-activo);
+}
+.t-stage .t-screen[data-card='full'] > .t-head { display: none; }
+.t-stage .t-screen[data-card='full'] .t-row-sub,
+.t-stage .t-screen[data-card='full'] .t-row-action { display: none; }
+.t-stage .t-screen[data-card='full'] .t-row-title { font-size: 18px; font-weight: 600; }
+.t-stage .t-screen[data-card='full'][data-done='false'] .t-row-mark { border-color: var(--t-ink); background: var(--t-ink); color: var(--texto-inverso); }
+.t-stage .t-screen[data-card='full'] .t-cta { position: static; box-shadow: none; }
+
+/* Countdown ring (design: «anillo de progreso»). */
+.t-ring { display: grid; place-items: center; justify-self: center; width: 156px; height: 156px; margin: var(--t-space-2) 0; }
+.t-ring[hidden] { display: none; }
+.t-ring > * { grid-area: 1 / 1; }
+.t-ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.t-ring-track { fill: none; stroke: var(--accion-primaria-suave); stroke-width: 10; }
+.t-ring-arc {
+  fill: none; stroke: var(--accion-primaria); stroke-width: 10; stroke-linecap: round;
+  stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 250ms linear;
+}
+.t-ring-value { margin: 0; display: grid; justify-items: center; line-height: 1; }
+.t-ring-value span { font-size: 56px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t-ink); }
+.t-ring[data-state='done'] .t-ring-value span { font-size: 24px; color: var(--accion-primaria); }
+.t-ring-value small { margin-top: 6px; font-size: 14px; color: var(--t-ink-soft); }
+.t-ring-value small:empty { display: none; }
+.t-ring-hint { margin: 0; text-align: center; font-size: 16px; color: var(--t-ink-soft); }
+.t-ring-hint[hidden] { display: none; }
+
 /* Computer (design «Pantallas · PC», from 860 px): the band spans the window and names the four
    stages; the content keeps the phone column until each screen gets its own wide layout. */
 @media (min-width: 860px) {
@@ -974,6 +1043,20 @@ body[data-view='teacher'] > .layout { display: none; }
   .t-flow-track li:is([data-state='done'], [data-state='current']) { background: none; color: var(--texto-inverso); }
   .t-flow-track li:is([data-state='done'], [data-state='current'])::after { background: var(--texto-inverso); }
   .t-main { width: 100%; max-width: 520px; margin: 0 auto; }
+  /* Preparación on a computer: the steps side by side, the active one wider (design pc-1). */
+  .t-main:has(#t-stage-prep:not([hidden])) { max-width: 1120px; padding-top: 40px; }
+  .t-stage-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
+  .t-stage-cards > [data-screen='codes'], .t-stage-cards > [data-screen='plan'] { grid-column: 1 / -1; }
+  .t-stage .t-screen[data-card] { padding: 24px; }
+  .t-stage .t-screen[data-card='row'] { align-content: start; }
+  .t-stage-cards > [data-card]:not([data-screen='codes']):not([data-screen='plan']) { min-height: 400px; }
+  .t-stage .t-screen[data-card='row'] > .t-row { flex-wrap: wrap; align-items: flex-start; }
+  .t-stage .t-screen[data-card='row'] .t-row-detail {
+    display: block; flex-basis: 100%; margin: var(--t-space-3) 0 0; font-size: 15px; line-height: 1.5; color: var(--t-ink-soft);
+  }
+  .t-stage .t-screen[data-card='full'] { align-content: start; }
+  .t-stage-foot { position: static; display: flex; justify-content: flex-end; padding: 0; }
+  .t-stage-foot .t-btn { width: 240px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .teacher *, .teacher *::before, .teacher *::after { animation: none !important; transition: none !important; }

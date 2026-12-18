@@ -16,7 +16,7 @@ const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol'
  * POST (finished, not saved) and the summary (saved).
  * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
- *   recordCount: number, saved: boolean }} s
+ *   recordCount: number, saved: boolean, prepConfirmed?: boolean }} s
  * @param {{ studyScreens?: boolean }} [options] `studyScreens: false` skips the study screens (plan, PRE
  *   and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and the voice reference
  *   stay: measuring needs the reference, and the reference belongs to a participant.
@@ -29,7 +29,8 @@ export function nextTeacherStep(s, { studyScreens = true } = {}) {
   if (!s.codesOk) return 'codes';
   if (studyScreens && !s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
   if (!s.connected) return 'microphone';
-  if (!s.ambientDone) return 'ambient';
+  // Preparación ends with «Continuar» (design): the silence screen stays, done, until it is tapped.
+  if (!s.ambientDone || s.prepConfirmed === false) return 'ambient';
   if (!s.enrolled) return 'enrol';
   if (!s.referenceDone && !s.calibrated) return 'reference';
   if (studyScreens && !s.preDone) return 'pre';
@@ -52,6 +53,22 @@ export const STAGE_LABELS = Object.freeze(STAGES.map((s) => s.label));
 export function flowStage(step) {
   const i = Math.max(0, STAGES.findIndex((s) => s.screens.includes(step)));
   return { index: i + 1, label: STAGES[i].label, next: STAGES[i + 1]?.label ?? null };
+}
+
+/**
+ * Cards of the Preparación screen (design: one screen, the active step as the main card, the others
+ * as compact rows), or null when the step is not in Preparación.
+ * @returns {{ screen: string, mode: 'full' | 'row', done: boolean }[] | null}
+ */
+export function stageCards(step, { studyScreens, ambientDone }) {
+  const screens = STAGES[0].screens.filter((name) => studyScreens || name !== 'plan');
+  const active = screens.indexOf(step);
+  if (active < 0) return null;
+  return screens.map((screen, i) => ({
+    screen,
+    mode: i === active ? 'full' : 'row',
+    done: i < active || (screen === 'ambient' && ambientDone),
+  }));
 }
 
 const TASK_BADGES = {

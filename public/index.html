@@ -99,7 +99,19 @@
           <button type="button" class="t-back" data-action="back" hidden>Volver</button>
         </div>
 
+        <!-- Preparación (design): the steps of the stage on one screen, the active one as the main card. -->
+        <div class="t-stage" id="t-stage-prep" hidden>
+          <div class="t-stage-head">
+            <h2 class="t-stage-title">Preparación</h2>
+            <p class="t-stage-lead">Pasos rápidos antes de grabar tu voz.</p>
+          </div>
+          <div class="t-stage-cards">
         <section class="t-screen t-panel" data-screen="codes" aria-labelledby="t-codes-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Tus datos</p><p class="t-row-sub" data-row-sub></p></div>
+            <button type="button" class="t-row-action" data-action="back" data-row-change hidden>Cambiar</button>
+          </div>
           <div class="t-head">
             <h2 id="t-codes-title">Tus datos</h2>
             <p class="t-purpose" data-purpose></p>
@@ -133,6 +145,10 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="plan" aria-labelledby="t-plan-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Horario</p><p class="t-row-sub" data-row-sub></p></div>
+          </div>
           <div class="t-head">
             <h2 id="t-plan-title">Tu horario de hoy</h2>
             <p class="t-purpose" data-purpose></p>
@@ -143,6 +159,11 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="microphone" aria-labelledby="t-mic-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Micrófono</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Ubicalo cerca de la boca y mantenelo siempre a la misma distancia.</p>
+          </div>
           <div class="t-head">
             <h2 id="t-mic-title">Micrófono</h2>
             <p class="t-purpose" data-purpose></p>
@@ -158,14 +179,41 @@
         </section>
 
         <section class="t-screen t-panel" data-screen="ambient" aria-labelledby="t-ambient-title">
+          <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Silencio ambiente</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Quedate en silencio 5 segundos, sin hablar ni mover el micrófono.</p>
+          </div>
           <div class="t-head">
-            <h2 id="t-ambient-title">Silencio del ambiente</h2>
+            <h2 id="t-ambient-title">Silencio ambiente</h2>
             <p class="t-purpose" data-purpose></p>
           </div>
-          <p class="t-lead">Quedate en silencio 5 segundos, sin hablar ni mover el micrófono. Sirve para que la app distinga tu voz del ruido de fondo.</p>
-          <div class="t-progress" data-progress hidden><div class="t-progress-track"><div class="t-progress-bar"></div></div><p class="t-progress-label"></p></div>
+          <p class="t-lead" data-ring-intro>Quedate en silencio 5 segundos, sin hablar ni mover el micrófono. Sirve para que la app distinga tu voz del ruido de fondo.</p>
+          <!-- Countdown ring of the design: the arc fills as the 5 s go by. -->
+          <div class="t-ring" data-ring hidden>
+            <svg class="t-ring-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <circle class="t-ring-track" cx="60" cy="60" r="54" />
+              <circle class="t-ring-arc" cx="60" cy="60" r="54" pathLength="100" data-ring-arc />
+            </svg>
+            <p class="t-ring-value" role="timer" aria-live="off"><span data-ring-value>5</span><small data-ring-unit>segundos</small></p>
+          </div>
+          <p class="t-ring-hint" data-ring-hint hidden>Quedate en silencio un momento</p>
           <button type="button" class="t-btn t-cta" data-action="ambient">Medir el silencio (5 s)</button>
+          <button type="button" class="t-text-btn" data-action="cancel-task" hidden>Cancelar</button>
         </section>
+          <!-- Optional calibration (design): shown as a row; its «Configurar» waits for a decision (S8). -->
+          <section class="t-screen t-panel" data-stage-extra="calibration" data-card="row" aria-label="Calibración">
+            <div class="t-row" data-row>
+            <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
+            <div class="t-row-text"><p class="t-row-title">Calibración · opcional</p><p class="t-row-sub" data-row-sub></p></div>
+            <p class="t-row-detail">Sin calibrar, los valores son relativos. Con un calibrador acústico podés obtener dB SPL.</p>
+          </div>
+          </section>
+          </div>
+          <div class="t-stage-foot">
+            <button type="button" class="t-btn" data-action="prep-continue" disabled>Continuar</button>
+          </div>
+        </div>
 
         <section class="t-screen t-panel" data-screen="enrol" aria-labelledby="t-enrol-title">
           <div class="t-head">

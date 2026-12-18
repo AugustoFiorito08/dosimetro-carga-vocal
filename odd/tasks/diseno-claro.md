@@ -23,7 +23,7 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 |---|---|---|---|---|
 | T1 | S1, S2, S6, S7 | inline | done (RED→GREEN load-chart.test.js, 923/923; checked at 1440×900 and 402×874) | a3533fd |
 | T2 | S3, S4 | inline | done (RED→GREEN flowStage/sessionBadge, 928/928; checked at 402×874 and 1440×900) | a027f28 |
-| T3 | S3, S4, S5 | inline | pending — Preparación | |
+| T3 | S3, S4, S5 | inline | done, awaiting approval (RED→GREEN `stageCards` and «Continuar» after the silence; 934/934; checked 402×874 and 1440×900 with a synthetic microphone: rows, ring countdown, Cancelar, Continuar) | prep commit |
 | T4 | S3, S4, S5, S8 | inline | pending — Enrolamiento | |
 | T5 | S3, S4, S5, S6 | inline | pending — Medición | |
 | T6 | S3, S4, S5, S8 | inline | pending — Resumen | |
@@ -40,4 +40,5 @@ Branch: `feat/diseno-claro` (from `main` after the rebase onto origin/main) · D
 - **L5** T2: phone header replaced by the brand band (logo, «Dosímetro de carga vocal», version, session pill, «Paso N de 4 · Sigue: …», four segments); on ≥860 px the segments carry the stage names. «Entrar» and «Computadora» stay as small links in the band (not in the design; the naming test needs «Computadora»). The old «Paso X de 7» bar is gone; «Volver» stays above the screen. Content keeps the 520 px column on PC until each screen gets its wide layout.
 - **L6** (2026-12-18, user, verbatim) "hay un problema q estoy viendo y es q tiene eso de poner en modo celular o computadora, saca eso, quiero que la pagina quede exactamente igual que la q diseñamos en figcraft". Asked what to do with the technical view; answer: "Dirección aparte". T8: `initialView` reads the address (`#tecnico`), a `hashchange` switches views, the stored choice is gone, both buttons removed.
 - **L7** (2026-12-18, user, verbatim) "si borra mejor eso de index.html#tecnico, no lo voy a usar nunca. esta mal eso ademas. respondiendo a tu pregunta, sacalas por ahora, pero no las elimines". Then: "q es lo mejor? decidilo vos y segui" → kept «Tus datos» (S11). The «Volver» on the microphone goes back to «Tus datos».
-- **Next:** T3 (Preparación): «Tus datos», microphone and ambient in the design's style, phone and PC. Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).
+- **L9** T3: Preparación is one screen (stage title, the active step as the main card, the others as rows; on a computer the three steps side by side). «Tus datos» shows as one more row (S11). Not built, waiting for a decision: «Configurar» calibration (S8), the microphone picker/«Cambiar» and the «Señal correcta» chip.
+- **Next:** user approval of T3, then T4 (Enrolamiento; ask about «Te reconoce» first). Engram mirror pending: the project is ambiguous (`dosimetro` / `dosimetro-carga-vocal`).

@@ -697,7 +697,9 @@ async function runTask(label, fn, done) {
     say(done(result));
     return true;
   } catch (error) {
-    say(`${label}: ${error.message}`, 'error');
+    // Cancelled from the flow («Cancelar»): no error, just say so.
+    if (/ cancelled$/.test(error.message)) say(`${label} cancelada.`);
+    else say(`${label}: ${error.message}`, 'error');
     return false;
   } finally {
     progress = null;
@@ -1177,6 +1179,7 @@ teacher = createTeacherApp({
     pauseSession, resumeSession, finishSession, saveWorkday, markPause, endPause,
   },
   getSession: () => manager.session,
+  getMicrophone: () => microphoneLabel,
   referenceStatus,
   getProgress: () => progress,
   isSaved: () => workdaySaved,
