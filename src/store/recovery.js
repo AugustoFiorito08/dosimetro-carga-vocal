@@ -12,7 +12,12 @@
  * `lab` ones too after a laboratory session (odd/tasks/modo-laboratorio.md, S3: +5, +15, +30 min).
  */
 const isLab = (workday) => workday.protocol?.mode === 'lab';
+// Condition E tests the app (lab-protocol.js): its follow-ups come in seconds, the next morning at +60 s.
+const isTest = (workday) => isLab(workday) && workday.protocol.condition === 'E';
 const offeredFor = (slot, workday) => slot.offered || (slot.lab === true && isLab(workday));
+const TEST_WINDOWS = Object.freeze({ L5: 5, L15: 15, R30: 30, NEXT: 60 }); // seconds after the end
+const TEST_CLOSE_S = 600; // all stay open 10 min, so none is missed while the session is saved
+const TEST_LABELS = Object.freeze({ L5: '+5 s', L15: '+15 s', R30: '+30 s', NEXT: 'Mañana siguiente (simulada: +60 s)' });
 export const RECOVERY_SLOTS = Object.freeze([
   { id: 'L5', targetMin: 5, label: '+5 min', offered: false, lab: true },
   { id: 'L15', targetMin: 15, label: '+15 min', offered: false, lab: true },
@@ -36,6 +41,10 @@ const minutesSinceEnd = (workday, at) => (at.getTime() - recoveryEnd(workday).ge
 /** Opening and closing of a slot, in minutes after the end of the workday. */
 function windowOf(workday, index) {
   const slot = RECOVERY_SLOTS[index];
+  if (isTest(workday) && TEST_WINDOWS[slot.id] !== undefined) {
+    const opensMin = TEST_WINDOWS[slot.id] / 60;
+    return { opensMin, closesMin: TEST_CLOSE_S / 60, dueMin: opensMin };
+  }
   if (slot.targetMin === null) {
     // The first 05:00-12:00 window still open at +8 h: the next day after a day shift, the
     // same day after a night shift ending at 02:00.
@@ -67,7 +76,8 @@ export function recoverySchedule(workday, now = new Date()) {
     const { opensMin, closesMin, dueMin } = windowOf(workday, i);
     const status = point ? 'done' : elapsed < opensMin ? 'upcoming' : elapsed < closesMin ? 'open' : 'missed';
     const at = (min) => new Date(recoveryEnd(workday).getTime() + min * 60000);
-    return [{ ...slot, dueAt: at(dueMin), opensAt: at(opensMin), closesAt: at(closesMin), status, point }];
+    const label = isTest(workday) ? TEST_LABELS[slot.id] ?? slot.label : slot.label;
+    return [{ ...slot, label, dueAt: at(dueMin), opensAt: at(opensMin), closesAt: at(closesMin), status, point }];
   });
 }
 
@@ -124,8 +134,10 @@ export function openMorning(workdays, participantId, now = new Date()) {
  */
 export function labFollowUp(workday, now = new Date()) {
   if (!isLab(workday)) return null;
-  const slots = recoverySchedule(workday, now).filter((s) => s.lab === true);
+  const test = isTest(workday); // the test asks its simulated next morning here too
+  const slots = recoverySchedule(workday, now).filter((s) => s.lab === true || (test && s.id === 'NEXT'));
   return {
+    test,
     open: slots.find((s) => s.status === 'open') ?? null,
     upcoming: slots.find((s) => s.status === 'upcoming') ?? null,
     missed: slots.filter((s) => s.status === 'missed'),

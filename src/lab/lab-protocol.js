@@ -10,7 +10,15 @@ export const LAB_CONDITIONS = Object.freeze({
   B: Object.freeze({ readS: 600, restS: 600, blocks: 3, short: '10/10 min ×3', label: 'B · 10 min de lectura y 10 de descanso, 3 veces' }),
   C: Object.freeze({ readS: 120, restS: 120, blocks: 15, short: '2/2 min ×15', label: 'C · 2 min de lectura y 2 de descanso, 15 veces' }),
   D: Object.freeze({ readS: 30, restS: 30, blocks: 60, short: '30/30 s ×60', label: 'D · 30 s de lectura y 30 s de descanso, 60 veces' }),
+  // E tests the whole laboratory mode: 30 s of reading once, follow-ups in seconds. Never part of the analysis.
+  E: Object.freeze({ readS: 30, restS: 0, blocks: 1, sessionS: 30, test: true, short: 'prueba 30 s', label: 'E · Prueba de funcionamiento: 30 s de lectura (no se analiza)' }),
 });
+
+/** The conditions of the study, compared in the analysis: every one but the test. */
+export const STUDY_CONDITION_IDS = Object.freeze(Object.keys(LAB_CONDITIONS).filter((id) => !LAB_CONDITIONS[id].test));
+
+/** Whether a condition is the functional test (E), kept out of the analysis. */
+export const isTestCondition = (id) => LAB_CONDITIONS[id]?.test === true;
 
 function conditionOf(id) {
   const c = LAB_CONDITIONS[id];
@@ -25,7 +33,7 @@ export function labSchedule(id) {
   for (let b = 0; b < c.blocks; b++) {
     const from = b * (c.readS + c.restS);
     out.push({ phase: 'read', block: b + 1, fromS: from, toS: from + c.readS });
-    out.push({ phase: 'rest', block: b + 1, fromS: from + c.readS, toS: from + c.readS + c.restS });
+    if (c.restS > 0) out.push({ phase: 'rest', block: b + 1, fromS: from + c.readS, toS: from + c.readS + c.restS });
   }
   return out;
 }
@@ -36,8 +44,9 @@ export function labSchedule(id) {
  */
 export function labPhase(id, elapsedS) {
   const c = conditionOf(id);
-  if (elapsedS < 0) return { phase: 'waiting', block: 0, blocks: c.blocks, remainingS: 0, totalRemainingS: LAB_SESSION_S };
-  if (elapsedS >= LAB_SESSION_S) return { phase: 'done', block: c.blocks, blocks: c.blocks, remainingS: 0, totalRemainingS: 0 };
+  const sessionS = c.sessionS ?? LAB_SESSION_S;
+  if (elapsedS < 0) return { phase: 'waiting', block: 0, blocks: c.blocks, remainingS: 0, totalRemainingS: sessionS };
+  if (elapsedS >= sessionS) return { phase: 'done', block: c.blocks, blocks: c.blocks, remainingS: 0, totalRemainingS: 0 };
   const cycle = c.readS + c.restS;
   const block = Math.floor(elapsedS / cycle);
   const within = elapsedS - block * cycle;
@@ -47,7 +56,7 @@ export function labPhase(id, elapsedS) {
     block: block + 1,
     blocks: c.blocks,
     remainingS: reading ? c.readS - within : cycle - within,
-    totalRemainingS: LAB_SESSION_S - elapsedS,
+    totalRemainingS: sessionS - elapsedS,
   };
 }
 
@@ -59,6 +68,8 @@ const mmss = (s) => {
 /** Text of the block timer of the live panel: the instruction and its detail. */
 export function labTimerText(id, elapsedS) {
   const p = labPhase(id, elapsedS);
+  if (isTestCondition(id) && p.phase === 'waiting') return { phase: p.phase, instruction: 'Tocá «Iniciar» para empezar la prueba', detail: 'Prueba: 30 s de lectura, una sola vez; vas a escuchar un sonido al terminar.' };
+  if (isTestCondition(id) && p.phase === 'done') return { phase: p.phase, instruction: 'Prueba terminada: tocá «Finalizar sesión»', detail: 'Después, la app te pregunta la fatiga a los +5, +15 y +30 s y la mañana simulada a los +60 s.' };
   if (p.phase === 'waiting') return { phase: p.phase, instruction: 'Tocá «Iniciar» para empezar la sesión de laboratorio', detail: 'Sesión de 60 min con 30 min de lectura; vas a escuchar un sonido en cada cambio.' };
   if (p.phase === 'done') return { phase: p.phase, instruction: 'Sesión de laboratorio terminada: tocá «Finalizar sesión»', detail: 'Después, en «Mi jornada», la fatiga a los +5, +15 y +30 min.' };
   return {

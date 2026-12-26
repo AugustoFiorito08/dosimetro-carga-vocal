@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, labFollowUp, openMorning, openRecovery, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
 import { recoveryIndices } from '../src/stats/recovery.js';
 import { validateWorkday } from '../src/store/workday.js';
+import { isLabSession } from '../src/stats/lab-analysis.js';
 import { WORKDAY_SYNC_JSON_SCHEMA, toSyncRecord } from '../src/store/workday-sync.js';
 import { createMemoryRepository } from '../src/store/workday-repository.js';
 import { renderTeacher, summariesCsv } from '../src/ui/boards/views.js';
@@ -274,5 +275,53 @@ describe('laboratory follow-ups after a saved session (odd/tasks/seguimiento-lab
     assert.equal(openRecovery([workday()], 'P-0421', after(60)), null);
     assert.equal(openRecovery([lab()], 'P-9999', after(3)), null);
     assert.equal(openRecovery([lab({ checkpoint: { status: 'in_progress' } })], 'P-0421', after(3)), null);
+  });
+});
+
+describe('condition E: the follow-ups in seconds, to test the app', () => {
+  const testDay = (extra = {}) => workday({ protocol: { mode: 'lab', condition: 'E' }, durationS: 30, ...extra });
+  const end = () => recoveryEnd(testDay()).getTime();
+  const sec = (s) => new Date(end() + s * 1000);
+
+  it('asks +5 s, +15 s, +30 s and the simulated next morning at +60 s, in that order', () => {
+    const s = recoverySchedule(testDay(), sec(0));
+    assert.deepEqual(s.map((x) => x.id), ['L5', 'L15', 'R30', 'NEXT']);
+    assert.deepEqual(s.map((x) => x.label), ['+5 s', '+15 s', '+30 s', 'Mañana siguiente (simulada: +60 s)']);
+    assert.deepEqual(s.map((x) => (x.opensAt - end()) / 1000), [5, 15, 30, 60]);
+    assert.ok(s.every((x) => x.status === 'upcoming'));
+  });
+
+  it('none is missed while saving: each stays open 10 min after the end', () => {
+    const s = recoverySchedule(testDay(), sec(45));
+    assert.deepEqual(s.map((x) => x.status), ['open', 'open', 'open', 'upcoming']);
+    assert.ok(s.every((x) => (x.closesAt - end()) / 1000 === 600));
+    assert.ok(recoverySchedule(testDay(), sec(601)).every((x) => x.status === 'missed'));
+  });
+
+  it('the follow-up card asks them one after the other, the next morning included, and then is complete', () => {
+    let day = testDay();
+    for (const [slot, s] of [['L5', 40], ['L15', 41], ['R30', 42], ['NEXT', 61]]) {
+      const f = labFollowUp(day, sec(s));
+      assert.equal(f.test, true);
+      assert.equal(f.open?.id, slot);
+      assert.equal(openRecovery([day], day.participantId, sec(s)).slot.id, slot);
+      day = addRecoveryPoint(day, { slot, value: 20, at: sec(s) });
+    }
+    assert.equal(labFollowUp(day, sec(62)).complete, true);
+    assert.doesNotThrow(() => validateWorkday(day));
+    assert.equal(day.fatigue.recovery.find((p) => p.slot === 'NEXT').minutes, 1);
+  });
+
+  it('a laboratory session of a study condition keeps its minutes, and stays a laboratory session', () => {
+    const a = workday({ protocol: { mode: 'lab', condition: 'A' }, durationS: 3600 });
+    const s = recoverySchedule(a, after(0));
+    assert.deepEqual(s.map((x) => x.label), ['+5 min', '+15 min', '+30 min', 'Mañana siguiente']);
+    assert.equal(labFollowUp(a, after(0)).test, false);
+    assert.equal(isLabSession(testDay()), true, 'E is never counted as a field workday');
+  });
+
+  it('the workday and its upload accept condition E', () => {
+    assert.doesNotThrow(() => validateWorkday(testDay()));
+    assert.deepEqual(WORKDAY_SYNC_JSON_SCHEMA.properties.protocol.properties.condition.enum, ['A', 'B', 'C', 'D', 'E']);
   });
 });

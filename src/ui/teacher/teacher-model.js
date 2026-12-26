@@ -206,7 +206,8 @@ export function followUpText(f, now = new Date()) {
     ? `Ahora: ¿cuánta fatiga sentís en tu voz a los ${f.open.label} de terminar? Cierra en ${left(f.open.closesAt)}.`
     : f.upcoming
       ? `Próxima pregunta: a los ${f.upcoming.label} de terminar, en ${left(f.upcoming.opensAt)}. Dejá la app abierta: la pregunta aparece sola.`
-      : 'Seguimiento completo. Mañana, entre las 05:00 y las 12:00, la app te pregunta cómo amaneció tu voz.';
+      : f.test ? 'Prueba completa: se registraron los seguimientos y la mañana simulada.'
+        : 'Seguimiento completo. Mañana, entre las 05:00 y las 12:00, la app te pregunta cómo amaneció tu voz.';
   return text + missed;
 }
 

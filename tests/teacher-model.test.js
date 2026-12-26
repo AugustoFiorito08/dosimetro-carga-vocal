@@ -289,3 +289,9 @@ describe('«Seguimiento» card text (odd/tasks/seguimiento-laboratorio.md, S1-S2
     assert.equal(followUpText(f, now), 'Seguimiento completo. Mañana, entre las 05:00 y las 12:00, la app te pregunta cómo amaneció tu voz. Se pasó: +5 min.');
   });
 });
+
+describe('follow-up text of the test condition E', () => {
+  it('says the test is complete instead of announcing tomorrow', () => {
+    assert.equal(followUpText({ open: null, upcoming: null, missed: [], complete: true, test: true }, new Date()), 'Prueba completa: se registraron los seguimientos y la mañana simulada.');
+  });
+});

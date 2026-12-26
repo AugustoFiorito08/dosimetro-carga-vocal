@@ -102,3 +102,13 @@ describe('β from the short recovery', () => {
     assert.equal(recoveryBeta(study({ persons: 1 })).beta, null);
   });
 });
+
+describe('condition E (test) stays out of the analysis', () => {
+  it('neither the sessions, the comparison nor β count it', () => {
+    const days = study({ persons: 1 });
+    const test = { ...days[0], id: 'L-T-E', protocol: { mode: 'lab', condition: 'E' } };
+    assert.ok(!labSessions([...days, test]).some((w) => w.protocol.condition === 'E'));
+    assert.deepEqual(conditionComparison([...days, test], 'dose').map((r) => r.condition), ['A', 'B', 'C', 'D']);
+    assert.deepEqual(recoveryBeta([...days, test], { bootstrap: 20 }), recoveryBeta(days, { bootstrap: 20 }));
+  });
+});

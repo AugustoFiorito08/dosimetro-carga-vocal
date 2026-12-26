@@ -3,7 +3,7 @@
 // cannot explain why her fatigue differs between them; a dose with the right memory can. Everything
 // here compares a person with herself: values are centred on each person's own mean. Exploratory:
 // the confirmatory mixed model is done in R with the exported data.
-import { LAB_CONDITIONS } from '../lab/lab-protocol.js';
+import { LAB_CONDITIONS, STUDY_CONDITION_IDS, isTestCondition } from '../lab/lab-protocol.js';
 import { tQuantile975 } from './inference.js';
 import { choose, mulberry32, percentile, searchCandidates, sharedDoses } from './model-search.js';
 import { outcomeValue } from './outcomes.js';
@@ -16,9 +16,9 @@ export const LAB_OUTCOMES = Object.freeze(['deltaF', 'deltaE', 'deltaCpps']);
 
 export const isLabSession = (w) => w.protocol?.mode === 'lab' && Boolean(LAB_CONDITIONS[w.protocol?.condition]);
 
-/** The laboratory sessions among the workdays, in a fixed order. */
+/** The laboratory sessions of the study among the workdays, in a fixed order: the test condition E is left out. */
 export function labSessions(workdays) {
-  return workdays.filter(isLabSession).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return workdays.filter((w) => isLabSession(w) && !isTestCondition(w.protocol.condition)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
@@ -45,7 +45,7 @@ export function conditionComparison(sessions, outcome) {
     if (!byPerson.has(w.participantId)) byPerson.set(w.participantId, {});
     byPerson.get(w.participantId)[w.protocol.condition] = v; // one session per condition: the last one by id
   }
-  return Object.keys(LAB_CONDITIONS).map((c) => {
+  return STUDY_CONDITION_IDS.map((c) => {
     const values = [...byPerson.values()].map((p) => p[c]).filter(Number.isFinite);
     const diffs = [...byPerson.values()].filter((p) => Number.isFinite(p[c]) && Number.isFinite(p.A)).map((p) => p[c] - p.A);
     return { condition: c, ...meanCi(values), vsA: c === 'A' ? null : meanCi(diffs) };
