@@ -615,7 +615,9 @@ async function saveWorkday() {
     refreshReminders();
     setText($('jr-status'), `Guardada ${workday.id}`);
     say(workday.protocol
-      ? `Sesión de laboratorio guardada (condición ${workday.protocol.condition}). Quedate con la app abierta: te pregunta la fatiga a los +5, +15 y +30 min de terminar, y mañana entre las 05:00 y las 12:00.`
+      ? workday.protocol.condition === 'E'
+        ? 'Prueba guardada (condición E). Quedate con la app abierta: te pregunta la fatiga a los +5, +15 y +30 s y la mañana simulada a los +60 s.'
+        : `Sesión de laboratorio guardada (condición ${workday.protocol.condition}). Quedate con la app abierta: te pregunta la fatiga a los +5, +15 y +30 min de terminar, y mañana entre las 05:00 y las 12:00.`
       : `Jornada guardada (${workday.events.length} eventos). Ya aparece en Mi jornada, Dirección y Analítica. Mañana, entre las 05:00 y las 12:00, registrá tu fatiga en «Mi jornada» (si empezás otra jornada, la fatiga del inicio la completa sola); ahí podés agregar el aviso a tu calendario.`);
     return workday;
   } catch (error) {

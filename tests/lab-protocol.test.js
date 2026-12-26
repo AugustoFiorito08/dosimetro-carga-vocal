@@ -3,11 +3,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { LAB_CONDITIONS, LAB_SESSION_S, labPhase, labSchedule } from '../src/lab/lab-protocol.js';
+import { LAB_CONDITIONS, LAB_SESSION_S, STUDY_CONDITION_IDS, labPhase, labSchedule, labTimerText } from '../src/lab/lab-protocol.js';
 
 describe('laboratory conditions', () => {
   it('A, B, C and D read 30 min in a 60 min session, with blocks of 30 min, 10 min, 2 min and 30 s', () => {
-    assert.deepEqual(Object.keys(LAB_CONDITIONS), ['A', 'B', 'C', 'D']);
+    assert.deepEqual(STUDY_CONDITION_IDS, ['A', 'B', 'C', 'D']);
     assert.equal(LAB_SESSION_S, 3600);
     const blocks = { A: [1800, 1], B: [600, 3], C: [120, 15], D: [30, 60] };
     for (const [id, [blockS, count]] of Object.entries(blocks)) {
@@ -25,7 +25,7 @@ describe('laboratory conditions', () => {
     assert.deepEqual(s.map((x) => [x.phase, x.fromS, x.toS]), [
       ['read', 0, 600], ['rest', 600, 1200], ['read', 1200, 1800], ['rest', 1800, 2400], ['read', 2400, 3000], ['rest', 3000, 3600],
     ]);
-    assert.throws(() => labSchedule('E'), /condition/);
+    assert.throws(() => labSchedule('Z'), /condition/);
   });
 });
 
@@ -53,5 +53,27 @@ describe('what the timer shows', async () => {
     assert.deepEqual(labTimerText('B', 605), { phase: 'rest', instruction: 'Descansá', detail: 'Bloque 1 de 3 · quedan 9:55 · sesión: 49:55' });
     assert.equal(labTimerText('A', 3600).instruction, 'Sesión de laboratorio terminada: tocá «Finalizar sesión»');
     assert.equal(labTimerText('A', -1).instruction, 'Tocá «Iniciar» para empezar la sesión de laboratorio');
+  });
+});
+
+describe('condition E: a test of the whole laboratory mode', () => {
+  it('reads 30 s once, is marked as a test and is not a study condition', () => {
+    const e = LAB_CONDITIONS.E;
+    assert.equal(e.test, true);
+    assert.equal(e.readS, 30);
+    assert.equal(e.restS, 0);
+    assert.equal(e.blocks, 1);
+    assert.equal(e.sessionS, 30);
+    assert.deepEqual(Object.keys(LAB_CONDITIONS), ['A', 'B', 'C', 'D', 'E']);
+    assert.ok(!STUDY_CONDITION_IDS.includes('E'));
+    assert.deepEqual(labSchedule('E'), [{ phase: 'read', block: 1, fromS: 0, toS: 30 }]);
+  });
+
+  it('the timer reads for 30 s and then the session is done', () => {
+    assert.deepEqual(labPhase('E', 10), { phase: 'read', block: 1, blocks: 1, remainingS: 20, totalRemainingS: 20 });
+    assert.equal(labPhase('E', 30).phase, 'done');
+    assert.equal(labPhase('D', 30).phase, 'rest', 'the study conditions keep their 60 min');
+    assert.match(labTimerText('E', -1).detail, /Prueba: 30 s de lectura/);
+    assert.match(labTimerText('E', 30).detail, /\+5, \+15 y \+30 s/);
   });
 });

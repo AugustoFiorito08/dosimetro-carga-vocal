@@ -664,7 +664,10 @@ export function createTeacherApp(deps) {
     if (!slot) return;
     const morning = slot.id === 'NEXT';
     setText($('t-morning-title'), morning ? '¿Cómo está tu voz hoy?' : '¿Cómo está tu voz ahora?');
-    setText(q('[data-morning-lead]'), morning
+    const simulated = morning && ui.recovery.workday?.protocol?.condition === 'E';
+    setText(q('[data-morning-lead]'), simulated
+      ? 'Prueba de funcionamiento (condición E): esta es la mañana siguiente simulada, a los +60 s de terminar.'
+      : morning
       ? 'Es la mañana siguiente a tu última jornada medida. Es una sola pregunta, y conviene responderla antes de hablar mucho.'
       : `Seguimiento de tu sesión de laboratorio: la fatiga a los ${slot.label} de terminar. Se puede responder hasta las ${slot.closesAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}.`);
   }

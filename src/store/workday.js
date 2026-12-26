@@ -37,7 +37,7 @@ export const OWN_VOICE_REF_FIELDS = Object.freeze(['method', 'textId', 'p10Dbfs'
 export const OWN_VOICE_BASELINE_FIELDS = Object.freeze(['createdAt', 'levelDbfs', 'cvPct', 'spreadDb']);
 /** Optional `protocol` (odd/tasks/modo-laboratorio.md): a laboratory session and its condition. */
 export const PROTOCOL_FIELDS = Object.freeze(['mode', 'condition']);
-export const LAB_CONDITION_IDS = Object.freeze(['A', 'B', 'C', 'D']);
+export const LAB_CONDITION_IDS = Object.freeze(['A', 'B', 'C', 'D', 'E']); // E: functional test, never analysed
 /** Optional `capture`: browser processing of the microphone track, true / false or null when unknown. */
 export const CAPTURE_FIELDS = Object.freeze(['autoGainControl', 'noiseSuppression', 'echoCancellation']);
 

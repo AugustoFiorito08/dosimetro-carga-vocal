@@ -89,7 +89,7 @@ describe('laboratory protocol on the workday (odd/tasks/modo-laboratorio.md, S1)
   it('rejects an unknown mode, condition or field', () => {
     const base = buildWorkday({ meta, load, series, startedAt, algorithmVersion: '0.4.0', source: 'live' });
     assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'field', condition: 'A' } }), /protocol.mode/);
-    assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'lab', condition: 'E' } }), /protocol.condition/);
+    assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'lab', condition: 'Z' } }), /protocol.condition/);
     assert.throws(() => validateWorkday({ ...base, protocol: { mode: 'lab', condition: 'A', note: 'x' } }), /unknown field protocol.note/);
   });
 });

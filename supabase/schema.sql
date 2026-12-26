@@ -115,13 +115,14 @@ alter table public.workdays alter column school_id drop not null;
 -- added after the first release, so existing projects get it here.
 alter table public.workdays add column if not exists own_voice_baseline jsonb
   check (own_voice_baseline is null or jsonb_typeof(own_voice_baseline) = 'object');
--- Laboratory reading study (odd/tasks/modo-laboratorio.md): the session's condition, A-D.
+-- Laboratory reading study (odd/tasks/modo-laboratorio.md): the session's condition, A-D, or E, the
+-- functional test of the app (30 s of reading, never analysed).
 -- Both keys are required: a missing key would make the comparisons null, and a null CHECK passes.
 alter table public.workdays add column if not exists protocol jsonb;
 alter table public.workdays drop constraint if exists workdays_protocol_check;
 alter table public.workdays add constraint workdays_protocol_check
   check (protocol is null or (jsonb_typeof(protocol) = 'object' and protocol ?& array['mode', 'condition']
-    and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D')
+    and protocol ->> 'mode' = 'lab' and protocol ->> 'condition' in ('A', 'B', 'C', 'D', 'E')
     and (protocol - 'mode' - 'condition') = '{}'::jsonb));
 -- Job activity of the person measured (odd/tasks/pantallas-voz-laboral.md, S3): a closed list, or
 -- «otra». Each workday also carries its CIUO-88 code, 4 digits only, never the title

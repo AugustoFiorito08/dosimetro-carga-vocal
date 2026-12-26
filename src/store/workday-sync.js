@@ -179,7 +179,7 @@ export const WORKDAY_SYNC_JSON_SCHEMA = Object.freeze({
       type: 'object',
       additionalProperties: false,
       required: ['mode', 'condition'],
-      properties: { mode: { enum: ['lab'] }, condition: { enum: ['A', 'B', 'C', 'D'] } },
+      properties: { mode: { enum: ['lab'] }, condition: { enum: ['A', 'B', 'C', 'D', 'E'] } },
     },
     ownVoiceBaseline: {
       type: 'object',

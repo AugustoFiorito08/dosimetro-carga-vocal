@@ -25,7 +25,7 @@ const lab = (condition = 'B') => workday({ protocol: { mode: 'lab', condition } 
 describe('laboratory condition in sync, upload and read-back', () => {
   it('travels in the sync record, which the schema describes', () => {
     assert.deepEqual(toSyncRecord(lab()).protocol, { mode: 'lab', condition: 'B' });
-    assert.deepEqual(WORKDAY_SYNC_JSON_SCHEMA.properties.protocol.properties.condition.enum, ['A', 'B', 'C', 'D']);
+    assert.deepEqual(WORKDAY_SYNC_JSON_SCHEMA.properties.protocol.properties.condition.enum, ['A', 'B', 'C', 'D', 'E']);
   });
 
   it('is uploaded with the workday, and only for laboratory sessions', () => {
