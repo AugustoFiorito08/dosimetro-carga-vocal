@@ -274,16 +274,67 @@
           <button type="button" class="t-btn t-cta" data-action="plan">Guardar y continuar</button>
         </section>
 
+        <svg class="t-mic-defs" aria-hidden="true" focusable="false">
+          <defs>
+            <marker id="t-mic-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+            <symbol id="t-mic-front" viewBox="90 52 180 290">
+              <path d="M104 175 C100 100 140 72 180 72 C220 72 260 100 256 175 C248 130 220 110 180 110 C140 110 112 130 104 175 Z" fill="#5A4636"/>
+              <ellipse cx="180" cy="190" rx="72" ry="92" fill="#F2C9A8" stroke="#8A6A55"/>
+              <path d="M110 150 C112 118 140 104 180 104 C220 104 248 118 250 150 C236 128 212 118 180 118 C148 118 124 128 110 150 Z" fill="#5A4636"/>
+              <ellipse cx="106" cy="192" rx="8" ry="16" fill="#EBB894" stroke="#8A6A55"/>
+              <ellipse cx="254" cy="192" rx="8" ry="16" fill="#EBB894" stroke="#8A6A55"/>
+              <ellipse cx="155" cy="178" rx="6" ry="4" fill="#3A2C22"/>
+              <ellipse cx="205" cy="178" rx="6" ry="4" fill="#3A2C22"/>
+              <path d="M180 188 L174 214 L184 214" fill="none" stroke="#8A6A55" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M163 236 Q180 244 197 236" fill="none" stroke="#B5524A" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M112 168 C100 106 132 64 180 64 C228 64 260 106 248 168" fill="none" stroke="#444441" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="114" cy="172" r="4" fill="#444441"/>
+              <path d="M115 176 Q114 232 132 239" fill="none" stroke="#444441" stroke-width="2.5" stroke-linecap="round"/>
+              <ellipse cx="138" cy="240" rx="7" ry="5" fill="#2C2C2A"/>
+              <line x1="138" y1="249" x2="138" y2="300" stroke="#888780" stroke-dasharray="3 3"/>
+              <line x1="163" y1="240" x2="163" y2="300" stroke="#888780" stroke-dasharray="3 3"/>
+              <line x1="140" y1="300" x2="161" y2="300" stroke="#D85A30" stroke-width="1.5" marker-start="url(#t-mic-arrow)" marker-end="url(#t-mic-arrow)"/>
+              <text x="150" y="326" text-anchor="middle" font-size="16" fill="currentColor">2–3 cm</text>
+            </symbol>
+            <symbol id="t-mic-profile" viewBox="385 72 250 270">
+              <path d="M470 92 C520 88 552 118 552 155 L572 194 L556 200 L560 220 L553 230 L558 240 L546 264 C534 280 506 284 486 280 L488 320 L440 320 L442 268 C400 250 392 220 392 185 C392 130 425 94 470 92 Z" fill="#F2C9A8" stroke="#8A6A55"/>
+              <path d="M470 92 C520 88 548 112 552 145 C530 126 500 120 470 124 C440 128 420 150 408 186 C392 170 394 130 420 108 C434 98 450 93 470 92 Z" fill="#5A4636"/>
+              <ellipse cx="462" cy="192" rx="10" ry="17" fill="#EBB894" stroke="#8A6A55"/>
+              <ellipse cx="528" cy="172" rx="3" ry="4" fill="#3A2C22"/>
+              <path d="M556 224 L548 226" stroke="#B5524A" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M476 168 C466 122 474 92 492 84" fill="none" stroke="#444441" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="478" cy="172" r="4" fill="#444441"/>
+              <path d="M480 176 Q498 230 527 232" fill="none" stroke="#444441" stroke-width="2.5" stroke-linecap="round"/>
+              <ellipse cx="533" cy="232" rx="7" ry="5" fill="#2C2C2A"/>
+              <line x1="566" y1="226" x2="626" y2="226" stroke="#888780" stroke-dasharray="4 4" marker-end="url(#t-mic-arrow)"/>
+              <text x="596" y="212" text-anchor="middle" font-size="14" fill="currentColor">aire</text>
+            </symbol>
+          </defs>
+        </svg>
         <section class="t-screen t-panel" data-screen="microphone" aria-labelledby="t-mic-title">
           <div class="t-row" data-row>
             <span class="t-row-mark" data-row-mark aria-hidden="true"></span>
             <div class="t-row-text"><p class="t-row-title">Micrófono</p><p class="t-row-sub" data-row-sub></p></div>
-            <p class="t-row-detail">Ubicalo cerca de la boca y mantenelo siempre a la misma distancia.</p>
+            <p class="t-row-detail">Ubicalo al costado de la boca y mantenelo siempre a la misma distancia.</p>
+            <figure class="t-mic-figure t-row-detail">
+              <div class="t-mic-pair">
+                <svg viewBox="0 0 180 290" role="img" aria-label="De frente: la cápsula, al costado de la boca, a 2–3 cm de la comisura"><use href="#t-mic-front" width="180" height="290"/></svg>
+                <svg viewBox="0 0 250 270" role="img" aria-label="De perfil: la cápsula, al costado, sin pasar la línea de los labios"><use href="#t-mic-profile" width="250" height="270"/></svg>
+              </div>
+              <figcaption>De frente y de perfil: al costado de la boca, a <span class="t-nowrap">2–3 cm</span>, no delante.</figcaption>
+            </figure>
           </div>
           <div class="t-head">
             <h2 id="t-mic-title">Micrófono</h2>
             <p class="t-purpose" data-purpose></p>
           </div>
+          <figure class="t-mic-figure">
+            <div class="t-mic-pair">
+              <svg viewBox="0 0 180 290" role="img" aria-label="De frente: la cápsula, al costado de la boca, a 2–3 cm de la comisura"><use href="#t-mic-front" width="180" height="290"/></svg>
+              <svg viewBox="0 0 250 270" role="img" aria-label="De perfil: la cápsula, al costado, sin pasar la línea de los labios"><use href="#t-mic-profile" width="250" height="270"/></svg>
+            </div>
+            <figcaption>De frente y de perfil: al costado de la boca, a <span class="t-nowrap">2–3 cm</span>, no delante.</figcaption>
+          </figure>
           <ol class="t-check">
             <li>Colocá el micrófono de diadema a 2–3 cm de la boca, hacia un costado.</li>
             <li>Conectalo al celular.</li>

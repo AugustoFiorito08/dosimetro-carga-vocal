@@ -979,6 +979,13 @@ body[data-view='teacher'] > .layout { display: none; }
 .t-row-sub:empty { display: none; }
 /* Longer help, only on a computer, where the steps are side-by-side cards (design pc-1). */
 .t-row-detail { display: none; }
+/* How to wear the headset microphone: front and profile, drawn once and shown twice (row and full card). */
+.t-mic-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.t-mic-figure { margin: 0; color: var(--t-ink-soft); }
+.t-mic-pair { display: flex; gap: var(--t-space-3); justify-content: center; }
+.t-mic-pair svg { flex: 1 1 0; min-width: 0; max-width: 150px; height: auto; }
+.t-nowrap { white-space: nowrap; }
+.t-mic-figure figcaption { margin-top: var(--t-space-2); font-size: 14px; line-height: 1.4; text-align: center; }
 .t-row-action, .t-text-btn {
   flex: none; min-height: 44px; padding: 0 var(--t-space-2); border: 0; border-radius: var(--radio-m); background: none;
   color: var(--accion-primaria); font: inherit; font-size: 16px; font-weight: 500; cursor: pointer;
