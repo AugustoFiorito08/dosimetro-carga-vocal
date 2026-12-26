@@ -171,6 +171,29 @@ export function createVoiceAssessmentPanel({ $, say, getSession, getMicrophone, 
     samplesDone(timepoint) {
       return Boolean(state[timepoint].VOWEL && state[timepoint].SPEECH);
     },
+    /**
+     * Starts the day's assessment over (takes, Borg and VAS of PRE and POST), once a workday saved it:
+     * a second workday the same day asks its own PRE and POST (odd/tasks/fatiga-pre-post.md).
+     */
+    startOver() {
+      state = createAssessment(today());
+      persist();
+      for (const tp of TIMEPOINTS) {
+        for (const item of VAS_ITEMS) {
+          const input = $(VAS_INPUT(tp, item));
+          input.value = '';
+          input.dispatchEvent(new Event('change'));
+        }
+        const borg = $(`va-${tp.toLowerCase()}-borg`);
+        borg.value = '';
+        borg.dispatchEvent(new Event('change'));
+      }
+      renderTable();
+    },
+    /** Whether the sustained /a/ of a timepoint was accepted (minimal PRE/POST, odd/tasks/fatiga-pre-post.md). */
+    vowelDone(timepoint) {
+      return Boolean(state[timepoint].VOWEL);
+    },
     /** The assessment for the workday record, or null when nothing was done. */
     forWorkday() {
       const a = workdayAssessment(state);
