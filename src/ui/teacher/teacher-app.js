@@ -12,10 +12,10 @@ import { LINKED_PATTERN } from '../cuil-link.js';
 import { createWaveBuffer, waveHeights } from './waveform.js';
 import { createCurveBuffer } from './session-curve.js';
 import { createLoadChart } from '../load-chart.js';
-import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
+import { STAGE_LABELS, codesSummary, comparisonText, flowStage, followUpText, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
-import { addRecoveryPoint, openMorning } from '../../store/recovery.js';
+import { addRecoveryPoint, labFollowUp, openRecovery } from '../../store/recovery.js';
 
 const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
@@ -495,27 +495,32 @@ export function createTeacherApp(deps) {
       }, 'Jornada guardada.');
     },
     'new-day': () => globalThis.location.reload(),
-    // Next-morning fatigue (odd/tasks/fatiga-pre-post.md, S3): recorded on the workday it belongs to.
-    'morning-save': () => {
-      const range = q('[data-morning-value]');
-      if (range.dataset.empty !== 'false') return toast('Marcá tu fatiga vocal en la línea.', 'error');
-      const value = Number(range.value);
-      return run(async () => {
-        try {
-          await deps.repository.save(addRecoveryPoint(ui.morning, { slot: 'NEXT', value, at: new Date() }));
-        } catch (error) {
-          toast(`No se pudo registrar la fatiga de esta mañana: ${/not open|already/.test(error.message) ? 'ese momento ya pasó o ya tiene un registro.' : error.message}`, 'error');
-          return false;
-        }
-        ui.morning = null;
-        return true;
-      },`Listo: registramos tu fatiga de esta mañana (${value}/100).`);
+    // A recovery point asked when the app opens: the next morning (odd/tasks/fatiga-pre-post.md, S3) or a
+    // laboratory follow-up still open (odd/tasks/seguimiento-laboratorio.md, S3), on the workday it belongs to.
+    'morning-save': () => saveRecovery(q('[data-morning-value]'), ui.recovery?.workday, ui.recovery?.slot, () => {
+      ui.recovery = null;
+      checkMorning(true); // a laboratory follow-up may have the next one open
+    }),
+    // «Seguimiento» card of the Resumen after a laboratory session (odd/tasks/seguimiento-laboratorio.md, S1).
+    'followup-save': () => {
+      const open = ui.lastSaved && labFollowUp(ui.lastSaved, new Date())?.open;
+      if (!open) return toast('Esa pregunta ya cerró: esperá la próxima.', 'error');
+      return saveRecovery(q('[data-followup-value]'), ui.lastSaved, open, async (saved) => {
+        ui.lastSaved = saved;
+        ui.recovery = null; // an opening question read before this answer is stale
+        ui.history = await deps.repository.list().catch(() => ui.history);
+      });
     },
     'morning-later': () => { ui.morningLater = true; },
     // Resumen of the design: «Nueva sesión» measures again with the same profile and reading (the
     // session asks first, since this one is not saved); «Exportar CSV» downloads its frames.
     // With PRE and POST, a new workday starts from the beginning (Preparación, then PRE).
-    'new-session': () => (PRE_POST ? globalThis.location.reload() : handlers.start()),
+    'new-session': () => {
+      const pending = ui.lastSaved && labFollowUp(ui.lastSaved, new Date());
+      // eslint-disable-next-line no-alert
+      if (pending && !pending.complete && !globalThis.confirm('Todavía faltan preguntas del seguimiento. Si empezás otra sesión, aparecen cuando vuelvas a abrir la app, mientras sigan abiertas. ¿Seguir?')) return undefined;
+      return PRE_POST ? globalThis.location.reload() : handlers.start();
+    },
     'export-csv': () => actions.exportCsv(),
     // «Ver» of a Resumen row: opens or closes its detail in place.
     'sum-detail': (button) => {
@@ -605,31 +610,84 @@ export function createTeacherApp(deps) {
   /** Below this estimated own-voice acceptance the enrolment is worth repeating (provisional). */
   const lowProfile = (session) => Number.isFinite(session?.profileQuality) && session.profileQuality < 0.6;
 
+  /** Records a recovery point from a VAS range (0-100) that must have been moved first. */
+  function saveRecovery(range, workday, slot, onSaved) {
+    if (!workday || !slot) return toast('Esa pregunta ya no está abierta.', 'error');
+    if (range.dataset.empty !== 'false') return toast('Marcá tu fatiga vocal en la línea.', 'error');
+    const value = Number(range.value);
+    const when = slot.id === 'NEXT' ? 'de esta mañana' : `a los ${slot.label} de terminar`;
+    return run(async () => {
+      let saved;
+      try {
+        saved = addRecoveryPoint(workday, { slot: slot.id, value, at: new Date() });
+        await deps.repository.save(saved);
+      } catch (error) {
+        toast(`No se pudo registrar la fatiga ${when}: ${/not open|already/.test(error.message) ? 'ese momento ya pasó o ya tiene un registro.' : error.message}`, 'error');
+        return false;
+      }
+      range.dataset.empty = 'true';
+      await onSaved(saved);
+      return true;
+    }, `Listo: registramos tu fatiga ${when} (${value}/100).`);
+  }
+
   /**
-   * Looks for the next-morning fatigue due (S3) when the app opens, comes back to the front or
-   * the signed-in person changes; the screen shows it first until it is recorded or put off.
+   * Looks for a recovery point due (the next morning or a laboratory follow-up) when the app opens,
+   * comes back to the front or the signed-in person changes; the screen shows it first until it is
+   * recorded or put off.
    */
   function checkMorning(force = false) {
     if (!FATIGUE_SCREENS || ui.morningLoading) return;
     const who = $('jr-participant').value.trim();
     if (!force && who === ui.morningFor) return;
     ui.morningFor = who;
-    if (!who) { ui.morning = null; return; }
+    if (!who) { ui.recovery = null; return; }
     ui.morningLoading = true;
     deps.repository.list().catch(() => [])
-      .then((list) => { ui.morning = openMorning(list, who, new Date()); })
+      .then((list) => { ui.recovery = openRecovery(list, who, new Date()); })
       .finally(() => { ui.morningLoading = false; render(true); });
+  }
+
+  /** The question asked on opening: the next morning, or a laboratory follow-up with its time. */
+  function renderMorning() {
+    const slot = ui.recovery?.slot;
+    if (!slot) return;
+    const morning = slot.id === 'NEXT';
+    setText($('t-morning-title'), morning ? '¿Cómo está tu voz hoy?' : '¿Cómo está tu voz ahora?');
+    setText(q('[data-morning-lead]'), morning
+      ? 'Es la mañana siguiente a tu última jornada medida. Es una sola pregunta, y conviene responderla antes de hablar mucho.'
+      : `Seguimiento de tu sesión de laboratorio: la fatiga a los ${slot.label} de terminar. Se puede responder hasta las ${slot.closesAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}.`);
+  }
+
+  /** «Seguimiento» card of the Resumen: the open question, or the countdown to the next one. */
+  function renderFollowUp() {
+    const card = q('[data-followup]');
+    const now = new Date();
+    const f = ui.lastSaved ? labFollowUp(ui.lastSaved, now) : null;
+    card.hidden = !f;
+    if (!f) return;
+    const form = q('[data-followup-form]');
+    const range = q('[data-followup-value]');
+    if (ui.followupSlot !== f.open?.id) { // a new question: a fresh, unmarked line
+      ui.followupSlot = f.open?.id ?? null;
+      range.dataset.empty = 'true';
+      range.value = '0';
+      setText(q('[data-followup-output]'), 'sin marcar');
+    }
+    form.hidden = !f.open;
+    setText(q('[data-followup-text]'), followUpText(f, now));
   }
   globalThis.document?.addEventListener('visibilitychange', () => {
     if (globalThis.document.visibilityState !== 'visible') return;
     ui.morningLater = false; // «Más tarde» lasts for that opening
     checkMorning(true);
   });
-  for (const node of root.querySelectorAll('[data-morning-value]')) {
+  // A VAS line counts once moved: until then it reads «sin marcar».
+  for (const node of root.querySelectorAll('[data-recovery-range]')) {
     node.dataset.empty = 'true';
     node.addEventListener('input', () => {
       node.dataset.empty = 'false';
-      setText(q('[data-morning-output]'), node.value);
+      setText(q(`[data-${node.dataset.recoveryRange}-output]`), node.value);
     });
   }
 
@@ -647,7 +705,7 @@ export function createTeacherApp(deps) {
       referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
       calibrated: Boolean(session?.acousticCalibration),
       preDone: ui.preConfirmed && effortOk('pre') && fatigueSet('pre') && testsDone('PRE'),
-      morningDue: Boolean(ui.morning) && !ui.morningLater,
+      morningDue: Boolean(ui.recovery) && !ui.morningLater,
       mode: session?.mode ?? null,
       recordCount: session?.recordCount ?? 0,
       saved: deps.isSaved(),
@@ -1112,7 +1170,10 @@ export function createTeacherApp(deps) {
     if (screen === 'ready') renderReady(session);
     if (screen === 'live' && session) renderLive(session);
     if (screen === 'summary' && session) renderSessionSummary(session);
+    if (screen === 'summary') renderFollowUp();
+    if (screen === 'morning') renderMorning();
     if (screen === 'pre' || screen === 'post') renderRemaining(screen);
+    if (screen === 'post') q('[data-lab-post-hint]').hidden = !$('lab-mode').checked;
     for (const node of root.querySelectorAll('[data-mirror-text]')) setText(node, $(node.dataset.mirrorText).textContent);
   }
 

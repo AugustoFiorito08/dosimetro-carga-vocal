@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, openMorning, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
+import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, labFollowUp, openMorning, openRecovery, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
 import { recoveryIndices } from '../src/stats/recovery.js';
 import { validateWorkday } from '../src/store/workday.js';
 import { WORKDAY_SYNC_JSON_SCHEMA, toSyncRecord } from '../src/store/workday-sync.js';
@@ -224,5 +224,55 @@ describe('the next-morning fatigue due on opening (odd/tasks/fatiga-pre-post.md,
   it('the most recent of several', () => {
     const old = workday({ id: 'S-old', startedAt: new Date(Date.parse(STARTED) - 3600000).toISOString() });
     assert.equal(openMorning([old, workday()], 'P-0421', morning(30))?.id, 'S-20261112-080000-P-0421');
+  });
+});
+
+describe('laboratory follow-ups after a saved session (odd/tasks/seguimiento-laboratorio.md)', () => {
+  const lab = (extra = {}) => workday({ protocol: { mode: 'lab', condition: 'A' }, ...extra });
+
+  it('S1: counts down to +5, then asks it inside its window', () => {
+    const f = labFollowUp(lab(), after(-1));
+    assert.equal(f.open, null);
+    assert.equal(f.upcoming.id, 'L5');
+    assert.equal(f.upcoming.opensAt.getTime(), after(0).getTime());
+    const g = labFollowUp(lab(), after(3));
+    assert.equal(g.open.id, 'L5');
+    assert.equal(g.open.closesAt.getTime(), after(10).getTime());
+    assert.equal(g.upcoming.id, 'L15');
+    assert.equal(g.complete, false);
+  });
+
+  it('S1: after +5 is recorded, the next is +15 from minute 10', () => {
+    const w = addRecoveryPoint(lab(), { slot: 'L5', value: 40, at: after(4) });
+    const f = labFollowUp(w, after(6));
+    assert.equal(f.open, null);
+    assert.equal(f.upcoming.id, 'L15');
+    assert.equal(labFollowUp(w, after(12)).open.id, 'L15');
+  });
+
+  it('S2: a closed window is missed; all answered or missed is complete', () => {
+    const f = labFollowUp(lab(), after(12));
+    assert.deepEqual(f.missed.map((s) => s.label), ['+5 min']);
+    assert.equal(f.open.id, 'L15');
+    let w = addRecoveryPoint(lab(), { slot: 'L15', value: 30, at: after(14) });
+    w = addRecoveryPoint(w, { slot: 'R30', value: 20, at: after(30) });
+    const done = labFollowUp(w, after(31));
+    assert.equal(done.complete, true);
+    assert.equal(done.open, null);
+    assert.equal(done.upcoming, null);
+  });
+
+  it('S2: a field workday has no follow-up', () => {
+    assert.equal(labFollowUp(workday(), after(3)), null);
+  });
+
+  it('S3: on opening, the open recovery point of that person, the one that closes first', () => {
+    const r = openRecovery([lab()], 'P-0421', after(12));
+    assert.equal(r.slot.id, 'L15');
+    assert.equal(r.workday.id, lab().id);
+    assert.equal(openRecovery([workday()], 'P-0421', morning(30)).slot.id, 'NEXT');
+    assert.equal(openRecovery([workday()], 'P-0421', after(60)), null);
+    assert.equal(openRecovery([lab()], 'P-9999', after(3)), null);
+    assert.equal(openRecovery([lab({ checkpoint: { status: 'in_progress' } })], 'P-0421', after(3)), null);
   });
 });

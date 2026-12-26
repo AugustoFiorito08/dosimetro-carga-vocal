@@ -195,6 +195,22 @@ function clockText(seconds) {
 }
 
 /**
+ * Text of the «Seguimiento» card of the Resumen (odd/tasks/seguimiento-laboratorio.md, S1-S2): the open
+ * question with the time left, the countdown to the next one, or the follow-up complete; plus the missed.
+ * @param {ReturnType<typeof import('../../store/recovery.js').labFollowUp>} f
+ */
+export function followUpText(f, now = new Date()) {
+  const missed = f.missed.length ? ` Se pasó: ${f.missed.map((s) => s.label).join(', ')}.` : '';
+  const left = (at) => clockText((at - now) / 1000);
+  const text = f.open
+    ? `Ahora: ¿cuánta fatiga sentís en tu voz a los ${f.open.label} de terminar? Cierra en ${left(f.open.closesAt)}.`
+    : f.upcoming
+      ? `Próxima pregunta: a los ${f.upcoming.label} de terminar, en ${left(f.upcoming.opensAt)}. Dejá la app abierta: la pregunta aparece sola.`
+      : 'Seguimiento completo. Mañana, entre las 05:00 y las 12:00, la app te pregunta cómo amaneció tu voz.';
+  return text + missed;
+}
+
+/**
  * Text of the live screen: the live card (category, clock, F0, level, SNR, score), the recent load H
  * with its provisional zone, the use of the voice and the dose of each model.
  * @param {object} load the session's load (metrics, doses, h, params.beta, units)

@@ -464,13 +464,13 @@
           <div class="t-head">
             <h2 id="t-morning-title">¿Cómo está tu voz hoy?</h2>
           </div>
-          <p class="t-lead">Es la mañana siguiente a tu última jornada medida. Es una sola pregunta, y conviene responderla antes de hablar mucho.</p>
+          <p class="t-lead" data-morning-lead>Es la mañana siguiente a tu última jornada medida. Es una sola pregunta, y conviene responderla antes de hablar mucho.</p>
           <div class="t-scale">
             <h3>Fatiga vocal</h3>
             <p class="t-consigna">En esta línea, el extremo izquierdo significa que tu voz no tiene ninguna fatiga y está fresca, como al empezar el día; el extremo derecho representa la mayor fatiga vocal que hayas sentido alguna vez, como después de hablar o gritar durante horas sin parar.</p>
             <p class="t-consigna">Marcá en la línea cuánta fatiga sentís en tu voz ahora.</p>
             <label class="t-vas"><span class="t-vas-head"><span>Fatiga vocal</span><output data-morning-output>sin marcar</output></span>
-              <input type="range" min="0" max="100" step="1" value="0" aria-label="Fatiga vocal" data-morning-value />
+              <input type="range" min="0" max="100" step="1" value="0" aria-label="Fatiga vocal" data-morning-value data-recovery-range="morning" />
               <span class="t-vas-scale"><span>Sin fatiga vocal</span><span>Máxima fatiga vocal imaginable</span></span></label>
           </div>
           <button type="button" class="t-btn t-cta" data-action="morning-save">Registrar</button>
@@ -586,6 +586,7 @@
             <p class="t-remaining" id="t-post-remaining" role="status" aria-live="polite"></p>
           </div>
           <p class="t-lead" data-minimal-text="Igual que al empezar: la vocal /a/ sostenida y la pregunta sobre cómo sentís tu voz.">Igual que al empezar: primero las pruebas de voz y después las cuatro preguntas.</p>
+          <p class="t-hint" data-lab-post-hint hidden>Laboratorio: completá esto enseguida y guardá. A los +5 min de terminar la app te vuelve a preguntar, y esa pregunta cierra a los 10 min.</p>
           <div class="t-voice-tests">
             <h3>Pruebas de voz</h3>
             <p class="t-hint">Igual que al empezar: mismo celular, misma distancia y misma postura.</p>
@@ -622,6 +623,17 @@
 
         <section class="t-screen" data-screen="summary" aria-labelledby="t-summary-title">
           <h2 id="t-summary-title" class="visually-hidden">Resumen de la sesión</h2>
+          <!-- Laboratory follow-ups (odd/tasks/seguimiento-laboratorio.md, S1-S2): only after a saved laboratory session. -->
+          <article class="t-live-card t-followup" data-followup aria-labelledby="t-followup-title" hidden>
+            <div class="t-card-head"><h3 id="t-followup-title">Seguimiento de la fatiga</h3></div>
+            <p class="t-lead" data-followup-text role="status" aria-live="polite"></p>
+            <div data-followup-form hidden>
+              <label class="t-vas"><span class="t-vas-head"><span>Fatiga vocal</span><output data-followup-output>sin marcar</output></span>
+                <input type="range" min="0" max="100" step="1" value="0" aria-label="Fatiga vocal" data-followup-value data-recovery-range="followup" />
+                <span class="t-vas-scale"><span>Sin fatiga vocal</span><span>Máxima fatiga vocal imaginable</span></span></label>
+              <button type="button" class="t-btn t-cta" data-action="followup-save">Registrar</button>
+            </div>
+          </article>
           <div class="t-sum">
             <article class="t-live-card t-sum-result" aria-labelledby="t-result-title">
               <div class="t-card-head"><h3 id="t-result-title">Resultado de la sesión</h3><p class="t-zone-tag" data-sum="zone">—</p></div>
