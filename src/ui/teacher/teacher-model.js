@@ -19,15 +19,22 @@ const TASK_SCREEN = { [MODES.CALIBRATING]: 'ambient', [MODES.ENROLLING]: 'enrol'
  * @param {{ codesOk: boolean, planOk: boolean, connected: boolean, ambientDone: boolean, enrolled: boolean,
  *   referenceDone: boolean, calibrated: boolean, preDone: boolean, mode: string | null,
  *   recordCount: number, saved: boolean, prepConfirmed?: boolean, profileChecked?: boolean, enrolConfirmed?: boolean }} s
- * @param {{ studyScreens?: boolean }} [options] `studyScreens: false` skips the study screens (plan, PRE
- *   and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and the voice reference
- *   stay: measuring needs the reference, and the reference belongs to a participant.
- * @returns {'codes' | 'plan' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
+ * @param {{ studyScreens?: boolean, fatigueScreens?: boolean }} [options] `studyScreens: false` skips the
+ *   study screens (plan, PRE and POST) without removing them (odd/tasks/diseno-claro.md, S11). The codes and
+ *   the voice reference stay: measuring needs the reference, and the reference belongs to a participant.
+ *   `fatigueScreens: true` keeps the minimal PRE, POST and next-morning screens the functional case needs
+ *   (odd/tasks/fatiga-pre-post.md, S1-S3) even with the study screens hidden.
+ * @returns {'morning' | 'codes' | 'plan' | 'microphone' | 'ambient' | 'enrol' | 'reference' | 'pre' | 'ready' | 'live' | 'post' | 'summary'}
  */
-export function nextTeacherStep(s, { studyScreens = true } = {}) {
+export function nextTeacherStep(s, { studyScreens = true, fatigueScreens = false } = {}) {
+  const prePost = studyScreens || fatigueScreens;
   if (s.mode === MODES.MEASURING || s.mode === MODES.PAUSED) return 'live';
+  // A voice take after the measurement is the POST one: it keeps the POST screen (S5).
+  if (s.mode === MODES.RECORDING && s.recordCount > 0) return 'post';
   if (TASK_SCREEN[s.mode]) return TASK_SCREEN[s.mode];
-  if (s.recordCount > 0) return s.saved || !studyScreens ? 'summary' : 'post';
+  if (s.recordCount > 0) return s.saved || !prePost ? 'summary' : 'post';
+  // The next-morning fatigue of the last workday, first: at the start, before «Tus datos» is confirmed.
+  if (prePost && s.morningDue && !s.codesOk) return 'morning';
   if (!s.codesOk) return 'codes';
   if (studyScreens && !s.planOk) return 'plan'; // today's work plan (odd/tasks/pantallas-voz-laboral.md, S4); not in the laboratory
   if (!s.connected) return 'microphone';
@@ -37,13 +44,13 @@ export function nextTeacherStep(s, { studyScreens = true } = {}) {
   if (s.profileChecked === false) return 'check'; // «Probá tu perfil» (design)
   // Enrolamiento ends with «Empezar a medir» (design): the reading stays, done, until it is tapped.
   if ((!s.referenceDone && !s.calibrated) || s.enrolConfirmed === false) return 'reference';
-  if (studyScreens && !s.preDone) return 'pre';
+  if (prePost && !s.preDone) return 'pre';
   return 'ready';
 }
 
 /** The four stages of the design (odd/tasks/diseno-claro.md, S3) and the screens each one groups. */
 const STAGES = [
-  { label: 'Preparación', screens: ['codes', 'plan', 'microphone', 'ambient'] },
+  { label: 'Preparación', screens: ['morning', 'codes', 'plan', 'microphone', 'ambient'] },
   { label: 'Enrolamiento', screens: ['enrol', 'check', 'reference'] },
   { label: 'Medición', screens: ['pre', 'ready', 'live'] },
   { label: 'Resumen', screens: ['post', 'summary'] },
@@ -67,7 +74,7 @@ export function flowStage(step) {
 export function stageCards(step, { studyScreens, doneScreens = [] }) {
   const stage = STAGES.slice(0, 2).find((s) => s.screens.includes(step));
   if (!stage) return null;
-  const screens = stage.screens.filter((name) => studyScreens || name !== 'plan');
+  const screens = stage.screens.filter((name) => name !== 'morning' && (studyScreens || name !== 'plan'));
   const active = screens.indexOf(step);
   if (active < 0) return null;
   return screens.map((screen, i) => ({

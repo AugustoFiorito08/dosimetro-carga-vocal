@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
+import { RECOVERY_SLOTS, addRecoveryPoint, carryMorningFatigue, openMorning, preserveRecovery, recoveryEnd, recoverySchedule } from '../src/store/recovery.js';
 import { recoveryIndices } from '../src/stats/recovery.js';
 import { validateWorkday } from '../src/store/workday.js';
 import { WORKDAY_SYNC_JSON_SCHEMA, toSyncRecord } from '../src/store/workday-sync.js';
@@ -202,5 +202,27 @@ describe('recovery through storage, sync and the boards', () => {
     const cols = head.split(',');
     for (const c of ['recovery_points', 'recovery_t50_min', 'recovery_t90_min', 'recovery_auc_f']) assert.ok(cols.includes(c), c);
     assert.equal(row.split(',')[cols.indexOf('recovery_points')], '1');
+  });
+});
+
+describe('the next-morning fatigue due on opening (odd/tasks/fatiga-pre-post.md, S3)', () => {
+  it('finds the saved workday of that person whose next morning is open', () => {
+    const w = workday();
+    assert.equal(openMorning([w], 'P-0421', morning(30))?.id, w.id);
+  });
+
+  it('none before the window, after it, once recorded, for another person or for a workday in progress', () => {
+    const w = workday();
+    assert.equal(openMorning([w], 'P-0421', after(60)), null);
+    assert.equal(openMorning([w], 'P-0421', morning(8 * 60)), null);
+    assert.equal(openMorning([addRecoveryPoint(w, { slot: 'NEXT', value: 30, at: morning(10) })], 'P-0421', morning(30)), null);
+    assert.equal(openMorning([w], 'P-9999', morning(30)), null);
+    assert.equal(openMorning([workday({ checkpoint: { status: 'in_progress' } })], 'P-0421', morning(30)), null);
+    assert.equal(openMorning([w], '', morning(30)), null);
+  });
+
+  it('the most recent of several', () => {
+    const old = workday({ id: 'S-old', startedAt: new Date(Date.parse(STARTED) - 3600000).toISOString() });
+    assert.equal(openMorning([old, workday()], 'P-0421', morning(30))?.id, 'S-20261112-080000-P-0421');
   });
 });

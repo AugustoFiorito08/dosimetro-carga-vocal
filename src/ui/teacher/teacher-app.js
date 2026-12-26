@@ -15,6 +15,7 @@ import { createLoadChart } from '../load-chart.js';
 import { STAGE_LABELS, codesSummary, comparisonText, flowStage, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
+import { addRecoveryPoint, openMorning } from '../../store/recovery.js';
 
 const PREP_STEPS = [
   ['codes', 'Datos'], ['plan', 'Horario'], ['microphone', 'Micrófono'], ['ambient', 'Silencio'],
@@ -47,7 +48,13 @@ const TASK_LABELS = { [MODES.CALIBRATING]: 'Silencio…', [MODES.CHECKING]: 'Hab
  * voice reference that measuring needs is stored per participant.
  */
 const STUDY_SCREENS = false;
-const FLOW_OPTIONS = Object.freeze({ studyScreens: STUDY_SCREENS });
+/**
+ * The minimum the functional case needs, kept with the study screens hidden (odd/tasks/fatiga-pre-post.md):
+ * PRE and POST with only the sustained /a/ and the fatigue VAS, the saved workday, and the next-morning fatigue.
+ */
+const FATIGUE_SCREENS = true;
+const PRE_POST = STUDY_SCREENS || FATIGUE_SCREENS;
+const FLOW_OPTIONS = Object.freeze({ studyScreens: STUDY_SCREENS, fatigueScreens: FATIGUE_SCREENS });
 const RENDER_EVERY_MS = 250;
 const WINDOW_S = 10;
 
@@ -95,6 +102,10 @@ export function createTeacherApp(deps) {
   const screens = Object.fromEntries([...root.querySelectorAll('[data-screen]')].map((s) => [s.dataset.screen, s]));
   const navButtons = [...root.querySelectorAll('[data-tab]')];
   root.querySelector('.t-nav').hidden = !STUDY_SCREENS; // «Mi jornada» lists saved workdays, which need POST
+  // Minimal PRE and POST: only the /a/ and the fatigue VAS (the reading, Borg and the other VAS stay hidden).
+  for (const node of root.querySelectorAll('[data-full-study]')) node.hidden = !STUDY_SCREENS;
+  if (!STUDY_SCREENS) for (const node of root.querySelectorAll('[data-minimal-text]')) node.textContent = node.dataset.minimalText;
+  for (const node of root.querySelectorAll('[data-minimal-only]')) node.hidden = STUDY_SCREENS;
   const toastNode = $('t-toast');
   const ui = {
     view: 'technical', tab: 'flow', codesConfirmed: false, planConfirmed: false, prepConfirmed: false, preConfirmed: false, enrolAccepted: false, busy: false,
@@ -285,10 +296,14 @@ export function createTeacherApp(deps) {
   const familiarized = () => {
     try { return globalThis.localStorage?.getItem(FAMILIARIZED_KEY) === '1'; } catch { return ui.familiarized === true; }
   };
-  familiarization.hidden = familiarized();
+  familiarization.hidden = !STUDY_SCREENS || familiarized();
 
   const fatigueSet = (timepoint) => $(`jr-${timepoint}`).value.trim() !== '';
   const effortSet = (timepoint) => $(`va-${timepoint}-borg`).value !== '';
+  // Minimal PRE/POST: the /a/ alone, and no Borg (odd/tasks/fatiga-pre-post.md, S1-S2).
+  const effortOk = (timepoint) => !STUDY_SCREENS || effortSet(timepoint);
+  const testsDone = (timepoint) => (STUDY_SCREENS ? deps.samplesDone(timepoint) : deps.vowelDone(timepoint));
+  const testsMissing = STUDY_SCREENS ? 'la vocal /a/ y la lectura del texto' : 'la vocal /a/ sostenida';
 
   // ---------- toast ----------
   // While a teacher action runs, the technical view's info messages (levels in dBFS, P10-P90)
@@ -417,7 +432,7 @@ export function createTeacherApp(deps) {
     'check-again': () => checkProfile(),
     'check-done': () => { ui.checkedProfile = deps.getSession()?.profile ?? null; },
     // «Empezar a medir» (design): with the study screens the PRE tests come first.
-    'enrol-continue': () => (STUDY_SCREENS ? (ui.enrolConfirmed = true) : handlers.start()),
+    'enrol-continue': () => (PRE_POST ? (ui.enrolConfirmed = true) : handlers.start()),
     'enrol-accept': () => { ui.enrolAccepted = true; },
     reference: () => run(actions.takeReference, (r) => (r.done
       ? 'Listo: tu voz habitual quedó registrada.'
@@ -428,11 +443,12 @@ export function createTeacherApp(deps) {
       familiarization.hidden = true;
     },
     pre: () => {
-      if (!familiarized() && !ui.familiarized) return toast('Leé los tres ejemplos de esfuerzo y tocá «Entendido».', 'error');
-      if (!effortSet('pre')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
-      if (!fatigueSet('pre')) return toast('Marcá al menos la fatiga vocal antes de empezar.', 'error');
-      if (!deps.samplesDone('PRE')) return toast('Grabá la vocal /a/ y la lectura del texto antes de empezar.', 'error');
+      if (STUDY_SCREENS && !familiarized() && !ui.familiarized) return toast('Leé los tres ejemplos de esfuerzo y tocá «Entendido».', 'error');
+      if (!testsDone('PRE')) return toast(`Grabá ${testsMissing} antes de empezar.`, 'error');
+      if (!effortOk('pre')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
+      if (!fatigueSet('pre')) return toast(STUDY_SCREENS ? 'Marcá al menos la fatiga vocal antes de empezar.' : 'Marcá tu fatiga vocal antes de empezar.', 'error');
       ui.preConfirmed = true;
+      return STUDY_SCREENS ? undefined : handlers.start(); // minimal PRE: «Empezar a medir»
     },
     start: () => run(async () => {
       ui.history = await deps.repository.list().catch(() => []);
@@ -460,17 +476,18 @@ export function createTeacherApp(deps) {
     'live-pause': () => (deps.getSession()?.mode === MODES.PAUSED ? run(actions.resumeSession) : run(actions.pauseSession)),
     finish: () => {
       // eslint-disable-next-line no-alert
-      const question = STUDY_SCREENS ? '¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.' : '¿Finalizar la sesión?';
+      const question = PRE_POST ? '¿Finalizar la jornada? Después vas a registrar cómo quedó tu voz.' : '¿Finalizar la sesión?';
       if (globalThis.confirm(question)) actions.finishSession();
     },
     save: () => {
-      if (!effortSet('post')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
-      if (!fatigueSet('post')) return toast('Marcá al menos la fatiga vocal para guardar la jornada.', 'error');
-      if (!deps.samplesDone('POST')) return toast('Grabá la vocal /a/ y la lectura del texto para guardar la jornada.', 'error');
+      if (!testsDone('POST')) return toast(`Grabá ${testsMissing} para guardar la jornada.`, 'error');
+      if (!effortOk('post')) return toast('Elegí la frase que describe el esfuerzo para producir la voz.', 'error');
+      if (!fatigueSet('post')) return toast(STUDY_SCREENS ? 'Marcá al menos la fatiga vocal para guardar la jornada.' : 'Marcá tu fatiga vocal para guardar la jornada.', 'error');
       return run(async () => {
         const workday = await actions.saveWorkday();
         if (workday) {
           ui.lastSaved = workday;
+          if (!STUDY_SCREENS) deps.startOverAssessment(); // the next workday asks its own PRE and POST
           ui.history = await deps.repository.list().catch(() => ui.history);
           renderSummary();
         }
@@ -478,9 +495,27 @@ export function createTeacherApp(deps) {
       }, 'Jornada guardada.');
     },
     'new-day': () => globalThis.location.reload(),
+    // Next-morning fatigue (odd/tasks/fatiga-pre-post.md, S3): recorded on the workday it belongs to.
+    'morning-save': () => {
+      const range = q('[data-morning-value]');
+      if (range.dataset.empty !== 'false') return toast('Marcá tu fatiga vocal en la línea.', 'error');
+      const value = Number(range.value);
+      return run(async () => {
+        try {
+          await deps.repository.save(addRecoveryPoint(ui.morning, { slot: 'NEXT', value, at: new Date() }));
+        } catch (error) {
+          toast(`No se pudo registrar la fatiga de esta mañana: ${/not open|already/.test(error.message) ? 'ese momento ya pasó o ya tiene un registro.' : error.message}`, 'error');
+          return false;
+        }
+        ui.morning = null;
+        return true;
+      },`Listo: registramos tu fatiga de esta mañana (${value}/100).`);
+    },
+    'morning-later': () => { ui.morningLater = true; },
     // Resumen of the design: «Nueva sesión» measures again with the same profile and reading (the
     // session asks first, since this one is not saved); «Exportar CSV» downloads its frames.
-    'new-session': () => handlers.start(),
+    // With PRE and POST, a new workday starts from the beginning (Preparación, then PRE).
+    'new-session': () => (PRE_POST ? globalThis.location.reload() : handlers.start()),
     'export-csv': () => actions.exportCsv(),
     // «Ver» of a Resumen row: opens or closes its detail in place.
     'sum-detail': (button) => {
@@ -570,6 +605,34 @@ export function createTeacherApp(deps) {
   /** Below this estimated own-voice acceptance the enrolment is worth repeating (provisional). */
   const lowProfile = (session) => Number.isFinite(session?.profileQuality) && session.profileQuality < 0.6;
 
+  /**
+   * Looks for the next-morning fatigue due (S3) when the app opens, comes back to the front or
+   * the signed-in person changes; the screen shows it first until it is recorded or put off.
+   */
+  function checkMorning(force = false) {
+    if (!FATIGUE_SCREENS || ui.morningLoading) return;
+    const who = $('jr-participant').value.trim();
+    if (!force && who === ui.morningFor) return;
+    ui.morningFor = who;
+    if (!who) { ui.morning = null; return; }
+    ui.morningLoading = true;
+    deps.repository.list().catch(() => [])
+      .then((list) => { ui.morning = openMorning(list, who, new Date()); })
+      .finally(() => { ui.morningLoading = false; render(true); });
+  }
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (globalThis.document.visibilityState !== 'visible') return;
+    ui.morningLater = false; // «Más tarde» lasts for that opening
+    checkMorning(true);
+  });
+  for (const node of root.querySelectorAll('[data-morning-value]')) {
+    node.dataset.empty = 'true';
+    node.addEventListener('input', () => {
+      node.dataset.empty = 'false';
+      setText(q('[data-morning-output]'), node.value);
+    });
+  }
+
   function flowState(session) {
     return {
       codesOk: ui.codesConfirmed,
@@ -583,7 +646,8 @@ export function createTeacherApp(deps) {
       // With the stable reference of decision 2: the day's reading and, on this phone and headset, the three enrolment readings.
       referenceDone: Boolean(session?.voiceReference) && (Boolean(session?.acousticCalibration) || deps.referenceStatus?.().needed === 1),
       calibrated: Boolean(session?.acousticCalibration),
-      preDone: ui.preConfirmed && effortSet('pre') && fatigueSet('pre') && deps.samplesDone('PRE'),
+      preDone: ui.preConfirmed && effortOk('pre') && fatigueSet('pre') && testsDone('PRE'),
+      morningDue: Boolean(ui.morning) && !ui.morningLater,
       mode: session?.mode ?? null,
       recordCount: session?.recordCount ?? 0,
       saved: deps.isSaved(),
@@ -650,7 +714,7 @@ export function createTeacherApp(deps) {
     setText(q('[data-action="reference"]'), first ? `Lectura ${reading.taken + 1} de ${reading.needed} (30 s)` : 'Empezar la lectura (30 s)');
     q('[data-reference-first]').hidden = !first;
     q('[data-action="start"]').disabled = ui.busy || !idle;
-    q('[data-action="save"]').disabled = ui.busy || deps.isSaved();
+    q('[data-action="save"]').disabled = ui.busy || deps.isSaved() || session?.mode === MODES.RECORDING;
   }
 
   /** Preparación: the rows' marks and one-line summaries, the silence ring and «Continuar». */
@@ -722,7 +786,7 @@ export function createTeacherApp(deps) {
     const foot = $('t-stage-enrol').querySelector('[data-action="enrol-continue"]');
     const { referenceDone, calibrated } = flowState(session);
     foot.disabled = ui.busy || !(step === 'reference' && (referenceDone || calibrated));
-    setText(foot, STUDY_SCREENS ? 'Continuar' : 'Empezar a medir');
+    setText(foot, PRE_POST ? 'Continuar' : 'Empezar a medir');
   }
 
   /** Countdown ring of the silence: seconds left while measuring, full and «Listo» once measured. */
@@ -753,6 +817,9 @@ export function createTeacherApp(deps) {
         ['Cómo estás antes de empezar', fatigueSet('pre')],
         ['Pruebas de voz antes de empezar', deps.samplesDone('PRE')],
         ['Esfuerzo para producir la voz', effortSet('pre')],
+      ] : PRE_POST ? [
+        ['Vocal /a/ antes de empezar', testsDone('PRE')],
+        ['Cómo está tu voz antes de empezar', fatigueSet('pre')],
       ] : []),
     ];
     const html = items.map(([label, ok]) => `<li data-ok="${ok}">${label}</li>`).join('');
@@ -932,7 +999,7 @@ export function createTeacherApp(deps) {
 
   /** «Te quedan N pruebas» of the PRE or POST screen: voice tests, effort and fatigue. */
   function renderRemaining(timepoint) {
-    const parts = [deps.samplesDone(timepoint.toUpperCase()), effortSet(timepoint), fatigueSet(timepoint)];
+    const parts = [testsDone(timepoint.toUpperCase()), ...(STUDY_SCREENS ? [effortSet(timepoint)] : []), fatigueSet(timepoint)];
     const left = parts.filter((done) => !done).length;
     const node = $(`t-${timepoint}-remaining`);
     node.dataset.left = String(left);
@@ -1015,6 +1082,7 @@ export function createTeacherApp(deps) {
     if (!force && now - ui.lastRender < RENDER_EVERY_MS) return;
     ui.lastRender = now;
     const session = deps.getSession();
+    checkMorning();
     const step = nextTeacherStep(flowState(session), FLOW_OPTIONS);
     const screen = ui.tab === 'flow' ? step : ui.tab;
     const state = flowState(session);

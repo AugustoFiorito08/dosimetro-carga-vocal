@@ -384,7 +384,7 @@ const recoveryNotifier = createRecoveryNotifier({
   list: () => workdayRepository.list(),
   notify: (r) => {
     const until = r.closesAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const body = `Registrá tu fatiga (${r.label}) en «Mi jornada». Se puede hasta las ${until}.`;
+    const body = `Abrí la app para registrar tu fatiga (${r.label}). Se puede hasta las ${until}.`;
     say(`Recuperación: ${body}`);
     try {
       if (globalThis.Notification?.permission === 'granted') new Notification('VocalDose · fatiga vocal', { body, tag: `${r.workdayId}:${r.slot}` });
@@ -1201,6 +1201,8 @@ teacher = createTeacherApp({
   getProgress: () => progress,
   isSaved: () => workdaySaved,
   samplesDone: (timepoint) => assessment.samplesDone(timepoint),
+  vowelDone: (timepoint) => assessment.vowelDone(timepoint),
+  startOverAssessment: () => assessment.startOver(),
   getInterruption: () => manager.interruption,
   scoreSeries,
   adopt: { 'teacher-board': $('tab-teacher'), schedule: $('schedule-panel'), 'lab-timer': $('lab-timer'), 'load-chart': $('load-chart') },

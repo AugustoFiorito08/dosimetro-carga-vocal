@@ -414,7 +414,7 @@
             <p class="t-purpose" data-purpose></p>
             <p class="t-remaining" id="t-pre-remaining" role="status" aria-live="polite"></p>
           </div>
-          <p class="t-lead">Antes de empezar: primero las pruebas de voz y después cuatro preguntas sobre cómo la sentís.</p>
+          <p class="t-lead" data-minimal-text="Antes de empezar: la vocal /a/ sostenida y una pregunta sobre cómo sentís tu voz.">Antes de empezar: primero las pruebas de voz y después cuatro preguntas sobre cómo la sentís.</p>
           <div class="t-familiarization" data-familiarization hidden>
             <h3>Antes de la primera vez</h3>
             <p class="t-consigna">Para ayudarte a ubicar tus sensaciones en la lista, pensá en estas tres situaciones cotidianas:</p>
@@ -428,13 +428,14 @@
           <div class="t-voice-tests">
             <h3>Pruebas de voz</h3>
             <p class="t-hint">Son el dato objetivo de cómo está tu voz. Mismo celular, misma distancia y misma postura que al terminar. Se analizan en el momento y el audio se borra.</p>
-            <button type="button" class="t-btn secondary" data-click="va-pre-vowel">1. Vocal /a/ sostenida (5 s)</button>
-            <p class="t-hint">2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
-            <blockquote class="t-text va-text-body"></blockquote>
-            <button type="button" class="t-btn secondary" data-click="va-pre-speech">Leer el texto (25 s)</button>
-            <p class="t-hint" data-mirror-text="va-pre-status"></p>
+            <p class="t-hint" data-minimal-only hidden>Tomá aire y decí «aaa» con tu voz cómoda, en un tono parejo, hasta que termine.</p>
+            <button type="button" class="t-btn secondary" data-click="va-pre-vowel" data-minimal-text="Vocal /a/ sostenida (5 s)">1. Vocal /a/ sostenida (5 s)</button>
+            <p class="t-hint" data-full-study>2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
+            <blockquote class="t-text va-text-body" data-full-study></blockquote>
+            <button type="button" class="t-btn secondary" data-click="va-pre-speech" data-full-study>Leer el texto (25 s)</button>
+            <p class="t-hint" data-mirror-text="va-pre-status" data-full-study></p>
           </div>
-          <div class="t-scale">
+          <div class="t-scale" data-full-study>
             <h3>Esfuerzo para producir la voz</h3>
             <p class="t-consigna">Vamos a usar esta lista de descripciones para medir cuánto esfuerzo te demanda producir tu voz en este momento.</p>
             <p class="t-consigna">No califiques qué tan fuerte o despacio suena tu voz, ni si sentís fatiga en general; enfocate únicamente en cuánto te cuesta emitir el sonido mientras hablás.</p>
@@ -443,19 +444,37 @@
           </div>
           <div class="t-scale">
             <h3>Fatiga vocal</h3>
-            <p class="t-consigna">Ahora, dejando de lado cuánto te costó emitir el sonido recién, vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.</p>
+            <p class="t-consigna" data-minimal-text="Ahora vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.">Ahora, dejando de lado cuánto te costó emitir el sonido recién, vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.</p>
             <p class="t-consigna">En esta línea, el extremo izquierdo significa que tu voz no tiene ninguna fatiga y está fresca, como al empezar el día; el extremo derecho representa la mayor fatiga vocal que hayas sentido alguna vez, como después de hablar o gritar durante horas sin parar.</p>
             <p class="t-consigna">Hacé una marca vertical sobre la línea en el punto que mejor refleje cuánta fatiga sentís en tu voz ahora.</p>
             <div class="t-vas-list" data-timepoint="pre" data-items="fatigue"></div>
           </div>
-          <div class="t-scale">
+          <div class="t-scale" data-full-study>
             <h3>Sequedad y molestia de la garganta</h3>
             <p class="t-consigna">Por último, marcá en estas dos líneas qué tan seca y qué tan molesta sentís tu garganta en este instante.</p>
             <p class="t-consigna">En la primera línea, el extremo izquierdo significa que tenés la garganta completamente hidratada y lubricada, y el extremo derecho representa la mayor sequedad que hayas sentido alguna vez.</p>
             <p class="t-consigna">En la segunda línea, el extremo izquierdo significa que no sentís ninguna molestia, irritación o dolor leve, y el extremo derecho representa la mayor molestia o irritación de garganta imaginable.</p>
             <div class="t-vas-list" data-timepoint="pre" data-items="dryness,discomfort"></div>
           </div>
-          <button type="button" class="t-btn t-cta" data-action="pre">Continuar</button>
+          <button type="button" class="t-btn t-cta" data-action="pre" data-minimal-text="Empezar a medir">Continuar</button>
+        </section>
+
+        <!-- Next-morning fatigue (odd/tasks/fatiga-pre-post.md, S3): shown first when it is due. -->
+        <section class="t-screen" data-screen="morning" aria-labelledby="t-morning-title" hidden>
+          <div class="t-head">
+            <h2 id="t-morning-title">¿Cómo está tu voz hoy?</h2>
+          </div>
+          <p class="t-lead">Es la mañana siguiente a tu última jornada medida. Es una sola pregunta, y conviene responderla antes de hablar mucho.</p>
+          <div class="t-scale">
+            <h3>Fatiga vocal</h3>
+            <p class="t-consigna">En esta línea, el extremo izquierdo significa que tu voz no tiene ninguna fatiga y está fresca, como al empezar el día; el extremo derecho representa la mayor fatiga vocal que hayas sentido alguna vez, como después de hablar o gritar durante horas sin parar.</p>
+            <p class="t-consigna">Marcá en la línea cuánta fatiga sentís en tu voz ahora.</p>
+            <label class="t-vas"><span class="t-vas-head"><span>Fatiga vocal</span><output data-morning-output>sin marcar</output></span>
+              <input type="range" min="0" max="100" step="1" value="0" aria-label="Fatiga vocal" data-morning-value />
+              <span class="t-vas-scale"><span>Sin fatiga vocal</span><span>Máxima fatiga vocal imaginable</span></span></label>
+          </div>
+          <button type="button" class="t-btn t-cta" data-action="morning-save">Registrar</button>
+          <button type="button" class="t-btn secondary" data-action="morning-later">Más tarde</button>
         </section>
 
         <section class="t-screen t-panel" data-screen="ready" aria-labelledby="t-ready-title">
@@ -566,17 +585,18 @@
             <h2 id="t-post-title">Jornada finalizada</h2>
             <p class="t-remaining" id="t-post-remaining" role="status" aria-live="polite"></p>
           </div>
-          <p class="t-lead">Igual que al empezar: primero las pruebas de voz y después las cuatro preguntas.</p>
+          <p class="t-lead" data-minimal-text="Igual que al empezar: la vocal /a/ sostenida y la pregunta sobre cómo sentís tu voz.">Igual que al empezar: primero las pruebas de voz y después las cuatro preguntas.</p>
           <div class="t-voice-tests">
             <h3>Pruebas de voz</h3>
             <p class="t-hint">Igual que al empezar: mismo celular, misma distancia y misma postura.</p>
-            <button type="button" class="t-btn secondary" data-click="va-post-vowel">1. Vocal /a/ sostenida (5 s)</button>
-            <p class="t-hint">2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
-            <blockquote class="t-text va-text-body"></blockquote>
-            <button type="button" class="t-btn secondary" data-click="va-post-speech">Leer el texto (25 s)</button>
-            <p class="t-hint" data-mirror-text="va-post-status"></p>
+            <p class="t-hint" data-minimal-only hidden>Tomá aire y decí «aaa» con tu voz cómoda, en un tono parejo, hasta que termine.</p>
+            <button type="button" class="t-btn secondary" data-click="va-post-vowel" data-minimal-text="Vocal /a/ sostenida (5 s)">1. Vocal /a/ sostenida (5 s)</button>
+            <p class="t-hint" data-full-study>2. Leé este texto en voz alta, como hablás en tu trabajo:</p>
+            <blockquote class="t-text va-text-body" data-full-study></blockquote>
+            <button type="button" class="t-btn secondary" data-click="va-post-speech" data-full-study>Leer el texto (25 s)</button>
+            <p class="t-hint" data-mirror-text="va-post-status" data-full-study></p>
           </div>
-          <div class="t-scale">
+          <div class="t-scale" data-full-study>
             <h3>Esfuerzo para producir la voz</h3>
             <p class="t-consigna">Vamos a usar esta lista de descripciones para medir cuánto esfuerzo te demanda producir tu voz en este momento.</p>
             <p class="t-consigna">No califiques qué tan fuerte o despacio suena tu voz, ni si sentís fatiga en general; enfocate únicamente en cuánto te cuesta emitir el sonido mientras hablás.</p>
@@ -585,12 +605,12 @@
           </div>
           <div class="t-scale">
             <h3>Fatiga vocal</h3>
-            <p class="t-consigna">Ahora, dejando de lado cuánto te costó emitir el sonido recién, vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.</p>
+            <p class="t-consigna" data-minimal-text="Ahora vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.">Ahora, dejando de lado cuánto te costó emitir el sonido recién, vamos a medir cuánta fatiga sentís en tu voz o tu garganta en este momento.</p>
             <p class="t-consigna">En esta línea, el extremo izquierdo significa que tu voz no tiene ninguna fatiga y está fresca, como al empezar el día; el extremo derecho representa la mayor fatiga vocal que hayas sentido alguna vez, como después de hablar o gritar durante horas sin parar.</p>
             <p class="t-consigna">Hacé una marca vertical sobre la línea en el punto que mejor refleje cuánta fatiga sentís en tu voz ahora.</p>
             <div class="t-vas-list" data-timepoint="post" data-items="fatigue"></div>
           </div>
-          <div class="t-scale">
+          <div class="t-scale" data-full-study>
             <h3>Sequedad y molestia de la garganta</h3>
             <p class="t-consigna">Por último, marcá en estas dos líneas qué tan seca y qué tan molesta sentís tu garganta en este instante.</p>
             <p class="t-consigna">En la primera línea, el extremo izquierdo significa que tenés la garganta completamente hidratada y lubricada, y el extremo derecho representa la mayor sequedad que hayas sentido alguna vez.</p>

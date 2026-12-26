@@ -232,3 +232,39 @@ describe('Enrolamiento: sample, «Probá tu perfil» and the usual voice (odd/ta
     assert.deepEqual(sessionBadge({ mode: MODES.CHECKING, enrolled: true, recordCount: 0 }), { text: 'Probando tu perfil', tone: 'busy' });
   });
 });
+
+describe('minimal fatigue screens (odd/tasks/fatiga-pre-post.md)', () => {
+  const options = { studyScreens: false, fatigueScreens: true };
+  const coded = { ...ready, planOk: false, preDone: false };
+
+  it('S1: asks PRE before measuring, but not Horario', () => {
+    assert.equal(nextTeacherStep(coded, options), 'pre');
+    assert.equal(nextTeacherStep({ ...coded, preDone: true }, options), 'ready');
+  });
+
+  it('S2: goes to POST after the measurement and to the summary once saved', () => {
+    assert.equal(nextTeacherStep({ ...coded, recordCount: 10 }, options), 'post');
+    assert.equal(nextTeacherStep({ ...coded, recordCount: 10, saved: true }, options), 'summary');
+  });
+
+  it('S3: the next-morning fatigue comes first when it is due, and only when idle', () => {
+    assert.equal(nextTeacherStep({ ...coded, codesOk: false, morningDue: true }, options), 'morning');
+    assert.equal(nextTeacherStep({ ...coded, morningDue: true, mode: MODES.MEASURING }, options), 'live');
+    assert.equal(nextTeacherStep({ ...coded, morningDue: true }, options), 'pre', 'it never takes over a flow already under way');
+    assert.equal(nextTeacherStep({ ...coded, morningDue: true, recordCount: 10 }, options), 'post');
+    assert.equal(nextTeacherStep({ ...coded, codesOk: false, morningDue: false }, options), 'codes');
+    assert.equal(flowStage('morning').label, 'Preparación');
+    assert.equal(stageCards('morning', { studyScreens: false }), null);
+  });
+
+  it('S5: a POST take keeps the POST screen; a PRE take keeps PRE', () => {
+    assert.equal(nextTeacherStep({ ...coded, mode: MODES.RECORDING, recordCount: 10 }, options), 'post');
+    assert.equal(nextTeacherStep({ ...coded, mode: MODES.RECORDING }, options), 'pre');
+  });
+
+  it('without fatigueScreens the hidden flow is unchanged', () => {
+    assert.equal(nextTeacherStep(coded, { studyScreens: false }), 'ready');
+    assert.equal(nextTeacherStep({ ...coded, recordCount: 10 }, { studyScreens: false }), 'summary');
+    assert.equal(nextTeacherStep({ ...coded, codesOk: false, morningDue: true }, { studyScreens: false }), 'codes');
+  });
+});

@@ -106,6 +106,18 @@ export function carryMorningFatigue(workdays, next) {
 }
 
 /**
+ * The saved workday of this person whose next-morning fatigue can be recorded now (the most
+ * recent, if several), or null: the app asks it first when it opens (odd/tasks/fatiga-pre-post.md, S3).
+ */
+export function openMorning(workdays, participantId, now = new Date()) {
+  if (!participantId) return null;
+  const open = workdays
+    .filter((w) => w.participantId === participantId && w.source === 'live' && w.checkpoint?.status !== 'in_progress')
+    .filter((w) => recoverySchedule(w, now).some((s) => s.id === 'NEXT' && s.status === 'open'));
+  return open.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null;
+}
+
+/**
  * Repository decorator: a save of a workday that carries no recovery points (a rebuilt
  * record, e.g. «Guardar jornada» pressed again) keeps the points already stored for it.
  */
