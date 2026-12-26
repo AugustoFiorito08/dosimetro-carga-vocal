@@ -54,6 +54,14 @@ export function validateSector(name, value) {
   return value;
 }
 
+/** Sector stored for a laboratory session, which does not ask it (a reading session has no work sector). */
+export const LAB_SECTOR = 'Laboratorio';
+
+/** Sector of the workday: «Laboratorio» for a laboratory session, else the one typed, normalized and validated. */
+export function workdaySector(typed, lab) {
+  return lab ? LAB_SECTOR : validateSector('Sector', normalizeSector(typed));
+}
+
 export function validateCode(name, value) {
   if (typeof value !== 'string' || !CODE.test(value)) {
     throw new RangeError(`${name} must be a code of 1-32 letters, digits, ".", "-" or "_" (no names or spaces), got "${value}"`);

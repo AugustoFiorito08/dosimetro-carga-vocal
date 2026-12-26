@@ -143,6 +143,7 @@ export function createTeacherApp(deps) {
     const lab = $('lab-mode').checked;
     for (const r of modeRadios) r.checked = r.value === (lab ? 'lab' : 'field');
     q('[data-lab-only]').hidden = !lab;
+    for (const node of root.querySelectorAll('[data-field-only]')) node.hidden = lab; // the sector, only in Campo
   };
   for (const r of modeRadios) {
     r.addEventListener('change', () => {
@@ -204,7 +205,7 @@ export function createTeacherApp(deps) {
     if (!editing) {
       const activity = $('jr-activity').value;
       setText(q('[data-codes-line]'), codesSummary({
-        name: deps.accountName?.() ?? '', classroom: $('jr-classroom').value.trim(),
+        name: deps.accountName?.() ?? '', classroom: $('lab-mode').checked ? '' : $('jr-classroom').value.trim(),
         work: { activity, ciuo: $('jr-ciuo').value },
         lab: $('lab-mode').checked ? $('lab-condition').value : null,
       }));
@@ -215,10 +216,13 @@ export function createTeacherApp(deps) {
     const bad = [];
     // The person is her account (odd/tasks/cuenta-email.md, S1-S2): no CUIL, CUIT or CIUO to fill in.
     if (!LINKED_PATTERN.test($('jr-participant').value.trim())) bad.push('jr-participant');
-    try {
-      validateSector('Sector', normalizeSector($('jr-classroom').value));
-    } catch {
-      bad.push('jr-classroom');
+    // Laboratorio asks no sector: a reading session has no work sector (the workday stores «Laboratorio»).
+    if (!$('lab-mode').checked) {
+      try {
+        validateSector('Sector', normalizeSector($('jr-classroom').value));
+      } catch {
+        bad.push('jr-classroom');
+      }
     }
     if (!$('jr-activity').value) bad.push('jr-activity');
     return bad;
@@ -233,7 +237,7 @@ export function createTeacherApp(deps) {
     }
     setText(codesError, !bad.length ? ''
       : bad.includes('jr-participant') ? 'Entrá con tu cuenta para seguir (botón «Entrar», arriba).'
-        : 'Escribí el sector y elegí tu puesto de trabajo.');
+        : $('lab-mode').checked ? 'Elegí tu puesto de trabajo.' : 'Escribí el sector y elegí tu puesto de trabajo.');
   }
   for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
     input.addEventListener('input', () => { if (input.hasAttribute('aria-invalid')) markCodes(invalidCodes()); });
