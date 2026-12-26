@@ -245,15 +245,15 @@
           </div>
           <div class="t-codes-form" data-codes-form>
           <p class="t-lead">Te identificamos por tu cuenta. Estos datos se recuerdan en este equipo.</p>
-          <label class="t-field" for="t-classroom">Sector<input id="t-classroom" data-mirror="jr-classroom" type="text" placeholder="Box Clientes" maxlength="32" autocomplete="off" aria-describedby="t-codes-help t-codes-error" /></label>
-          <p class="t-hint" id="t-codes-help">Sector: letras, números y espacios, por ejemplo «Box Clientes».</p>
-          <label class="t-field" for="t-work">Puesto de trabajo<select id="t-work" data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
           <fieldset class="t-field t-mode">
             <legend>Tipo de medición</legend>
             <label><input type="radio" name="t-mode" value="field" checked /> Campo: mi jornada de trabajo</label>
             <label><input type="radio" name="t-mode" value="lab" /> Laboratorio: estudio de lectura</label>
           </fieldset>
           <label class="t-field" for="t-lab-condition" data-lab-only hidden>Condición<select id="t-lab-condition" data-mirror="lab-condition"></select></label>
+          <label class="t-field" for="t-classroom" data-field-only>Sector<input id="t-classroom" data-mirror="jr-classroom" type="text" placeholder="Box Clientes" maxlength="32" autocomplete="off" aria-describedby="t-codes-help t-codes-error" /></label>
+          <p class="t-hint" id="t-codes-help" data-field-only>Sector: letras, números y espacios, por ejemplo «Box Clientes».</p>
+          <label class="t-field" for="t-work">Puesto de trabajo<select id="t-work" data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
           <p class="t-field-error" id="t-codes-error" role="alert"></p>
           <button type="button" class="t-btn t-cta" data-action="codes">Continuar</button>
           </div>

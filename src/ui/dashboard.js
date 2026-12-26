@@ -7,7 +7,7 @@ import { splFromPressure } from '../dsp/acoustic-calibration.js';
 import { toDb } from '../dsp/signal-quality.js';
 import { ALGORITHM_VERSION, csvFileName, downloadCsv, downloadCsvGzip, supportsGzip } from '../export/csv-exporter.js';
 import { detectEvents } from '../store/auto-events.js';
-import { buildWorkday, normalizeSector, validateCode, validateSector } from '../store/workday.js';
+import { buildWorkday, validateCode, workdaySector } from '../store/workday.js';
 import { STANDARD_TEXT_ID } from '../store/voice-assessment.js';
 import { createIndexedDbRepository } from '../store/workday-repository.js';
 import { createIndexedDbOutbox } from '../store/outbox.js';
@@ -537,7 +537,7 @@ function currentWorkday({ lenient = false } = {}) {
   const meta = {
     participantId: linkedParticipant(),
     schoolId: $('jr-school').value.trim() || undefined, // from her account; none without institution
-    classroom: validateSector('Sector', normalizeSector($('jr-classroom').value)),
+    classroom: workdaySector($('jr-classroom').value, Boolean(labProtocol())),
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
     ...(labProtocol() ? { protocol: labProtocol() } : {}),

@@ -9,6 +9,8 @@ import {
   validateCode,
   validateSector,
   normalizeSector,
+  LAB_SECTOR,
+  workdaySector,
   validateWorkday,
   workdayId,
 } from '../src/store/workday.js';
@@ -215,5 +217,19 @@ describe('own-voice reference and capture settings in the workday (spec §10.1)'
     assert.throws(() => build({ ...base, capture: { ...capture, autoGainControl: 'off' } }), /capture\.autoGainControl/);
     assert.throws(() => build({ ...base, ownVoiceReference: { ...reference, p10Dbfs: 'x' } }), /ownVoiceRef\.p10Dbfs/);
     assert.throws(() => build({ ...base, ownVoiceReference: { ...reference, extra: 1 } }), /ownVoiceRef\.extra/);
+  });
+});
+
+describe('sector of a laboratory session (Tus datos: the type of measurement first)', () => {
+  it('Laboratorio does not ask the sector: the workday stores «Laboratorio», whatever the field holds', () => {
+    assert.equal(LAB_SECTOR, 'Laboratorio');
+    assert.equal(workdaySector('', true), 'Laboratorio');
+    assert.equal(workdaySector('Box Clientes', true), 'Laboratorio');
+    assert.equal(validateSector('Sector', workdaySector('', true)), 'Laboratorio');
+  });
+
+  it('Campo keeps the sector as before: normalized and validated', () => {
+    assert.equal(workdaySector('  Box   Clientes ', false), 'Box Clientes');
+    assert.throws(() => workdaySector('', false), /hasta 32 letras/);
   });
 });
