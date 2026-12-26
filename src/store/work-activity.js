@@ -36,6 +36,21 @@ export function validateWork(work) {
   return work;
 }
 
+/**
+ * The `work` of a workday from «Tus datos»: the job chosen, its CIUO code when there is one and, for «Otra»,
+ * the short word. The phone no longer asks the CIUO (own account), so the job alone is kept. Null in
+ * Laboratorio, which asks no job, or with none chosen; throws for «Otra» without the word or a code.
+ */
+export function workFromForm({ activity, ciuo = '', other = '', lab = false }) {
+  if (lab || !activity) return null;
+  const word = String(other ?? '').trim();
+  return validateWork({
+    activity,
+    ...(ciuo ? { ciuo } : {}),
+    ...(activity === 'otra' && word ? { other: word } : {}),
+  });
+}
+
 /** How an activity is shown: its label (or the word given for «Otra») and its CIUO code. */
 export function workLabel(work) {
   if (!work) return 'Sin dato';
