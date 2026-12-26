@@ -44,7 +44,7 @@ import { replayFrames } from '../stats/frame-recompute.js';
 import { exactRecompute } from '../stats/exact-recompute.js';
 import { decodeFrames } from '../store/frame-record.js';
 import { LAB_CONDITIONS, labTimerText } from '../lab/lab-protocol.js';
-import { WORK_ACTIVITIES } from '../store/work-activity.js';
+import { WORK_ACTIVITIES, workFromForm } from '../store/work-activity.js';
 import { attachCiuoSearch } from './ciuo-search.js';
 import { digitsOnly } from '../identity/cuit.js';
 import { createCuilLink, LINKED_PATTERN } from './cuil-link.js';
@@ -482,12 +482,10 @@ document.addEventListener('input', (e) => {
   if (clean !== field.value) field.value = clean;
 }, true);
 // The CUIL is not in this list: only its pseudonym (jr-participant) is remembered.
-const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-ciuo'];
+const WORKDAY_FIELDS = ['jr-participant', 'jr-school', 'jr-classroom', 'jr-activity', 'jr-work-other', 'jr-ciuo'];
 /** The job and its CIUO code, or null until both are chosen. */
 function currentWork() {
-  const activity = $('jr-activity').value;
-  const ciuo = $('jr-ciuo').value;
-  return activity && ciuo ? { activity, ciuo } : null;
+  return workFromForm({ activity: $('jr-activity').value, ciuo: $('jr-ciuo').value, other: $('jr-work-other').value, lab: Boolean(labProtocol()) });
 }
 // «CUIL Trabajador» (odd/tasks/cuil-seudonimo-ciuo.md, S3): the server turns it into her pseudonym.
 createCuilLink({
@@ -534,6 +532,8 @@ function currentWorkday({ lenient = false } = {}) {
   const vas = (id) => {
     try { return vasValue(id); } catch (error) { if (lenient) return null; throw error; }
   };
+  let work;
+  try { work = currentWork(); } catch (error) { if (!lenient) throw error; work = null; } // the autosave never stops on it
   const meta = {
     participantId: linkedParticipant(),
     schoolId: $('jr-school').value.trim() || undefined, // from her account; none without institution
@@ -541,7 +541,7 @@ function currentWorkday({ lenient = false } = {}) {
     fatiguePre: vas('jr-pre'),
     fatiguePost: vas('jr-post'),
     ...(labProtocol() ? { protocol: labProtocol() } : {}),
-    ...(currentWork() ? { work: currentWork() } : {}),
+    ...(work ? { work } : {}),
     events: [...workdayEvents, ...detectEvents(scoreSeries)].sort((a, b) => a.t - b.t),
     assessment: assessment.forWorkday(),
   };

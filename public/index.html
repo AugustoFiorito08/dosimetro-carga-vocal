@@ -253,7 +253,8 @@
           <label class="t-field" for="t-lab-condition" data-lab-only hidden>Condición<select id="t-lab-condition" data-mirror="lab-condition"></select></label>
           <label class="t-field" for="t-classroom" data-field-only>Sector<input id="t-classroom" data-mirror="jr-classroom" type="text" placeholder="Box Clientes" maxlength="32" autocomplete="off" aria-describedby="t-codes-help t-codes-error" /></label>
           <p class="t-hint" id="t-codes-help" data-field-only>Sector: letras, números y espacios, por ejemplo «Box Clientes».</p>
-          <label class="t-field" for="t-work">Puesto de trabajo<select id="t-work" data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
+          <label class="t-field" for="t-work" data-field-only>Puesto de trabajo<select id="t-work" data-mirror="jr-activity" aria-describedby="t-codes-error"></select></label>
+          <label class="t-field" for="t-work-other" data-field-only data-other-only hidden>¿Cuál es tu puesto?<input id="t-work-other" data-mirror="jr-work-other" type="text" maxlength="40" autocomplete="off" placeholder="Por ejemplo: guía de turismo" aria-describedby="t-codes-error" /></label>
           <p class="t-field-error" id="t-codes-error" role="alert"></p>
           <button type="button" class="t-btn t-cta" data-action="codes">Continuar</button>
           </div>
@@ -809,6 +810,7 @@
               <label>CUIT Contrato<input id="jr-school" type="text" inputmode="numeric" data-digits placeholder="30123456789" maxlength="13" autocomplete="off" /></label>
               <label>Sector<input id="jr-classroom" type="text" placeholder="Box Clientes" maxlength="32" autocomplete="off" /></label>
               <label>Puesto de trabajo<select id="jr-activity"></select></label>
+              <label>¿Cuál? (si es «Otra»)<input id="jr-work-other" type="text" maxlength="40" autocomplete="off" /></label>
               <label class="code-wide">Buscar CIUO<input id="jr-ciuo-search" type="search" placeholder="Número o texto, ej. 5220 o vendedor" autocomplete="off" /></label>
               <label class="code-wide">CIUO<select id="jr-ciuo"></select></label>
             </div>

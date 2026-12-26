@@ -143,7 +143,8 @@ export function createTeacherApp(deps) {
     const lab = $('lab-mode').checked;
     for (const r of modeRadios) r.checked = r.value === (lab ? 'lab' : 'field');
     q('[data-lab-only]').hidden = !lab;
-    for (const node of root.querySelectorAll('[data-field-only]')) node.hidden = lab; // the sector, only in Campo
+    for (const node of root.querySelectorAll('[data-field-only]')) node.hidden = lab; // sector and job, only in Campo
+    q('[data-other-only]').hidden = lab || $('jr-activity').value !== 'otra';
   };
   for (const r of modeRadios) {
     r.addEventListener('change', () => {
@@ -206,7 +207,7 @@ export function createTeacherApp(deps) {
       const activity = $('jr-activity').value;
       setText(q('[data-codes-line]'), codesSummary({
         name: deps.accountName?.() ?? '', classroom: $('lab-mode').checked ? '' : $('jr-classroom').value.trim(),
-        work: { activity, ciuo: $('jr-ciuo').value },
+        work: $('lab-mode').checked || !activity ? null : { activity, ciuo: $('jr-ciuo').value || undefined, other: $('jr-work-other').value.trim() || undefined },
         lab: $('lab-mode').checked ? $('lab-condition').value : null,
       }));
     }
@@ -224,7 +225,11 @@ export function createTeacherApp(deps) {
         bad.push('jr-classroom');
       }
     }
-    if (!$('jr-activity').value) bad.push('jr-activity');
+    // Laboratorio asks no job either; in Campo «Otra» is named in a few words (no CIUO since the own account).
+    if (!$('lab-mode').checked) {
+      if (!$('jr-activity').value) bad.push('jr-activity');
+      else if ($('jr-activity').value === 'otra' && !$('jr-ciuo').value && !$('jr-work-other').value.trim()) bad.push('jr-work-other');
+    }
     return bad;
   };
   const codesValid = () => invalidCodes().length === 0;
@@ -237,7 +242,8 @@ export function createTeacherApp(deps) {
     }
     setText(codesError, !bad.length ? ''
       : bad.includes('jr-participant') ? 'Entrá con tu cuenta para seguir (botón «Entrar», arriba).'
-        : $('lab-mode').checked ? 'Elegí tu puesto de trabajo.' : 'Escribí el sector y elegí tu puesto de trabajo.');
+        : bad.includes('jr-work-other') && bad.length === 1 ? 'Escribí cuál es tu puesto.'
+          : 'Escribí el sector y elegí tu puesto de trabajo.');
   }
   for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
     input.addEventListener('input', () => { if (input.hasAttribute('aria-invalid')) markCodes(invalidCodes()); });

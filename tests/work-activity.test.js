@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { WORK_ACTIVITIES, validateWork, workLabel } from '../src/store/work-activity.js';
+import { WORK_ACTIVITIES, validateWork, workFromForm, workLabel } from '../src/store/work-activity.js';
 import { remoteRecord } from '../src/store/remote-workdays.js';
 import { WORKDAY_SYNC_JSON_SCHEMA, toSyncRecord } from '../src/store/workday-sync.js';
 import { toUploadPayload } from '../src/store/upload-contract.js';
@@ -110,5 +110,31 @@ describe('Analítica by job activity', async () => {
     const root = { innerHTML: '' };
     renderAnalytics(root, days, { dose: 'none', activity: 'call_center' });
     assert.match(root.innerHTML, /<label>Trabajo <select data-filter="activity"><option value="">Todos<\/option><option value="docente_primaria">Docente de primaria<\/option><option value="call_center" selected>Atención telefónica \/ call center<\/option><\/select><\/label>/);
+  });
+});
+
+describe('the job of the workday from «Tus datos» (no CIUO asked since the own account)', () => {
+  it('Campo: the job is kept without a CIUO code', () => {
+    assert.deepEqual(workFromForm({ activity: 'call_center', ciuo: '', other: '', lab: false }), { activity: 'call_center' });
+    assert.deepEqual(validateWork(workFromForm({ activity: 'call_center', ciuo: '', other: '', lab: false })), { activity: 'call_center' });
+  });
+
+  it('Campo: «Otra» is named by the short word, trimmed', () => {
+    assert.deepEqual(workFromForm({ activity: 'otra', ciuo: '', other: '  Guía de turismo ', lab: false }), { activity: 'otra', other: 'Guía de turismo' });
+    assert.throws(() => workFromForm({ activity: 'otra', ciuo: '', other: '  ', lab: false }), /work.other or work.ciuo/);
+  });
+
+  it('a CIUO code still saved, as before', () => {
+    assert.deepEqual(workFromForm({ activity: 'salud', ciuo: '2221', other: '', lab: false }), { activity: 'salud', ciuo: '2221' });
+    assert.deepEqual(workFromForm({ activity: 'otra', ciuo: '2221', other: '', lab: false }), { activity: 'otra', ciuo: '2221' });
+  });
+
+  it('the word is only for «Otra»', () => {
+    assert.deepEqual(workFromForm({ activity: 'salud', ciuo: '', other: 'algo', lab: false }), { activity: 'salud' });
+  });
+
+  it('Laboratorio asks no job, and none chosen gives none', () => {
+    assert.equal(workFromForm({ activity: 'salud', ciuo: '', other: '', lab: true }), null);
+    assert.equal(workFromForm({ activity: '', ciuo: '', other: '', lab: false }), null);
   });
 });
