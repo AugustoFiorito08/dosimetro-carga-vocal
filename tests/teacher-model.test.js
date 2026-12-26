@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { MODES } from '../src/audio/session-controller.js';
 
-import { MIN_HISTORY, comparisonText, flowStage, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
+import { MIN_HISTORY, comparisonText, flowStage, followUpText, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
   codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
@@ -266,5 +266,26 @@ describe('minimal fatigue screens (odd/tasks/fatiga-pre-post.md)', () => {
     assert.equal(nextTeacherStep(coded, { studyScreens: false }), 'ready');
     assert.equal(nextTeacherStep({ ...coded, recordCount: 10 }, { studyScreens: false }), 'summary');
     assert.equal(nextTeacherStep({ ...coded, codesOk: false, morningDue: true }, { studyScreens: false }), 'codes');
+  });
+});
+
+describe('«Seguimiento» card text (odd/tasks/seguimiento-laboratorio.md, S1-S2)', () => {
+  const now = new Date(2026, 11, 26, 10, 0, 0);
+  const at = (min) => new Date(now.getTime() + min * 60000);
+  const slot = (id, label, extra) => ({ id, label, ...extra });
+
+  it('S1: the open question with the time left', () => {
+    const f = { open: slot('L5', '+5 min', { closesAt: at(7) }), upcoming: slot('L15', '+15 min', { opensAt: at(7) }), missed: [], complete: false };
+    assert.equal(followUpText(f, now), 'Ahora: ¿cuánta fatiga sentís en tu voz a los +5 min de terminar? Cierra en 7:00.');
+  });
+
+  it('S1: the countdown to the next one', () => {
+    const f = { open: null, upcoming: slot('L15', '+15 min', { opensAt: at(4.5) }), missed: [], complete: false };
+    assert.equal(followUpText(f, now), 'Próxima pregunta: a los +15 min de terminar, en 4:30. Dejá la app abierta: la pregunta aparece sola.');
+  });
+
+  it('S2: complete, with the missed ones', () => {
+    const f = { open: null, upcoming: null, missed: [slot('L5', '+5 min')], complete: true };
+    assert.equal(followUpText(f, now), 'Seguimiento completo. Mañana, entre las 05:00 y las 12:00, la app te pregunta cómo amaneció tu voz. Se pasó: +5 min.');
   });
 });

@@ -55,8 +55,8 @@ function windowOf(workday, index) {
 /**
  * Status of every offered slot, and of any other slot already recorded, at `now`: 'done'
  * (recorded), 'open', 'upcoming' or 'missed'.
- * `dueAt` is the planned time (the opening, for the next morning); `closesAt` the last moment.
- * @returns {{ id: string, label: string, targetMin: number | null, dueAt: Date, closesAt: Date, status: string, point: object | null }[]}
+ * `dueAt` is the planned time (the opening, for the next morning); `opensAt` the first moment; `closesAt` the last.
+ * @returns {{ id: string, label: string, targetMin: number | null, dueAt: Date, opensAt: Date, closesAt: Date, status: string, point: object | null }[]}
  */
 export function recoverySchedule(workday, now = new Date()) {
   const elapsed = minutesSinceEnd(workday, now);
@@ -67,7 +67,7 @@ export function recoverySchedule(workday, now = new Date()) {
     const { opensMin, closesMin, dueMin } = windowOf(workday, i);
     const status = point ? 'done' : elapsed < opensMin ? 'upcoming' : elapsed < closesMin ? 'open' : 'missed';
     const at = (min) => new Date(recoveryEnd(workday).getTime() + min * 60000);
-    return [{ ...slot, dueAt: at(dueMin), closesAt: at(closesMin), status, point }];
+    return [{ ...slot, dueAt: at(dueMin), opensAt: at(opensMin), closesAt: at(closesMin), status, point }];
   });
 }
 
@@ -115,6 +115,36 @@ export function openMorning(workdays, participantId, now = new Date()) {
     .filter((w) => w.participantId === participantId && w.source === 'live' && w.checkpoint?.status !== 'in_progress')
     .filter((w) => recoverySchedule(w, now).some((s) => s.id === 'NEXT' && s.status === 'open'));
   return open.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0] ?? null;
+}
+
+/**
+ * The follow-ups of a saved laboratory session at `now` (+5, +15 and +30 min,
+ * odd/tasks/seguimiento-laboratorio.md): the one open, the next to open, the ones missed, and whether
+ * none is left. Null for a workday that is not a laboratory session.
+ */
+export function labFollowUp(workday, now = new Date()) {
+  if (!isLab(workday)) return null;
+  const slots = recoverySchedule(workday, now).filter((s) => s.lab === true);
+  return {
+    open: slots.find((s) => s.status === 'open') ?? null,
+    upcoming: slots.find((s) => s.status === 'upcoming') ?? null,
+    missed: slots.filter((s) => s.status === 'missed'),
+    complete: slots.every((s) => s.status === 'done' || s.status === 'missed'),
+  };
+}
+
+/**
+ * The recovery point of this person that can be recorded now, the one that closes first (a
+ * laboratory follow-up or the next morning), with its workday, or null: the app asks it first when
+ * it opens (odd/tasks/seguimiento-laboratorio.md, S3).
+ * @returns {{ workday: object, slot: ReturnType<typeof recoverySchedule>[number] } | null}
+ */
+export function openRecovery(workdays, participantId, now = new Date()) {
+  if (!participantId) return null;
+  const open = workdays
+    .filter((w) => w.participantId === participantId && w.source === 'live' && w.checkpoint?.status !== 'in_progress')
+    .flatMap((w) => recoverySchedule(w, now).filter((s) => s.status === 'open').map((slot) => ({ workday: w, slot })));
+  return open.sort((a, b) => a.slot.closesAt - b.slot.closesAt)[0] ?? null;
 }
 
 /**
