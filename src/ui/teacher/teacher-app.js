@@ -12,7 +12,7 @@ import { LINKED_PATTERN } from '../cuil-link.js';
 import { createWaveBuffer, waveHeights } from './waveform.js';
 import { createCurveBuffer } from './session-curve.js';
 import { createLoadChart } from '../load-chart.js';
-import { STAGE_LABELS, codesSummary, comparisonText, flowStage, followUpText, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
+import { codesErrorText, STAGE_LABELS, codesSummary, comparisonText, flowStage, followUpText, liveSummary, nextTeacherStep, sessionSummary, personalComparison, planDoneToday, planMarker, sessionBadge, stageCards } from './teacher-model.js';
 import { planForToday, planFormHtml, readPlanForm, scheduleWithToday } from './day-plan.js';
 import { PAUSE_TYPES } from '../../store/schedule.js';
 import { addRecoveryPoint, labFollowUp, openRecovery } from '../../store/recovery.js';
@@ -240,10 +240,7 @@ export function createTeacherApp(deps) {
       if (bad.includes(input.dataset.mirror)) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }
-    setText(codesError, !bad.length ? ''
-      : bad.includes('jr-participant') ? 'Entrá con tu cuenta para seguir (botón «Entrar», arriba).'
-        : bad.includes('jr-work-other') && bad.length === 1 ? 'Escribí cuál es tu puesto.'
-          : 'Escribí el sector y elegí tu puesto de trabajo.');
+    setText(codesError, codesErrorText(bad, { signedIn: Boolean(deps.signedIn?.()) }));
   }
   for (const input of root.querySelectorAll('[data-codes-form] [data-mirror]')) {
     input.addEventListener('input', () => { if (input.hasAttribute('aria-invalid')) markCodes(invalidCodes()); });

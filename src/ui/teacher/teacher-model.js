@@ -151,6 +151,21 @@ export function codesSummary({ name, classroom, work, lab }) {
   return [name, classroom, work ? workLabel(work) : '', lab ? `Laboratorio, condición ${lab}` : 'Campo'].filter(Boolean).join(' · ');
 }
 
+/**
+ * The warning of «Tus datos» for the fields still wrong (technical-view ids). Without a participant code,
+ * signed in means an account of another role (the study lead, analysis): only a participant measures.
+ */
+export function codesErrorText(bad, { signedIn = false } = {}) {
+  if (!bad.length) return '';
+  if (bad.includes('jr-participant')) {
+    return signedIn
+      ? 'Esta cuenta no es de participante y no puede medir. Para medir, cerrá la sesión (arriba a la derecha) y entrá con una cuenta de participante.'
+      : 'Entrá con tu cuenta para seguir.';
+  }
+  if (bad.includes('jr-work-other') && bad.length === 1) return 'Escribí cuál es tu puesto.';
+  return 'Escribí el sector y elegí tu puesto de trabajo.';
+}
+
 /** Marker of «Tu horario de hoy» saved on this phone: `participant|date`. */
 export const planMarker = (participant, date) => `${participant}|${date}`;
 
