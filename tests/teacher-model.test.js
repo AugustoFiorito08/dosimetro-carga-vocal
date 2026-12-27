@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { MODES } from '../src/audio/session-controller.js';
 
-import { MIN_HISTORY, comparisonText, flowStage, followUpText, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
+import { MIN_HISTORY, codesErrorText, comparisonText, flowStage, followUpText, nextTeacherStep, personalComparison, sessionBadge, stageCards } from '../src/ui/teacher/teacher-model.js';
 
 const ready = {
   codesOk: true, planOk: true, connected: true, ambientDone: true, enrolled: true, referenceDone: true, calibrated: false,
@@ -293,5 +293,21 @@ describe('«Seguimiento» card text (odd/tasks/seguimiento-laboratorio.md, S1-S2
 describe('follow-up text of the test condition E', () => {
   it('says the test is complete instead of announcing tomorrow', () => {
     assert.equal(followUpText({ open: null, upcoming: null, missed: [], complete: true, test: true }, new Date()), 'Prueba completa: se registraron los seguimientos y la mañana simulada.');
+  });
+});
+
+describe('the warning of «Tus datos»', () => {
+  it('signed out: sign in', () => {
+    assert.equal(codesErrorText(['jr-participant'], { signedIn: false }), 'Entrá con tu cuenta para seguir.');
+  });
+
+  it('signed in with an account that is not a participant (no code): use a participant account', () => {
+    assert.equal(codesErrorText(['jr-participant'], { signedIn: true }), 'Esta cuenta no es de participante y no puede medir. Para medir, cerrá la sesión (arriba a la derecha) y entrá con una cuenta de participante.');
+  });
+
+  it('the job and the sector, as before', () => {
+    assert.equal(codesErrorText([], { signedIn: true }), '');
+    assert.equal(codesErrorText(['jr-work-other'], { signedIn: true }), 'Escribí cuál es tu puesto.');
+    assert.equal(codesErrorText(['jr-classroom', 'jr-activity'], { signedIn: true }), 'Escribí el sector y elegí tu puesto de trabajo.');
   });
 });

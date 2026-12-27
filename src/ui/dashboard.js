@@ -1214,6 +1214,7 @@ teacher = createTeacherApp({
   isSyncEnabled: syncPanel.isQueueing,
   onView: (view) => { if (view === 'technical') selectTab(currentTab); },
   accountName: () => signedInName,
+  signedIn: () => Boolean(currentAccess),
 });
 
 // ---------- weekly schedule editor (odd/tasks/horario-semanal.md, T3) ----------
